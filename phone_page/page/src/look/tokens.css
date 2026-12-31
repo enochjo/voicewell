@@ -38,8 +38,8 @@
   --on-danger: #fff;
   --mic-on: #1f8f49;
   --switch-on: #2fb15a;
-
   --tab: #dfe2ea;
+  --name-x-fill: #f1f2f5;
 
   --dimmed-by: 32%;
   --veil: rgb(0 0 0 / var(--dimmed-by));
@@ -82,6 +82,8 @@
   --text-small: 0.824em;
   --text-name: 0.882em;
   --text-control: 0.882em;
+  --text-value: 0.882em;
+  --text-start-up: 0.882em;
   --text-title: 1.176em;
   --text-about-title: min(1.706em, 7.9vw);
   --text-receipt: round(0.706em, 1px);
@@ -153,7 +155,7 @@
   --buy-arrow: 1.06em;
   --which-is-you: 8px 0;
   --which-group-gap: 6px;
-  --which-groups-apart: 14px;
+  --which-groups-apart: 20px;
   --name-pick-in: 16px;
   --about-section-gap: 26px;
   --balance-in: 14px;
@@ -232,6 +234,7 @@
   --over-r: 22px;
   --button-r: 14px;
   --quiet-r: 12px;
+  --row-button-r: var(--quiet-r);
   --field-r: 12px;
   --qr-r: 12px;
   --glow-r: 4px;
@@ -245,6 +248,7 @@
   --button: 50px;
   --field: 46px;
   --button-quiet: 44px;
+  --row-button: var(--button-quiet);
   --field-beside: var(--button-quiet);
   --choice: 40px;
   --name: 40px;
@@ -266,6 +270,7 @@
   --unseen: 1px;
   --unseen-cut: inset(50%);
   --waiting-dot: 9px;
+  --start-up-gap: var(--space-l);
   --start-up-lap: calc(var(--bubble-r) - var(--voicewell-in-bottom));
   --start-up-words: calc(var(--button) - var(--bar-high) - var(--space-s));
   --cue-wide: 2px;
@@ -321,8 +326,6 @@
 
   --turned-over: 180deg;
   --own-size: 100%;
-  --two-along: 200%;
-  --three-along: 300%;
 
   --ease-folding: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-gently: ease;

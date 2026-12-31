@@ -96,11 +96,6 @@ class NotTranslated:
 
 
 @dataclass(frozen=True)
-class VoicesNotRead:
-    pass
-
-
-@dataclass(frozen=True)
 class HostsCredits:
     low: bool
 
@@ -119,7 +114,6 @@ type ToPhone = (
     | CaughtUp
     | PeopleHere
     | NotTranslated
-    | VoicesNotRead
     | HostsCredits
     | SessionEnded
 )

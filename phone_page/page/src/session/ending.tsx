@@ -47,9 +47,9 @@ function HostsEnding({ comes }: { readonly comes: boolean }) {
           {VOICEWELLS_NAME}
           <div role="status">
             {line}
-            {receipt?.told ? <Told now={receipt.told} /> : null}
+            {receipt?.says ? <Told now={{ stage: receipt.stage, says: receipt.says }} /> : null}
           </div>
-          {receipt?.came ? <ReceiptPaper receipt={receipt.came} /> : null}
+          {receipt?.stage === "come" ? <ReceiptPaper receipt={receipt.came} /> : null}
         </div>
         <div className="ended-foot" {...markedAs("foot")}>
           <MainButton onClick={() => happened({ kind: "done_tapped" })}>Done</MainButton>

@@ -9,6 +9,7 @@ import {
   isGoing,
   ownVoiceTapped,
   tapAnswered,
+  tapsStillThere,
   tapUnanswered,
   whichIsYou,
 } from "./own_voices";
@@ -122,7 +123,7 @@ export function accountTold(signIn: SignInState, answer: AccountShown): SignInSt
       buyNote: null,
       refund: before?.refund ?? null,
       deletion: before?.deletion ?? null,
-      ownTaps: before?.ownTaps ?? [],
+      ownTaps: before === null ? [] : tapsStillThere(before, answer.voices),
       keepsTap: before?.keepsTap ?? false,
       newGroup: unread(before?.newGroup ?? null),
     },
@@ -214,7 +215,7 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
   }
   const { money, members } = signIn;
   return {
-    money: money === null ? null : moneyShown(money, signIn),
+    money: moneyShown(signIn),
     deletion:
       members === null
         ? null
@@ -247,16 +248,18 @@ function deletingDoes(money: Money | null): string {
   return `Your account and personal information will be deleted.${refunds} This can't be undone.`;
 }
 
-function moneyShown(money: Money, { buyNote, refund }: Account): MoneyShown {
+export function moneyShown(signIn: SignInState): MoneyShown | null {
+  if (signIn.kind !== "signed_in" || signIn.money === null) {
+    return null;
+  }
+  const { money, buyNote, refund } = signIn;
   const { credits, buy_offers: offers, buy_terms: terms, refundable, refunded } = money;
   return {
     credits,
-    buying: mayBuy(money) ? { offers, terms, note: buyNote } : null,
+    buying: offers.length > 0 ? { offers, terms, note: buyNote } : null,
     refund:
       refundable === null && refunded === null
         ? null
         : { refundable, says: refundSays(refund, money), ready: refund !== "asking" },
   };
 }
-
-export const mayBuy = ({ buy_offers }: Money) => buy_offers.length > 0;

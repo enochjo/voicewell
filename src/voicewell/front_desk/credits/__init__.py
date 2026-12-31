@@ -90,7 +90,7 @@ class Credits:
     def statement(self, account: AccountId) -> Statement:
         held = self._ledger.held(account)
         refundable = self._ledger.refundable(account)
-        refunded = self._ledger.refunded(account, since=self._clock.now() - _REFUND_REACHES_THE_CARD_IN)
+        refunded = self._ledger.on_its_way_back(account, made_since=self._clock.now() - _REFUND_REACHES_THE_CARD_IN)
         return Statement(
             credits=str(held.credits),
             unspent_gifts=str(held.gifts),

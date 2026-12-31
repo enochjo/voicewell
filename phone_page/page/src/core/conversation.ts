@@ -10,7 +10,6 @@ export const nothingSaid: ConversationPart = {
   naming: null,
   caughtUp: false,
   translated: true,
-  voicesRead: true,
   corrections: 0,
   justCorrected: new Map(),
   originalsShown: new Set(),
@@ -70,7 +69,6 @@ type ConversationTold = Extract<
       | "said_by"
       | "voice_named"
       | "not_translated"
-      | "voices_not_read"
       | "bubble"
       | "bubble_gone";
   }
@@ -88,8 +86,6 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
       return changed(place, ({ names }) => ({ names: new Map(names).set(message.voice, message.name) }));
     case "not_translated":
       return changed(place, () => ({ translated: false }));
-    case "voices_not_read":
-      return changed(place, () => ({ voicesRead: false }));
     case "bubble":
       return changed(place, ({ bubbles }) => ({
         bubbles: [...new Map([...bubbles, message].map((bubble) => [bubble.id, bubble])).values()],
@@ -134,16 +130,13 @@ export function conversationOn(place: Place): ConversationPart | null {
 }
 
 export interface ConversationShown {
-  readonly notices: readonly string[];
+  readonly notice: string | null;
   readonly feed: readonly FeedEntry[];
 }
 
 export function conversationShown(conversation: ConversationPart): ConversationShown {
   return {
-    notices: [
-      ...(conversation.voicesRead ? [] : ["Couldn't load saved voices."]),
-      ...(conversation.translated ? [] : ["This session isn't translated."]),
-    ],
+    notice: conversation.translated ? null : "This session isn't translated.",
     feed: feedShown(conversation),
   };
 }

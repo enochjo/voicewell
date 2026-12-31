@@ -121,6 +121,23 @@ async def test_a_refund_is_shown_until_it_has_had_time_to_reach_the_card(v: Voic
 
 
 @on_an_evening
+async def test_a_refund_stripe_makes_late_is_shown_until_it_too_has_had_time_to_reach_the_card(v: Voicewell) -> None:
+    page = await v.signed_in("Sam")
+    await buys(v, page, 1, fee_cents=59)
+    v.stripe.goes_out_of_reach()
+    await page.refunds()
+    await v.passes(minutes=11 * 24 * 60)
+    assert money_in(await page.account()).refunded == "$8.47"
+
+    v.stripe.answers_again()
+    await v.passes(minutes=9 * 24 * 60)
+    assert v.stripe.refunds == {"pi_1": [847]}
+    assert money_in(await page.account()).refunded == "$8.47"
+    await v.passes(minutes=24 * 60 + 61)
+    assert money_in(await page.account()).refunded is None
+
+
+@on_an_evening
 async def test_what_the_tokens_cost_adds_up_to_the_translation(v: Voicewell) -> None:
     host = await v.host()
     await host.starts(FIRST)

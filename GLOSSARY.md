@@ -108,7 +108,7 @@ What a session has cost its **Host** so far. It opens as the **Host** taps Start
 _Avoid_: Bill
 
 **Receipt**:
-What one session cost its **Host**, with every figure needed to check it.
+What one session cost its **Host**, and what for.
 _Avoid_: Bill, invoice
 
 ### Hearing a session

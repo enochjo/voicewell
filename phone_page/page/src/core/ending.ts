@@ -97,10 +97,9 @@ export interface ToldShown {
   readonly says: string;
 }
 
-interface HostsReceiptShown {
-  readonly told: ToldShown | null;
-  readonly came: ReceiptShown | null;
-}
+type HostsReceiptShown =
+  | (ToldShown & { readonly stage: "preparing" | "slow" })
+  | { readonly stage: "come"; readonly says: string | null; readonly came: ReceiptShown };
 
 interface EndedShown {
   readonly line: string;
@@ -128,22 +127,18 @@ function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): HostsRece
   }
   if (typeof receipt === "object") {
     return {
-      told: receipt.out_of_credits ? { stage: "come", says: "Your Credits ran out." } : null,
+      stage: "come",
+      says: receipt.out_of_credits ? "Your Credits ran out." : null,
       came: receiptShown(receipt, time),
     };
   }
   switch (receipt) {
     case "preparing":
-      return { told: { stage: "preparing", says: "Preparing your receipt." }, came: null };
+      return { stage: "preparing", says: "Preparing your receipt." };
     case "slow":
       return {
-        told: {
-          stage: "slow",
-          says: endedHere
-            ? "Keep this page open until the session has ended."
-            : "Your receipt will be in your Account.",
-        },
-        came: null,
+        stage: "slow",
+        says: endedHere ? "Keep this page open until the session has ended." : "Your receipt will be in your Account.",
       };
   }
 }

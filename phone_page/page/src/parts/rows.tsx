@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import type { Happened, Happening } from "../core/happening";
+import type { Happening } from "../core/happening";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import type { Timed } from "../look/hooks/looks";
@@ -9,15 +9,20 @@ import { FoldIcon } from "./icons";
 import { Under } from "./under";
 import "./rows.css";
 
-export interface RowShown<Name extends string | number> {
+interface RowSaid<Name extends string | number> {
   readonly name: Name;
   readonly icon: ReactNode;
   readonly label: string;
-  readonly danger: boolean;
   readonly end: ReactNode;
-  readonly opens: ReactNode;
-  readonly tapped: Happening | null;
 }
+
+export interface TappableRow<Name extends string | number> extends RowSaid<Name> {
+  readonly tapped: Happening;
+  readonly danger: boolean;
+  readonly opens: ReactNode;
+}
+
+export type RowShown<Name extends string | number> = TappableRow<Name> | (RowSaid<Name> & { readonly tapped: null });
 
 export function Rows<Name extends string | number>({
   cards,
@@ -28,14 +33,13 @@ export function Rows<Name extends string | number>({
   readonly open: Name | null;
   readonly folds: Timed;
 }) {
-  const { happened } = usePage();
   return (
     <div className="rows">
       {cards.map((rows, at) => (
         <Fragment key={rows[0]?.name}>
           {at === 0 ? null : <CardsApart folds={folds} />}
           {rows.map((row) => (
-            <Row key={row.name} row={row} open={row.name === open} folds={folds} happened={happened} />
+            <Row key={row.name} row={row} open={row.name === open} folds={folds} />
           ))}
         </Fragment>
       ))}
@@ -50,16 +54,16 @@ function CardsApart({ folds }: { readonly folds: Timed }) {
 }
 
 function Row({
-  row: { icon, label, danger, end, opens, tapped },
+  row: shown,
   open,
   folds,
-  happened,
 }: {
   readonly row: RowShown<string | number>;
   readonly open: boolean;
   readonly folds: Timed;
-  readonly happened: Happened;
 }) {
+  const { icon, label, end } = shown;
+  const opens = shown.tapped === null ? null : shown.opens;
   const row = useRef<HTMLDivElement>(null);
   const fold = useRef<HTMLSpanElement>(null);
   const [under, foldedAway] = useKeptUntilGone(opens);
@@ -79,17 +83,12 @@ function Row({
   );
   return (
     <div className="row" ref={row}>
-      {tapped === null ? (
+      {shown.tapped === null ? (
         <div className="row-head">{says}</div>
       ) : (
-        <button
-          type="button"
-          className={danger ? "row-head danger" : "row-head"}
-          aria-expanded={opens === null ? undefined : open}
-          onClick={() => happened(tapped)}
-        >
+        <TappableHead row={shown} open={open}>
           {says}
-        </button>
+        </TappableHead>
       )}
       {under === null ? null : (
         <Under open={open} folds={folds} foldedAway={opens === null ? foldedAway : null}>
@@ -97,6 +96,28 @@ function Row({
         </Under>
       )}
     </div>
+  );
+}
+
+function TappableHead({
+  row: { tapped, danger, opens },
+  open,
+  children,
+}: {
+  readonly row: TappableRow<string | number>;
+  readonly open: boolean;
+  readonly children: ReactNode;
+}) {
+  const { happened } = usePage();
+  return (
+    <button
+      type="button"
+      className={danger ? "row-head danger" : "row-head"}
+      aria-expanded={opens === null ? undefined : open}
+      onClick={() => happened(tapped)}
+    >
+      {children}
+    </button>
   );
 }
 

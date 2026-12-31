@@ -4,9 +4,9 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Look
 
-★ **Space shows what belongs together.** The gap between groups is a clear step larger than the gap inside one (Refactoring UI, "Layout and spacing": start with too much white space). Inside a group it is 4 to 8 px, or 12 between words and the control they explain, and between groups 20 to 28. Where one box holds two jobs, a hairline parts them.
+★ **Space shows what belongs together.** The gap between groups is a clear step larger than the gap inside one (Refactoring UI, "Layout and spacing": start with too much white space). Inside a group it is 4 to 8 px, or 12 between words and the control they explain, and between groups 20 to 28. Where one box holds two jobs, a hairline parts them. Bubbles, the Menu, the naming card and small phones have less room, so their gaps are smaller.
 
-★ **One grid per screen.** Everything on a screen lines up on the same few lines, and things of the same kind share one. Words in rows line up with words, and icons with icons. On a 393 px wide phone, the page's edge is at 20, what a box holds at 34, and words beside an icon at 68, with the first two mirrored on the right. A title starts where what it heads starts. Lining up with another kind's line isn't enough (Refactoring UI, "Layout and spacing").
+★ **One grid per screen.** Everything on a screen lines up on the same few lines, and things of the same kind share one. Words in rows line up with words, and icons with icons. On a 393 px wide phone, the page's edge is at 20, what a box holds at 34, but for the new Group's field, and words beside an icon at 68, with the first two mirrored on the right. A title starts where what it heads starts. Lining up with another kind's line isn't enough (Refactoring UI, "Layout and spacing").
 
 ★ **Nested corners are concentric.** A rounded shape inside another has the outer shape's corner minus the gap between them.
 
@@ -16,9 +16,9 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Meaning
 
-★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. A choice in the heading is large blue words with a down arrow in a light circle, and words there that aren't a choice are black with no arrow. An opened row keeps its weight, and only its arrow turns. A choice along a scale, such as a Size, is a sliding switch: a white piece on a grey track, moved by a tap or a finger to the size chosen, whose words are blue. Someone's name that can be chosen is a white pill, blue once chosen. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
+★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. A choice in the heading is large blue words with a down arrow in a light circle, and large words there that aren't a choice are black with no arrow. An opened row keeps its weight, and only its arrow turns. A choice along a scale, such as a Size, is a sliding switch: a white piece on a grey track, moved by a tap or a finger to the size chosen, whose words are blue. Someone's name that can be chosen is a white pill, blue once chosen. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
 
-★ **Removing takes two taps, and no explanation.** The first tap on a name's X, or on a red row such as Leave Group, turns it into a red button that says what it does, such as "Remove Ida" or "Delete Sam". The second does it. A tap on anything else puts it back.
+★ **Removing takes two taps.** For a name or a Group, both are on the same spot, with no explanation. The first tap on a name's X, or on the red Leave Group row, turns it into a red button that says what it does, such as "Remove Ida" or "Delete Sam". The second does it. A tap on anything else puts it back. Delete Account and End session open to a red button beneath them.
 
 ★ **Each colour means one thing, and never alone.** A colour keeps one meaning everywhere, such as red for danger only, and everything without a meaning is neutral. What a colour says is also said by a word or mark, for readers who can't tell colours apart (WCAG 2.2, 1.4.1 "Use of Color").
 
@@ -28,7 +28,7 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Words
 
-★ **Short, plain and calm.** A button's label is a short verb phrase, but for "Latest", which is the owner's exception. A message says what happened and what to do, and leaves out what the screen already shows. It stands on the place the person is on, never on a screen of its own.
+★ **Short, plain and calm.** A button's label is a short verb phrase, but for "Latest" and "Done", the owner's exceptions. "Try again" may stand alone. A message says what happened and what to do, and leaves out what the screen already shows. It stands on the place the person is on, never on a screen of its own.
 
 **One name per thing.** A thing is called by its glossary name wherever a person would know it.
 

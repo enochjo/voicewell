@@ -1,5 +1,6 @@
 import { type AnswerHandlers, type Asked, asking, UNREACHED } from "./front_desk";
 import type { RemovalHappening } from "./happening";
+import { idOf, isVoice } from "./own_voices";
 import type { Place, PlaceOf, Removable } from "./place";
 import type { SignedIn } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
@@ -39,7 +40,7 @@ function removalAnswered(place: Place, answer: object | null): Step {
 function askedFor(of: Removable, { sign_in }: SignedIn): Asked<"remove_member" | "delete_voice"> {
   switch (of.kind) {
     case "delete_voice":
-      return { kind: "delete_voice", sign_in, group: of.voice.group, voice: of.voice.id };
+      return { kind: "delete_voice", sign_in, ...idOf(of.voice) };
     case "remove_member":
     case "leave_group":
     case "delete_group": {
@@ -51,7 +52,7 @@ function askedFor(of: Removable, { sign_in }: SignedIn): Asked<"remove_member" |
 
 function isSame(one: Removable, other: Removable): boolean {
   if (one.kind === "delete_voice") {
-    return other.kind === "delete_voice" && one.voice.group === other.voice.group && one.voice.id === other.voice.id;
+    return other.kind === "delete_voice" && isVoice(one.voice, idOf(other.voice));
   }
   return (
     one.kind === other.kind && one.member.group === other.member.group && one.member.account === other.member.account

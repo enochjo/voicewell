@@ -236,7 +236,7 @@ export function feedOf(conversation: ConversationShown | null): readonly string[
   return conversation.feed.map(({ bubble }) => bubble.words);
 }
 
-export const noticesOf = (page: PageHeld) => conversationOf(page).notices;
+export const noticeOn = (page: PageHeld) => conversationOf(page).notice;
 
 export function invitedOn(page: PageHeld) {
   const shown = pageShown(page);

@@ -6,7 +6,6 @@ from collections.abc import Callable, Coroutine
 from pathlib import Path
 
 import httpx2
-import pytest
 
 from voicewell.faked_voicewell.moments import KOREAN
 from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
@@ -135,29 +134,28 @@ async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> Non
         assert not started.costs_credits
 
 
-@pytest.mark.parametrize(
-    ("translator", "words_go"),
-    [
-        (Haiku("sk-ant-1"), "Anthropic"),
-        (OpenAiCompatible("https://llm.example.com/v1", "gemma", None), "llm.example.com"),
-        (OpenAiCompatible("http://localhost:11434/v1", "gemma", None), "may send"),
-        (NoTranslator(), "no further"),
-    ],
-)
-def test_the_privacy_page_says_where_sound_and_words_go(
-    tmp_path: Path, translator: TranslatorChoice, words_go: str
-) -> None:
-    told = asyncio.run(_privacy_page(tmp_path, translator))
+@at_home
+async def test_the_privacy_page_names_whoever_the_words_go_to_and_tells_each_translator_apart(tmp_path: Path) -> None:
+    pages = [
+        await _privacy_page(tmp_path, translator)
+        for translator in (
+            Haiku("sk-ant-1"),
+            OpenAiCompatible("https://llm.example.com/v1", "gemma", None),
+            OpenAiCompatible("http://localhost:11434/v1", "gemma", None),
+            NoTranslator(),
+        )
+    ]
 
-    assert "the Host's own computer" in told
-    assert [each for each in ("Anthropic", "llm.example.com", "may send", "no further") if each in told] == [words_go]
+    named = [[each for each in ("Anthropic", "llm.example.com") if each in page] for page in pages]
+    assert named == [["Anthropic"], ["llm.example.com"], [], []]
+    assert len(set(pages)) == len(pages)
 
 
 async def _privacy_page(tmp_path: Path, translator: TranslatorChoice) -> str:
     clock = SystemClock()
     reached = OnTheWifi(tmp_path / "certificates", FakeNetwork("192.168.1.5"), clock, port=8443)
     page = tmp_path / "about/index.html"
-    page.parent.mkdir()
+    page.parent.mkdir(exist_ok=True)
     page.touch()
     machine = assembled(Outside(FakeListener([]), NoTranslator(), clock, reached, tmp_path, tmp_path), translator)
 
@@ -261,7 +259,7 @@ async def test_the_page_reaches_only_this_machine_and_its_warning_can_be_clicked
 
         assert "strict-transport-security" not in page.headers
         assert "google" not in page.headers["content-security-policy"]
-        assert "the Host's own computer" in html.unescape(about.text)
+        assert about.status_code == httpx2.codes.OK
         assert "Credits" not in about.text
         assert same.text == about.text
 

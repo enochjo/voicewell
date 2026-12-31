@@ -194,7 +194,11 @@
       "plugins": ["./lint/plugins/edge_to_edge.grit"]
     },
     {
-      "includes": ["**/phone_page/page/src/**", "!**/phone_page/page/src/session/start_up.tsx"],
+      "includes": [
+        "**/phone_page/page/src/**",
+        "!**/phone_page/page/src/session/start_up.tsx",
+        "!**/phone_page/page/src/start/size_switch.tsx"
+      ],
       "linter": {
         "rules": {
           "style": {

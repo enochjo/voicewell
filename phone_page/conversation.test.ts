@@ -10,7 +10,7 @@ import {
   conversationOf,
   feedOf,
   hostRecording,
-  noticesOf,
+  noticeOn,
   readyToRecord,
   saidBy,
   something,
@@ -61,13 +61,11 @@ describe("Showing Bubbles", () => {
     ]);
   });
 
-  test("nothing is said above the Bubbles, but that saved voices couldn't be loaded or nothing is translated", () => {
-    const noticesTold = (kind: string) => noticesOf(told(hostRecording().page, [{ kind }]).page);
+  test("nothing is said above the Bubbles, but that nothing is translated", () => {
+    const { page } = hostRecording();
 
-    expect(noticesOf(hostRecording().page)).toEqual([]);
-    expect(noticesTold("voices_not_read")).toEqual([something]);
-    expect(noticesTold("not_translated")).toEqual([something]);
-    expect(noticesTold("not_translated")).not.toEqual(noticesTold("voices_not_read"));
+    expect(noticeOn(page)).toBeNull();
+    expect(noticeOn(told(page, [{ kind: "not_translated" }]).page)).toEqual(something);
   });
 
   test("what an older session still tells of people joining changes nothing", () => {

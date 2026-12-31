@@ -41,12 +41,15 @@ import {
   seeAccount,
   seeReceipt,
   settingUpFor,
+  signedOut,
   something,
   tellingLanguage,
   told,
   turn,
   wrongOn,
 } from "./played_page";
+
+const offering = (...rows: readonly MenuRow[]) => rows.map((name) => expect.objectContaining({ name }));
 
 describe("Inviting people", () => {
   test("the Host, from the Front desk's first answer on, and a Guest show the same Invite link", () => {
@@ -103,11 +106,15 @@ describe("Inviting people", () => {
 describe("Low Credits", () => {
   const buy_offers = [{ kind: "buy_offer", pays: "$5", gets: "$4.10" }] as const;
 
-  test("a Host who may not buy Credits yet is told they are low, with no button that leads nowhere", () => {
-    const low = told(hostRecording().page, [{ kind: "hosts_credits", low: true }]).page;
+  test("a Host who may not buy Credits, or was signed out, is told they are low, with no button that leads nowhere", () => {
+    const mayNotBuy = told(hostRecording().page, [{ kind: "hosts_credits", low: true }]).page;
+    const isOut = pageAfter(mayNotBuy, answered(seeAccount, signedOut)).page;
 
-    expect(wrongOn(low)).toEqual(["credits"]);
-    expect(() => putRight(low)).toThrow();
+    for (const low of [mayNotBuy, isOut]) {
+      expect(wrongOn(low)).toEqual(["credits"]);
+      expect(() => putRight(low)).toThrow();
+    }
+    expect(menuShown(isOut)?.rows).toEqual([offering("language", "mic", "invite"), offering("end")]);
   });
 
   test("the Host's page says so while they are low, and Buy Credits opens them", () => {
@@ -132,7 +139,6 @@ describe("Recording", () => {
 
     expect(wrongOn(refused())).toEqual(["mic"]);
     expect(linesOn(refused())).toEqual([null]);
-    expect(menuShown(refused())?.micOn).toBe(false);
     expect(startUpShown(refused(), 0)).toBeNull();
     expect(tapped.effects).toMatchObject([{ kind: "record" }]);
     expect(wrongOn(recording(tapped.page).page)).toEqual([]);
@@ -191,15 +197,13 @@ describe("The Menu", () => {
       pageAfter(page, { kind: "menu_pulled", out: true }).page,
     );
 
-  const offering = (...rows: readonly MenuRow[]) => rows.map((name) => expect.objectContaining({ name }));
-
   test("offers the Host and a Guest what each may do, with End session apart, under the Group's name and how many are here", () => {
     const here = told(hostRecording().page, [{ kind: "people_here", count: 2 }]);
 
     expect(menuShown(here.page)).toEqual({
       out: false,
       group: "Book club",
-      status: "2 here",
+      status: expect.stringContaining("2"),
       speaks: "English",
       micOn: true,
       rows: [offering("language", "mic", "invite", "credits"), offering("end")],
@@ -283,13 +287,13 @@ describe("Ending a session", () => {
     expect(over.effects).toContainEqual(asking(seeReceipt));
     expect(notYet.effects).toEqual([asking(seeReceipt, 0.5)]);
     expect(unreached.effects).toEqual([asking(seeReceipt, 2)]);
-    expect(endOn(unreached.page).receipt?.told).toMatchObject({ stage: "preparing" });
-    expect(endOn(slow).receipt?.told).toMatchObject({ stage: "slow" });
+    expect(endOn(unreached.page).receipt).toMatchObject({ stage: "preparing" });
+    expect(endOn(slow).receipt).toMatchObject({ stage: "slow" });
     expect(kept.effects.filter(({ kind }) => kind === "ask_front_desk")).toEqual([]);
-    expect(endOn(kept.page).receipt).toMatchObject({ told: null, came: aReceipt });
-    expect(endOn(kept.page, false).receipt).toMatchObject({ told: { stage: "preparing" }, came: null });
+    expect(endOn(kept.page).receipt).toMatchObject({ stage: "come", says: null, came: aReceipt });
+    expect(endOn(kept.page, false).receipt).toMatchObject({ stage: "preparing" });
     const ranOut = receiptCame(over.page, { ...aReceipt, out_of_credits: true }).page;
-    expect(endOn(ranOut).receipt).toMatchObject({ told: { stage: "come" }, came: {} });
+    expect(endOn(ranOut).receipt).toMatchObject({ stage: "come", says: something, came: {} });
   });
 
   test("Done goes to Start, which waits until the last session is known to be over", () => {

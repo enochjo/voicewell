@@ -81,7 +81,7 @@ describe("Choosing the speech models", () => {
     const listed = pageAfter(page, { kind: "cards_tapped" }).page;
     const closed = pageAfter(listed, { kind: "cards_tapped" }).page;
 
-    expect([page, listed, biggestTapped(listed, "llm"), closed].map((each) => openShown(each).cards)).toEqual([
+    expect([page, listed, biggestTapped(listed, "llm"), closed].map((each) => openShown(each).cardsListed)).toEqual([
       false,
       true,
       true,

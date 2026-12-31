@@ -18,7 +18,7 @@ import {
   TabMicOffIcon,
 } from "../parts/icons";
 import { DangerButton, LanguageChoices, Switch } from "../parts/parts";
-import { type RowShown, Rows } from "../parts/rows";
+import { type RowShown, Rows, type TappableRow } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
 import { drawsInTo } from "./beside_the_tab";
@@ -200,7 +200,7 @@ function rowOf(
   { speaks, micOn }: MenuShown,
   { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
 ): readonly RowShown<MenuRowShown["name"]>[] {
-  const row = (drawn: Pick<RowShown<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
+  const row = (drawn: Pick<TappableRow<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
     { ...drawn, name, danger: name === "end", tapped },
   ];
   switch (name) {

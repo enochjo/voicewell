@@ -141,7 +141,7 @@ export function opened(address: string, speaks: LanguageCode | null, key: Kept["
 }
 
 function startingUp(knows: Pick<StartingUp, "speaks" | "session"> & Partial<StartingUp>): StartingUp {
-  const nothingElse = { stage: null, pace: null, invited: null, lost: null, silent: false, copying: null };
+  const nothingElse = { pace: null, invited: null, lost: null, silent: false, copying: null };
   return { ...nothingElse, ...knows, kind: "starting_up" };
 }
 
@@ -160,14 +160,13 @@ function following(key: SessionKey, after: number): AskEffect {
 }
 
 function startUpTold(place: StartingUp, answer: OnItsWay, at: number): StartingUp {
-  const { session, stage } = answer;
-  return { ...place, session, stage, pace: paceTold(place.pace, answer, at) };
+  return { ...place, session: answer.session, pace: paceTold(place.pace, answer, at) };
 }
 
 function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place {
-  const { speaks, session, stage, lost } = place;
+  const { speaks, session, lost } = place;
   if (session.kind === "invite_link" || session.kind === "visiting") {
-    return { kind: "session_ended", speaks, was: { kind: "unseen", notStarted: whyNotStarted(answer, stage) } };
+    return { kind: "session_ended", speaks, was: { kind: "unseen", notStarted: whyNotStarted(answer, place) } };
   }
   if (answer.kind === "start_failed") {
     return atStart({ speaks, problem: answer.why });
@@ -178,15 +177,15 @@ function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place
   return atStart({ speaks, problem: lost === null ? null : ENDED_LINE });
 }
 
-function whyNotStarted(answer: StartFailed | SessionOver, stage: StartingUp["stage"]): "failed" | "ended" | null {
+function whyNotStarted(answer: StartFailed | SessionOver, { session, lost }: StartingUp): "failed" | "ended" | null {
   if (answer.kind === "start_failed") {
     return "failed";
   }
-  return !answer.was_live && stage !== null ? "ended" : null;
+  return !answer.was_live && lost === null && isHeardOf(session) ? "ended" : null;
 }
 
 function sentIn(place: StartingUp, { session, address }: Ready): Step {
-  const { stage, silent, ...known } = place;
+  const { silent, ...known } = place;
   return {
     place: { ...known, kind: "joining", session, address },
     effects: [

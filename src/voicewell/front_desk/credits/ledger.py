@@ -79,6 +79,10 @@ class Ledger:
                 "CREATE TABLE IF NOT EXISTS refunds_taken (key TEXT PRIMARY KEY, account INTEGER NOT NULL, "
                 "payment TEXT NOT NULL REFERENCES payments, cents INTEGER NOT NULL, taken_at TEXT NOT NULL)"
             )
+            tables.execute(
+                "CREATE TABLE IF NOT EXISTS refunds_made (key TEXT PRIMARY KEY, account INTEGER NOT NULL, "
+                "cents INTEGER NOT NULL, made_at TEXT NOT NULL)"
+            )
 
     def held(self, account: AccountId) -> Held:
         (sums,) = self._database.read(
@@ -136,12 +140,14 @@ class Ledger:
     def refundable(self, account: AccountId) -> Cents:
         return sum((due.amount for due in self._refunds_due(account)), NOTHING)
 
-    def refunded(self, account: AccountId, *, since: datetime) -> Cents:
+    def on_its_way_back(self, account: AccountId, *, made_since: datetime) -> Cents:
         (cents,) = self._database.read(
-            "SELECT -COALESCE(SUM(cents), 0) FROM ledger WHERE account = ? AND kind = 'refunded' AND at > ?",
+            "SELECT COALESCE(SUM(cents), 0) FROM (SELECT cents FROM refunds_taken WHERE account = ? "
+            "UNION ALL SELECT cents FROM refunds_made WHERE account = ? AND made_at > ?)",
             int,
             account,
-            since,
+            account,
+            made_since,
         )
         return Cents(cents)
 
@@ -167,6 +173,11 @@ class Ledger:
 
     def refund_made(self, key: RefundKey) -> None:
         with self._database.changing() as tables:
+            tables.execute(
+                "INSERT INTO refunds_made SELECT key, account, cents, ? FROM refunds_taken WHERE key = ?",
+                self._clock.now(),
+                key,
+            )
             tables.execute("DELETE FROM refunds_taken WHERE key = ?", key)
 
     def _refunds_due(self, account: AccountId) -> list[_RefundDue]:

@@ -1,4 +1,4 @@
-import { mayBuy } from "./account";
+import { moneyShown } from "./account";
 import type { Happening } from "./happening";
 import { menuOf } from "./menu";
 import type { PlaceOf } from "./place";
@@ -21,11 +21,10 @@ export function problemsShown(place: PlaceOf<"in_session">, signIn: SignInState)
   const low: ProblemShown = {
     kind: "credits",
     line: "Credits are running low.",
-    button: cantBuy(signIn)
-      ? null
-      : { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
+    button:
+      (moneyShown(signIn)?.buying ?? null) === null
+        ? null
+        : { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
   };
   return [...(creditsLow ? [low] : []), ...(recorder.kind === "off" ? [MIC_OFF] : [])];
 }
-
-const cantBuy = (signIn: SignInState) => signIn.kind === "signed_in" && signIn.money !== null && !mayBuy(signIn.money);

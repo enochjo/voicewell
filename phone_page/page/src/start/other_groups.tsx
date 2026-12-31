@@ -37,7 +37,7 @@ function OtherGroups({ others }: { readonly others: NonNullable<GroupsShown["oth
       <button
         type="button"
         className="quiet-button button new-group-button"
-        aria-label="New Group"
+        aria-label="Create Group"
         onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}
       >
         <NewGroupIcon />

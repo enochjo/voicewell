@@ -204,16 +204,11 @@ export function creditsRow(page: PageHeld, tapped: Happening): readonly RowShown
   return money === null ? [] : [creditsRowOf(money, tapped)];
 }
 
-function creditsRowOf(money: MoneyShown, tapped: Happening): RowShown<"credits"> {
-  return {
-    name: "credits",
-    icon: <CreditsIcon />,
-    label: "Credits",
-    danger: false,
-    end: money.credits,
-    opens: money.buying === null ? null : <BuyCredits buying={money.buying} />,
-    tapped: money.buying === null ? null : tapped,
-  };
+function creditsRowOf({ credits, buying }: MoneyShown, tapped: Happening): RowShown<"credits"> {
+  const says = { name: "credits", icon: <CreditsIcon />, label: "Credits", end: credits } as const;
+  return buying === null
+    ? { ...says, tapped: null }
+    : { ...says, danger: false, opens: <BuyCredits buying={buying} />, tapped };
 }
 
 function BuyCredits({ buying: { offers, terms, note } }: { readonly buying: BuyingShown }) {

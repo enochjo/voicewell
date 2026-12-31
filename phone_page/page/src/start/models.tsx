@@ -24,7 +24,7 @@ export function Models({ open, listed }: { readonly open: boolean; readonly list
             icon: <SpeechModelsIcon />,
             label: "Models",
             danger: false,
-            end: shown.named,
+            end: "Meta Omnilingual",
             opens: (
               <>
                 <div className="sizes">

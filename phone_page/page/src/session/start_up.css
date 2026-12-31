@@ -9,7 +9,7 @@
 .start-up-surface {
   box-sizing: border-box;
   overflow: hidden;
-  padding: calc(var(--start-up-lap) + var(--space-l)) var(--bubble-in-side) var(--voicewell-in-bottom);
+  padding: calc(var(--start-up-lap) + var(--start-up-gap)) var(--bubble-in-side) var(--voicewell-in-bottom);
   border-bottom-left-radius: var(--bubble-r);
   border-bottom-right-radius: var(--bubble-r);
   background: var(--bubble);
@@ -30,7 +30,7 @@
   transform: translateY(calc(var(--bubble-r) - var(--own-size)));
 }
 .start-up.folding .start-up-held {
-  transform: translateY(calc(var(--own-size) + var(--space-l)));
+  transform: translateY(calc(var(--own-size) + var(--start-up-gap)));
 }
 .start-up-words {
   display: flex;
@@ -41,7 +41,7 @@
   color: var(--dim);
 }
 .start-up-words > [role="status"] {
-  font-size: var(--text-control);
+  font-size: var(--text-start-up);
 }
 .start-up-words.over {
   opacity: 0;

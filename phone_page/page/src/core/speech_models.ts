@@ -55,7 +55,6 @@ export function speechModelsNamed({ ctc, llm }: SpeechModels): string {
 }
 
 export interface SpeechModelsShown {
-  readonly named: string;
   readonly kinds: readonly SizesShown[];
   readonly cards: CardsShown | null;
 }
@@ -87,7 +86,6 @@ export function speechModelsShown(page: PageHeld): SpeechModelsShown | null {
   const { speechModels, offered } = signIn;
   const chosen = chosenOf(speechModels, offered);
   return {
-    named: "Meta Omnilingual",
     kinds: KINDS.map(({ kind, name, model }) => ({
       kind,
       name,

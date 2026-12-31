@@ -18,7 +18,6 @@ from voicewell.session.messages import (
     SessionEnded,
     ToPhone,
     VoiceNamed,
-    VoicesNotRead,
 )
 from voicewell.session.voices import Voices, WhoIsWho
 from voicewell.shared.desk_link import SessionKey, SessionKeys
@@ -28,9 +27,7 @@ __all__ = ["Phones"]
 _ENDS_LEFT_EMPTY_SECONDS = 5 * 60
 
 
-type _Fact = (
-    LetIn | HostsCredits | NotTranslated | VoicesNotRead | VoiceNamed | SaidBy | PeopleHere | CaughtUp | SessionEnded
-)
+type _Fact = LetIn | HostsCredits | NotTranslated | VoiceNamed | SaidBy | PeopleHere | CaughtUp | SessionEnded
 
 
 class Phone(Protocol):
@@ -59,15 +56,7 @@ class _Here:
                         self._phone.tell(SaidBy(voice, news))
                 case VoiceNamed(voice):
                     self._knows(fact, about=(VoiceNamed, voice))
-                case (
-                    LetIn()
-                    | HostsCredits()
-                    | NotTranslated()
-                    | VoicesNotRead()
-                    | PeopleHere()
-                    | CaughtUp()
-                    | SessionEnded()
-                ):
+                case LetIn() | HostsCredits() | NotTranslated() | PeopleHere() | CaughtUp() | SessionEnded():
                     self._knows(fact, about=type(fact))
 
     def _knows(self, fact: _Fact, *, about: object) -> None:
@@ -144,8 +133,6 @@ class Phones:
             yield NotTranslated()
         if hosts:
             yield HostsCredits(self._credits_low)
-            if not self._session.voices_read:
-                yield VoicesNotRead()
         for voice, name in self._who.names.items():
             yield VoiceNamed(voice, name)
         for by in dict.fromkeys(self._who.said.values()):

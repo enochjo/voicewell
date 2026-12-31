@@ -20,7 +20,7 @@ import { speechModelsShown } from "./speech_models";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
-  return { kind: "start", speaks, problem, open: null, row: null, removal: null, cards: false, cancelling: null };
+  return { kind: "start", speaks, problem, open: null, row: null, removal: null, cardsListed: false, cancelling: null };
 }
 
 export function cancelling(speaks: LanguageCode | null, hostKey: HostKey): Step {
@@ -42,7 +42,7 @@ export const startHandlers: Handlers<StartHappening> = {
   },
   cards_tapped: (place) => {
     assertShowing(place, "start");
-    return { place: { ...place, cards: !place.cards }, effects: [] };
+    return { place: { ...place, cardsListed: !place.cardsListed }, effects: [] };
   },
   group_chosen: (place) => {
     assertShowing(place, "start");
@@ -82,12 +82,12 @@ export interface OpenShown {
   readonly panel: StartOpen | null;
   readonly leaf: StartOpen | null;
   readonly row: AccountRow | null;
-  readonly cards: boolean;
+  readonly cardsListed: boolean;
 }
 
 export function openShown(page: PageHeld): OpenShown {
-  const { open, row, cards } = placeIn(page, "start");
-  return { panel: open, leaf: leafOpen(page, open), row, cards };
+  const { open, row, cardsListed } = placeIn(page, "start");
+  return { panel: open, leaf: leafOpen(page, open), row, cardsListed };
 }
 
 function leafOpen(page: PageHeld, open: StartOpen | null): StartOpen | null {
@@ -161,7 +161,7 @@ function problemShown(place: PlaceOf<"start">, signIn: SignInState): string | nu
 
 function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
   if (place.cancelling !== null) {
-    return "Ending your last session.";
+    return "Ending your last session. Keep this page open.";
   }
   switch (signIn.kind) {
     case "checking":

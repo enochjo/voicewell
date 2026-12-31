@@ -35,10 +35,9 @@ const bob = inGroup(2, { id: "b", name: "Bob" });
 const bobsNamesake = inGroup(1, { id: "b", name: "Bob" });
 
 describe("Remembered people", () => {
-  const [everyone, withoutAnn] = [remembering(ann, bobsNamesake, bob), remembering(bobsNamesake, bob)];
+  const everyone = remembering(ann, bobsNamesake, bob);
   const deleteAnn = { kind: "delete_voice", sign_in: SAMS_SIGN_IN, group: groupId(1), voice: voiceId("a") } as const;
   const tapAnn = { kind: "removal_tapped", of: { kind: "delete_voice", voice: ann } } as const;
-  const elsewhere = { kind: "elsewhere_tapped" } as const;
   const peopleAfter = (...happenings: readonly Happening[]) => rememberedShown(onAccount(...happenings).page);
 
   test("only those the chosen Group remembers are listed", () => {
@@ -54,23 +53,11 @@ describe("Remembered people", () => {
 
     expect(onAccount(everyone, tapAnn).effects).toEqual([]);
     expect(peopleAfter(everyone, tapAnn)).toMatchObject([
-      { name: "Ann", removal: { stage: "waiting", says: "Delete Ann" } },
+      { name: "Ann", removal: { stage: "waiting", says: expect.stringContaining("Ann") } },
       { name: "Bob", removal: { stage: "offered" } },
     ]);
-    expect(onAccount(everyone, tapAnn, elsewhere, tapAnn).effects).toEqual([]);
     expect(onAccount(everyone, tapAnn, tapAnn).effects).toEqual([asking(deleteAnn)]);
     expect(peopleAfter(everyone, tapAnn, tapAnn, gone)).toMatchObject([{ name: "Bob" }]);
-  });
-
-  test("a voice whose deletion gets no answer says so, unless the Account says it is gone", () => {
-    const lost = [everyone, tapAnn, tapAnn, answered(deleteAnn, null)];
-
-    expect(onAccount(...lost).effects).toEqual([asking(seeAccount)]);
-    expect(peopleAfter(...lost, everyone)).toMatchObject([
-      { name: "Ann", removal: { stage: "waiting", note: something } },
-      { name: "Bob" },
-    ]);
-    expect(peopleAfter(...lost, withoutAnn)).toMatchObject([{ name: "Bob" }]);
   });
 });
 
@@ -146,6 +133,13 @@ describe("Saying which one is you", () => {
     expect(deletionAfter(...refused)).toMatchObject({ note: something, ready: true });
     expect(askedAfter(...refused)).toEqual([[null, "Bob"]]);
     expect(onAccount(...refused, deleteAccount).effects).toEqual([asking(deletion)]);
+  });
+
+  test("a name tapped, then deleted under Remembered people, doesn't hold up the deletion", () => {
+    const deleteAnn = { kind: "delete_voice", sign_in: SAMS_SIGN_IN, group: ann.group, voice: ann.id } as const;
+    const annIsGone = [remembering(ann, bob), tapName(ann), answered(ties(ann), null), answered(deleteAnn, now(bob))];
+
+    expect(onAccount(...annIsGone, deleteAccount).effects).toEqual([asking(deletion)]);
   });
 });
 

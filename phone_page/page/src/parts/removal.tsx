@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type { NameShown, RemovalShown } from "../core/removal";
 import { usePage } from "../world/page_given";
-import { useUntilTapped } from "./hooks/until_tapped";
+import { useFocusedUntilTapped } from "./hooks/focused_until_tapped";
 import { RemoveIcon } from "./icons";
 import "./removal.css";
 
@@ -37,7 +37,7 @@ export function NamesWithX({ names }: { readonly names: readonly NameShown[] }) 
 export function RemoveButton({ removal: { of, says, stage } }: { readonly removal: RemovalShown }) {
   const { happened } = usePage();
   const button = useRef<HTMLButtonElement>(null);
-  useUntilTapped(button, () => happened({ kind: "elsewhere_tapped" }));
+  useFocusedUntilTapped(button, () => happened({ kind: "elsewhere_tapped" }));
   return (
     <button
       ref={button}

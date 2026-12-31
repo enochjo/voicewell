@@ -18,7 +18,7 @@ import "./start.css";
 export function Start() {
   const { happened, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
-  const { panel: open, leaf, row, cards } = openShown(page);
+  const { panel: open, leaf, row, cardsListed } = openShown(page);
   const { chosen, making } = groupsShown(page);
   const folding = useFolding(leaf, { new_group: chosen, languages: languageShown(page) });
   return (
@@ -49,7 +49,7 @@ export function Start() {
             new_group: <NewGroup open={open === "new_group"} making={making} />,
             account: <Account open={row} />,
             languages: <LanguageChoices page={page} />,
-            models: <Models open={open === "models"} listed={cards} />,
+            models: <Models open={open === "models"} listed={cardsListed} />,
           }}
         />
       </BelowOtherGroups>

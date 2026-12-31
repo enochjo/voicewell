@@ -19,6 +19,7 @@ export function SizeSwitch({ of: { kind, name, model, sizes, chosen } }: { reado
       </p>
       <fieldset
         className="size-track"
+        style={{ gridTemplateColumns: `repeat(${sizes.length}, 1fr)` }}
         aria-labelledby={id}
         onPointerDown={(event) => {
           if (sizeUnder(event, sizes) === chosen) {
@@ -38,10 +39,22 @@ export function SizeSwitch({ of: { kind, name, model, sizes, chosen } }: { reado
             {size}
           </label>
         ))}
-        <span className="size-thumb" ref={thumb} />
+        <span
+          className="size-thumb"
+          ref={thumb}
+          style={{ transform: `translateX(calc(${placeOf(chosen, sizes)} * var(--own-size)))` }}
+        />
       </fieldset>
     </div>
   );
+}
+
+function placeOf(chosen: SizesShown["chosen"], sizes: SizesShown["sizes"]): number {
+  const at = sizes.indexOf(chosen);
+  if (at === -1) {
+    throw new Error(`${chosen} is chosen, but isn't offered`);
+  }
+  return at;
 }
 
 function sizeUnder({ clientX, currentTarget }: PointerEvent, sizes: SizesShown["sizes"]) {

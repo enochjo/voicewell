@@ -193,7 +193,7 @@ async def _many_groups(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGen
     await _has_groups(voicewell, *_MANY_GROUPS)
     await signs_in(voicewell, phone)
     await phone.taps(_MANY_GROUPS[0])
-    await phone.sees("New Group")
+    await phone.sees("Create Group")
     yield
 
 

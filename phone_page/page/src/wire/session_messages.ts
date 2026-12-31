@@ -42,7 +42,7 @@ export interface TappedToRecord {
 
 export type AudioKey = Named<string, "AudioKey">;
 
-export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | NotTranslated | VoicesNotRead | HostsCredits | SessionEnded;
+export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | NotTranslated | HostsCredits | SessionEnded;
 
 export interface LetIn {
   readonly kind: "let_in";
@@ -91,10 +91,6 @@ export interface NotTranslated {
   readonly kind: "not_translated";
 }
 
-export interface VoicesNotRead {
-  readonly kind: "voices_not_read";
-}
-
 export interface HostsCredits {
   readonly kind: "hosts_credits";
   readonly low: boolean;
@@ -113,7 +109,6 @@ const records: Records = {
   caught_up: {},
   people_here: {"count": "whole number"},
   not_translated: {},
-  voices_not_read: {},
   hosts_credits: {"low": "yes or no"},
   session_ended: {},
 };
@@ -122,7 +117,7 @@ export const TEXT_PATH = "/phone";
 
 export const AUDIO_PATH = "/phone/audio";
 
-export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "not_translated", "voices_not_read", "hosts_credits", "session_ended"]);
+export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "not_translated", "hosts_credits", "session_ended"]);
 
 export const targetLanguages = {
   "eng_Latn": "English",

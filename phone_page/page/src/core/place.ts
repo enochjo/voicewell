@@ -1,4 +1,4 @@
-import type { Member, Receipt, StartStage, VoiceInGroup, YourSession } from "../wire/front_desk_asks";
+import type { Member, Receipt, VoiceInGroup, YourSession } from "../wire/front_desk_asks";
 import type { GuestKey, HostKey, SessionKey } from "../wire/keys";
 import type { AudioKey, Bubble, LanguageCode, TurnId, VoiceNumber } from "../wire/session_messages";
 
@@ -47,7 +47,7 @@ export interface AtStart {
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
   readonly removal: Removal | null;
-  readonly cards: boolean;
+  readonly cardsListed: boolean;
   readonly cancelling: HostKey | null;
 }
 
@@ -73,7 +73,6 @@ type Unheard =
 export interface StartingUp extends OnTheWay, Omit<OfSession, "session"> {
   readonly kind: "starting_up";
   readonly session: Unheard | YourSession;
-  readonly stage: StartStage | null;
   readonly silent: boolean;
 }
 
@@ -95,7 +94,6 @@ export interface ConversationPart {
   readonly naming: Naming | null;
   readonly caughtUp: boolean;
   readonly translated: boolean;
-  readonly voicesRead: boolean;
   readonly corrections: number;
   readonly justCorrected: ReadonlyMap<TurnId, number>;
   readonly originalsShown: ReadonlySet<TurnId>;

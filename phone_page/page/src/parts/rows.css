@@ -67,7 +67,7 @@
   align-self: stretch;
   width: var(--value-least);
   color: var(--dim);
-  font-size: var(--text-control);
+  font-size: var(--text-value);
   line-height: var(--line-value);
   text-align: end;
   white-space: normal;
@@ -103,8 +103,8 @@ div.row-head > .row-end {
   padding: var(--row-under-in-last);
 }
 .row .main-button {
-  min-height: var(--button-quiet);
-  border-radius: var(--quiet-r);
+  min-height: var(--row-button);
+  border-radius: var(--row-button-r);
 }
 .row-says {
   display: flex;

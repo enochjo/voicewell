@@ -1,3 +1,4 @@
+import { moneyShown } from "./account";
 import { namingShown, namingShut } from "./conversation";
 import type { Happening, MenuHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -40,10 +41,16 @@ export interface MenuShown {
 }
 
 export function menuShown(page: PageHeld): MenuShown | null {
-  const shown = menuOf(pageIn(page).place);
-  return shown === null || membershipShown(page) !== null
-    ? shown
-    : { ...shown, rows: shown.rows.map((rows) => rows.filter(({ name }) => name !== "member")) };
+  const { place, signIn } = pageIn(page);
+  const shown = menuOf(place);
+  if (shown === null) {
+    return null;
+  }
+  const missing: readonly MenuRow[] = [
+    ...(membershipShown(page) === null ? (["member"] as const) : []),
+    ...(moneyShown(signIn) === null ? (["credits"] as const) : []),
+  ];
+  return { ...shown, rows: shown.rows.map((rows) => rows.filter(({ name }) => !missing.includes(name))) };
 }
 
 export function menuOf(place: Place): MenuShown | null {

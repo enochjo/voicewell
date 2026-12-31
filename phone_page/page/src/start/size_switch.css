@@ -16,7 +16,6 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
   box-sizing: border-box;
   min-width: 0;
   height: var(--size-track);
@@ -37,15 +36,6 @@
   border-radius: calc(var(--size-track-r) - var(--size-track-in));
   background: var(--surface);
   box-shadow: var(--size-thumb-shadow);
-}
-.size:nth-of-type(2):has(:checked) ~ .size-thumb {
-  transform: translateX(var(--own-size));
-}
-.size:nth-of-type(3):has(:checked) ~ .size-thumb {
-  transform: translateX(var(--two-along));
-}
-.size:nth-of-type(4):has(:checked) ~ .size-thumb {
-  transform: translateX(var(--three-along));
 }
 .size {
   position: relative;

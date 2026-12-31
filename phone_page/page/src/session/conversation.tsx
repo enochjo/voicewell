@@ -16,7 +16,7 @@ import { Words } from "./words";
 import "./conversation.css";
 
 export function Conversation({
-  conversation: { notices, feed: said },
+  conversation: { notice, feed: said },
   bubbleTapped,
   circleTapped,
 }: {
@@ -29,11 +29,11 @@ export function Conversation({
   const justSaid = useDrawnBefore();
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
-      {notices.map((notice) => (
-        <li key={notice} className="notice" {...markedAs("bubble row")}>
+      {notice === null ? null : (
+        <li className="notice" {...markedAs("bubble row")}>
           {notice}
         </li>
-      ))}
+      )}
       {said.map(({ bubble, opensRun }) => (
         <Said
           key={bubble.id}
