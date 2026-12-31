@@ -10,8 +10,8 @@ from starlette.applications import Starlette
 from voicewell.session.asks import in_time
 from voicewell.session.connections import phone_connections
 from voicewell.session.conversation import Conversation
-from voicewell.session.hearing import Hearing, LiveTurn, SettledTurn, TurnGone
-from voicewell.session.ids import TurnId
+from voicewell.session.hearing import Hearing, LivePhrase, PhraseGone, SettledPhrase
+from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.listener import Heard, HeardAs, Listener
 from voicewell.session.phones import Phones
 from voicewell.session.turns import TURNS_BEFORE, Settled
@@ -101,14 +101,15 @@ class Session:
 
     def was_said(self, turn: TurnId) -> Settled:
         said = self._begun.result().turns.now(turn)
-        assert isinstance(said, Settled), f"turn {turn} hasn't settled"
-        return said
+        assert said is not None, f"turn {turn} has gone"
+        assert said.settled is not None, f"turn {turn} hasn't settled"
+        return said.settled
 
-    def _heard(self, what: LiveTurn | SettledTurn | TurnGone) -> None:
+    def _heard(self, what: LivePhrase | SettledPhrase | PhraseGone) -> None:
         self._begun.result().turns.heard(what)
 
-    def _is_shown(self, turn: TurnId) -> bool:
-        return self._begun.result().turns.now(turn) is not None
+    def _is_shown(self, phrase: PhraseId) -> bool:
+        return self._begun.result().turns.is_shown(phrase)
 
     async def _phones(self) -> Phones:
         return (await asyncio.shield(self._begun)).phones
@@ -157,9 +158,13 @@ class _Asked:
         then: Callable[[Answer | None], None],
         *,
         if_late: Callable[[], None],
-    ) -> None:
-        answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
-        self.captioning.start(self._answered(ask, answered))
+    ) -> Callable[[], object]:
+        return in_time(
+            lambda answered: self.captioning.start(self._answered(ask, answered)),
+            then,
+            if_late=if_late,
+            after=partial(self._after, self.captioning),
+        )
 
     def judged(
         self,
@@ -206,10 +211,10 @@ class _AskedOfTheWriter:
 
     def readings(
         self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
-    ) -> None:
-        self._asked.captioned(lambda: self._writer.readings(request), then, if_late=if_late)
+    ) -> Callable[[], object]:
+        return self._asked.captioned(lambda: self._writer.readings(request), then, if_late=if_late)
 
     def translated(
         self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
-    ) -> None:
-        self._asked.captioned(lambda: self._writer.translated(request), then, if_late=if_late)
+    ) -> Callable[[], object]:
+        return self._asked.captioned(lambda: self._writer.translated(request), then, if_late=if_late)

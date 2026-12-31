@@ -138,7 +138,7 @@ The one **Phone** a session listens through at a moment: the one that hears spee
 _Avoid_: Main phone, primary
 
 **Hearing**:
-The words one of the **Speech models** wrote down of a **Turn** as if it were spoken in one language.
+The words one of the **Speech models** wrote down of a **Phrase** as if it were spoken in one language.
 
 **Translator**:
 The model that suggests **Readings** and translates **Captions**. On voicewell.stream it is Haiku. A session may have none: everyone then reads the words as spoken.
@@ -149,11 +149,15 @@ What the **Translator** suggests a **Turn** may really have been, from its **Hea
 _Avoid_: Correction, guess
 
 **Fit**:
-How well some words match the sound of a **Turn**, as both **Speech models** judge it. Of a **Turn**'s **Hearings** and **Readings**, it picks what was said.
+How well some words match the sound of a **Phrase**, as both **Speech models** judge it. Of a **Phrase**'s **Hearings** and **Readings**, it picks what was said.
 _Avoid_: Confidence, score
 
+**Phrase**:
+What someone says in one breath, which the **Speech models** hear once. Readers never see where one ends.
+_Avoid_: Segment, chunk
+
 **Turn**:
-A stretch in which one person talks. A pause settles it, and it reopens if they carry on soon after and nobody else spoke in between.
+One person's thought, made of one or more **Phrases**. It ends when they rest or someone else speaks. A long one ends with a sentence, or between two **Phrases** if none has ended.
 
 ### Who said it
 

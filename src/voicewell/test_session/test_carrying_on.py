@@ -12,6 +12,7 @@ from voicewell.test_session.playing import (
     EVERY_PHONE,
     a_guest,
     a_session,
+    all_words,
     played,
     shown,
     the_host,
@@ -37,19 +38,12 @@ class TestCarryingOnAfterAPause:
             assert (host.screen.bubbles[0].heard, guest.screen.bubbles[0].heard) == (None, "we will meet in the hall")
 
     @pytest.mark.parametrize(
-        ("said", "settled_as", "then", "shows"),
-        [
-            ("내일 할게요", "내일 해요", "그래서", "내일 해요 그래서"),
-            ("the ticket was fifteen", "the ticket was five", "so", "the ticket was five so"),
-            ("it was fifteen dollar", "It was fifteen dollars.", "so", "It was fifteen dollars. so"),
-            ("eye fin is did on the trail", "I finished it on the train.", "yes", "I finished it on the train. yes"),
-            ("we will meet", "We will meet ...", "there", "We will meet ... there"),
-            ("ខ្ញុំទៅសាលារៀន នៅ", "ខ្ញុំទៅសាលា", "ថ្ងៃស្អែក", "ខ្ញុំទៅសាលា រៀន នៅ ថ្ងៃស្អែក"),
-        ],
+        ("said", "settled_as", "then"),
+        [("내일 할게요", "내일 해요", "그래서"), ("eye fin is did on the trail", "I finished it on the train.", "yes")],
     )
     @played
-    async def test_a_word_heard_differently_as_someone_carries_on_isnt_taken_for_a_new_one(
-        self, *, said: str, settled_as: str, then: str, shows: str
+    async def test_words_that_settled_stay_as_they_are_when_their_speaker_carries_on(
+        self, *, said: str, settled_as: str, then: str
     ) -> None:
         first = Said("Ann", 1.0, said, EVERY_PHONE, misheard_as=settled_as)
         script = [first, Said("Ann", first.end + 1.2, then, EVERY_PHONE)]
@@ -57,7 +51,11 @@ class TestCarryingOnAfterAPause:
         async with a_session(script) as session:
             host = await the_host_hearing(session, script, seconds=first.end + 2.3, reads=reads)
 
-            assert shown(host) == [f"{shows} …"]
+            assert shown(host) == [f"{settled_as} {then} …"]
+
+            await session.play_for(5)
+
+            assert all_words(host).startswith(f"{settled_as} {then}")
 
     @played
     async def test_words_first_taken_for_another_language_make_way_as_someone_carries_on(self) -> None:
@@ -72,8 +70,11 @@ class TestCarryingOnAfterAPause:
 
             await session.play_for(2.1)
 
-            assert shown(host) == ["…"]
-            assert (host.screen.bubbles[0].heard or "").startswith("i am sorry about that")
+            assert shown(host) == ["아이 앰 쏘리 about that mistake …"]
+
+            await session.play_for(3)
+
+            assert shown(host) == ["[kor_Hang] I AM SORRY ABOUT THAT MISTAKE"]
 
     @played
     async def test_a_translation_that_comes_once_its_speaker_has_carried_on_still_shows(self) -> None:
@@ -102,7 +103,7 @@ class TestCarryingOnAfterAPause:
         async with a_session(script, writer=written_by) as session:
             host = await the_host_hearing(session, script, seconds=5)
             writers[0].delay = 0.3
-            await session.play_for(4)
+            await session.play_for(5)
 
             assert shown(host) == ["we will meet in the hall tomorrow at nine"]
 
@@ -112,10 +113,10 @@ class TestCarryingOnAfterAPause:
 
     @played
     async def test_a_caption_that_failed_is_tried_again_when_its_sentence_goes_on(self) -> None:
-        script = [Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "...", EVERY_PHONE)]
+        script = [Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "there", EVERY_PHONE)]
 
         def fails(request: ToRead | ToTranslate) -> bool:
-            return isinstance(request, ToTranslate) and not request.said.words.endswith("...")
+            return isinstance(request, ToTranslate) and not request.said.words.endswith("there")
 
         async with a_session(script, writer=functools.partial(FakeWriter, delay=0.3, fails=fails)) as session:
             host = await the_host_hearing(session, script, seconds=3.4, reads="kor_Hang")
@@ -124,7 +125,44 @@ class TestCarryingOnAfterAPause:
 
             await session.play_for(8)
 
-            assert shown(host) == ["[kor_Hang] WE WILL MEET ..."]
+            assert shown(host) == ["[kor_Hang] WE WILL MEET THERE"]
+
+    @played
+    async def test_a_translation_already_read_stays_though_the_one_with_what_follows_fails(self) -> None:
+        script = [
+            Said("Ann", 1.0, "we will meet", EVERY_PHONE),
+            Said("Ann", 3.7, "in the hall tomorrow at nine", EVERY_PHONE),
+        ]
+
+        def fails(request: ToRead | ToTranslate) -> bool:
+            return isinstance(request, ToTranslate) and request.said.words.endswith("nine")
+
+        async with a_session(script, writer=functools.partial(FakeWriter, delay=0.3, fails=fails)) as session:
+            host = await the_host_hearing(session, script, seconds=12, reads="kor_Hang")
+
+            assert shown(host) == ["[kor_Hang] WE WILL MEET in the hall tomorrow at nine (not captioned)"]
+
+    @played
+    async def test_a_translation_already_read_stays_though_its_newest_words_were_misheard_and_cant_be_translated(
+        self,
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "we will talk", EVERY_PHONE),
+            Said("Ann", 3.5, "in the hall and meet", EVERY_PHONE, misheard_as="in the hall and meat"),
+        ]
+
+        def suggests(request: ToRead) -> tuple[str, ...]:
+            return tuple(words.replace("meat", "meet") for words in request.hearings)
+
+        def fails(request: ToRead | ToTranslate) -> bool:
+            return isinstance(request, ToTranslate) and request.said.words.endswith("meet")
+
+        writer = functools.partial(FakeWriter, delay=0.3, suggests=suggests, fails=fails)
+        async with a_session(script, writer=writer) as session:
+            host = await the_host_hearing(session, script, seconds=12, reads="kor_Hang")
+
+            assert shown(host) == ["[kor_Hang] WE WILL TALK IN THE HALL AND MEAT (not captioned)"]
+            assert host.screen.bubbles[0].heard == "we will talk in the hall and meet"
 
     @played
     async def test_who_changes_my_language_in_a_pause_reads_the_rest_of_the_sentence(self) -> None:
@@ -141,9 +179,9 @@ class TestCarryingOnAfterAPause:
             assert shown(guest) == ["we will meet"]
 
             await guest.choose("kor_Hang")
-            await session.play_for(0.1)
+            await session.play_for(0.5)
 
-            assert shown(guest) == ["[kor_Hang] WE WILL MEET …"]
+            assert shown(guest) == ["[kor_Hang] WE WILL MEET in …"]
 
             await session.play_for(9)
 
@@ -162,3 +200,48 @@ class TestCarryingOnAfterAPause:
 
             assert shown(host) == ["we will meet in the hall (not captioned)"]
             assert shown(guest) == ["[kor_Hang] WE WILL MEET in the hall (not captioned)"]
+
+    @pytest.mark.parametrize("starts", [4.0, 4.1, 4.2, 4.3])
+    @played
+    async def test_a_sound_too_short_to_be_a_word_after_a_pause_leaves_no_bubble_waiting(self, starts: float) -> None:
+        script = [
+            Said("Ann", 1.0, "we will meet at nine", EVERY_PHONE),
+            Said("Ann", starts, "tk", EVERY_PHONE, lasts=0.12),
+        ]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=20)
+
+            assert shown(host) == ["we will meet at nine"]
+
+    @pytest.mark.parametrize(
+        ("first", "then", "read_as", "shows"),
+        [
+            ("see you tomorrow", "hm", "See you tomorrow.", "see you tomorrow hm"),
+            ("won", "derful day", "Wonderful day.", "won derful day"),
+        ],
+    )
+    @played
+    async def test_a_reading_of_the_whole_never_doubles_or_loses_what_was_heard(
+        self, *, first: str, then: str, read_as: str, shows: str
+    ) -> None:
+        begins = Said("Ann", 1.0, first, EVERY_PHONE)
+        script = [begins, Said("Ann", begins.end + 0.6, then, EVERY_PHONE)]
+
+        def suggests(request: ToRead) -> tuple[str, ...]:
+            return (read_as,) if request.hearings[0].endswith(then) else request.hearings
+
+        async with a_session(script, writer=functools.partial(FakeWriter, delay=0.3, suggests=suggests)) as session:
+            host = await the_host_hearing(session, script, seconds=8)
+
+            assert shown(host) == [shows]
+
+    @played
+    async def test_who_goes_on_in_another_language_leaves_the_words_before_as_they_are(self) -> None:
+        script = [
+            Said("Ann", 1.0, "my mother always says", EVERY_PHONE),
+            Said("Ann", 3.8, "천천히 가면 멀리 간다", EVERY_PHONE),
+        ]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=9)
+
+            assert shown(host) == ["my mother always says", "[eng_Latn] 천천히 가면 멀리 간다"]

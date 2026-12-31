@@ -1,44 +1,43 @@
 import re
 from collections.abc import Sequence
+from difflib import SequenceMatcher
+from itertools import accumulate, pairwise
 
 from voicewell.session.listener import as_heard
 
-__all__ = ["letters", "said_since"]
+__all__ = ["finished", "letters", "shared_out"]
 
 _KHMER_LETTER = r"\u1780-\u17b3"
 _MAY_END_A_WORD = re.compile(
     rf"[{_KHMER_LETTER}](?:\u17d2[{_KHMER_LETTER}]|[^\s{_KHMER_LETTER}])*|[^\s{_KHMER_LETTER}]+"
 )
+_ENDS_A_SENTENCE = (".", "?", "!", "。", "？", "！", "។", "៕")
+_TITLES = ("Mr", "Mrs", "Ms", "Dr", "St")
+_NO_TITLE = "".join(rf"(?<!\b{title}\.)" for title in _TITLES)
+_SENTENCES_END = re.compile(rf"(?<!\.\.)(?:{'|'.join(map(re.escape, _ENDS_A_SENTENCE))}){_NO_TITLE}[\"'”’)»]*(?!\S)")
+_LETTERS_OFF_A_WORDS_END = 1
 
 
 def letters(words: str) -> str:
     return as_heard(words).replace(" ", "").replace("'", "")
 
 
-def said_since(before: str, *, now: str) -> str | None:
-    said, heard = letters(before), letters(now)
-    last = next((each for word in reversed(_MAY_END_A_WORD.findall(before)) if (each := letters(word))), "")
-    differ = _letters_that_differ(said, heard)
-    fewest, ends, length = len(said) + len(heard) + 1, 0, 0
-    for word in _MAY_END_A_WORD.finditer(now):
-        length += len(letters(word[0]))
-        leaves_out_the_last = length < len(heard) and (
-            differ[-1][length] == differ[len(said) - len(last)][length] + len(last)
-        )
-        if differ[-1][length] < fewest and not leaves_out_the_last:
-            fewest, ends = differ[-1][length], word.end()
-    misheard = fewest - max(0, len(said) - len(heard))
-    if misheard > max(1, min(len(said), len(heard)) / 2):
-        return None
-    since = now[ends:].strip()
-    return since if letters(since) else ""
+def finished(words: str) -> str:
+    end = max((end.end() for end in _SENTENCES_END.finditer(words)), default=0)
+    return words[:end] if letters(words[end:]) else words
 
 
-def _letters_that_differ(one: str, other: str) -> Sequence[Sequence[int]]:
-    rows = [list(range(len(other) + 1))]
-    for at, letter in enumerate(one):
-        above, row = rows[-1], [at + 1]
-        for to, against in enumerate(other):
-            row.append(min(above[to] + (letter != against), above[to + 1] + 1, row[to] + 1))
-        rows.append(row)
-    return rows
+def shared_out(words: str, among: Sequence[str]) -> Sequence[str] | None:
+    heard = [letters(each) for each in among]
+    written = letters(words)
+    alike = SequenceMatcher(None, "".join(heard), written, autojunk=False).get_opcodes()
+    word_ends = [0, *(word.end() for word in _MAY_END_A_WORD.finditer(words))]
+    letters_by = [len(letters(words[:end])) for end in word_ends]
+    cuts = [0]
+    for ends in accumulate(len(each) for each in heard[:-1]):
+        goes_to = next((min(there + ends - here, to) for _, here, by, there, to in alike if here <= ends <= by), 0)
+        nearest = min(range(len(word_ends)), key=lambda each: abs(letters_by[each] - goes_to))
+        if abs(letters_by[nearest] - goes_to) > _LETTERS_OFF_A_WORDS_END:
+            return None
+        cuts.append(max(cuts[-1], word_ends[nearest]))
+    return [words[since:to].strip() for since, to in pairwise([*cuts, len(words)])]

@@ -6,11 +6,10 @@ Someone at home may have only a Mac, so the Listener runs there too. A CPU alone
 - **The Diarizer and voiceprints** use a Mac's processor, and there the Diarizer looks less often and remembers less.
 - **Two threads in MLX** can crash the program, so on a Mac the Speech models keep to one.
 
-Talk without a pause fills lines of 14 seconds, and an M1 fell further behind with each. So:
+So that an M1 keeps up with talk without a pause:
 
-- **Live words hear only the newest seconds again**, with 3 before them. On 70 seconds of known text, 39 letters were wrong, against 40 when the whole line was heard.
 - **After a correction the LLM reads 16 letters on**, then twice as many while it agrees.
-- **A line settles in short steps**, so live words get in between.
+- **A Phrase settles in short steps**, so live words get in between.
 
 Languages are asked about one after another. The sound is read only once for all, so a batch would save little.
 

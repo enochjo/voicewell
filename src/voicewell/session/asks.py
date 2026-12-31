@@ -14,11 +14,11 @@ _LATE_AFTER_SECONDS = 8.0
 class AsksWriter(Protocol):
     def readings(
         self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
-    ) -> None: ...
+    ) -> Callable[[], object]: ...
 
     def translated(
         self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
-    ) -> None: ...
+    ) -> Callable[[], object]: ...
 
 
 class Asks(Protocol):
@@ -58,15 +58,22 @@ class ItsSession(Protocol):
 
 
 def in_time[Answer](
+    ask: Callable[[Callable[[Answer], None]], Callable[[], object]],
     then: Callable[[Answer], None],
     *,
     if_late: Callable[[], None],
     after: Callable[[float, Callable[[], None]], Callable[[], object]],
-) -> Callable[[Answer], None]:
+) -> Callable[[], object]:
     no_longer_late = after(_LATE_AFTER_SECONDS, if_late)
 
     def answered(answer: Answer) -> None:
         no_longer_late()
         then(answer)
 
-    return answered
+    stop_asking = ask(answered)
+
+    def withdraw() -> None:
+        no_longer_late()
+        stop_asking()
+
+    return withdraw

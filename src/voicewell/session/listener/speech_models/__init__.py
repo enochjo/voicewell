@@ -8,8 +8,8 @@ import numpy.typing as npt
 import torch
 from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedTokenizerBase
 
-from voicewell.session.ids import TurnId
-from voicewell.session.listener import RATE, HeardAs, as_heard
+from voicewell.session.ids import PhraseId
+from voicewell.session.listener import HOPELESSLY_WORSE, RATE, HeardAs, as_heard
 from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
@@ -29,11 +29,8 @@ __all__ = [
 _MOST_CORRECTIONS = 12
 _READS_AHEAD = 16
 _SAMPLES_A_FRAME = RATE // 50
-_HEARD_AGAIN = 2 * 50
-_HEARD_AROUND = 3 * 50
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
-_HOPELESSLY_WORSE = 100.0
 _LEVEL_GUARD = 1e-5
 
 type _WrittenIn = tuple[LanguageCode, str]
@@ -101,8 +98,10 @@ class LoadedSpeechModels:
     def __init__(self, encoder: Encoder, llm: Llm, letters: Letters, *, does: Does) -> None:
         self._does = does
         self._ctc = _Ctc(encoder, letters)
-        self.live = _Live(self._ctc, letters)
         self._llm = _Corrector(llm, letters)
+
+    def live(self, phrases: Mapping[PhraseId, torch.Tensor]) -> Mapping[PhraseId, str]:
+        return dict(zip(phrases, self._ctc.written_live([*phrases.values()]), strict=True))
 
     async def settled(self, clearest_first: Sequence[torch.Tensor]) -> WordsHeard | None:
         clearest, *others = [await self._does(self._ctc.drafted, sound) for sound in clearest_first]
@@ -139,24 +138,6 @@ class LoadedSpeechModels:
         ]
 
 
-class _Live:
-    def __init__(self, ctc: "_Ctc", letters: Letters) -> None:
-        self._ctc = ctc
-        self._letters = letters
-        self._certain: Mapping[TurnId, Sequence[int]] = {}
-
-    def __call__(self, lines: Mapping[TurnId, torch.Tensor]) -> Mapping[TurnId, str]:
-        certain = {turn: self._certain.get(turn, ()) for turn in lines}
-        starts = {turn: max(0, len(frames) - _HEARD_AROUND) for turn, frames in certain.items()}
-        newest = [sound[starts[turn] * _SAMPLES_A_FRAME :] for turn, sound in lines.items()]
-        heard = dict[TurnId, list[int]]()
-        for turn, sound, chances in zip(lines, newest, self._ctc.chances(newest), strict=True):
-            frames = self._ctc.each_frame(chances[: len(sound) // _SAMPLES_A_FRAME], never=self._letters.never_heard)
-            heard[turn] = [*certain[turn], *frames.tolist()[len(certain[turn]) - starts[turn] :]]
-        self._certain = {turn: frames[:-_HEARD_AGAIN] for turn, frames in heard.items()}
-        return {turn: self._ctc.written(torch.tensor(frames)) for turn, frames in heard.items()}
-
-
 @dataclass(frozen=True)
 class _InEachLanguage:
     chances: torch.Tensor
@@ -178,12 +159,18 @@ class _Ctc:
             chances, {language: self._likeliest(chances, never=never) for language, never in never_in}
         )
 
+    def written_live(self, sounds: Sequence[torch.Tensor]) -> Sequence[str]:
+        return [
+            self._likeliest(chances[: len(sound) // _SAMPLES_A_FRAME], never=self._letters.never_heard)
+            for sound, chances in zip(sounds, self.chances(sounds), strict=True)
+        ]
+
     def likely(self, chances: torch.Tensor, drafts: Mapping[LanguageCode, str]) -> Sequence[LanguageCode]:
         heard = {language: words for language, draft in drafts.items() if (words := as_heard(draft))}
         if not heard:
             return ()
         fits = dict(zip(heard, self.fits(chances, [*heard.values()]), strict=True))
-        return [language for language, fit in fits.items() if fit > max(fits.values()) - _HOPELESSLY_WORSE]
+        return [language for language, fit in fits.items() if fit > max(fits.values()) - HOPELESSLY_WORSE]
 
     def fits(self, chances: torch.Tensor, said: Sequence[str]) -> list[float]:
         spelled = [torch.tensor(self._letters.spelled(words)) for words in said]
@@ -199,12 +186,7 @@ class _Ctc:
         return fits
 
     def _likeliest(self, chances: torch.Tensor, *, never: Sequence[int]) -> str:
-        return self.written(self.each_frame(chances, never=never))
-
-    def each_frame(self, chances: torch.Tensor, *, never: Sequence[int]) -> torch.Tensor:
-        return _without(never, chances).argmax(dim=-1)
-
-    def written(self, frames: torch.Tensor) -> str:
+        frames = _without(never, chances).argmax(dim=-1)
         return self._letters.written(torch.unique_consecutive(frames).tolist())
 
 

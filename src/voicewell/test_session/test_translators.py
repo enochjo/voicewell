@@ -1,11 +1,11 @@
 import json
 import logging
-from collections.abc import Callable, Mapping, MutableSequence
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
 
 import httpx2
 import pytest
 
-from voicewell.session.ids import TurnId
+from voicewell.session.ids import PhraseId
 from voicewell.session.listener.fake import Said
 from voicewell.session.messages import Bubble, NotTranslated
 from voicewell.session.writer import Writer
@@ -16,21 +16,17 @@ from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.translator import NoTranslator, OpenAiCompatible
 from voicewell.test_session.played_orders import (
-    Arrives,
     Cast,
     Chooses,
-    CreditsAre,
     EndsIt,
-    FrontDeskEndsIt,
     Goes,
-    IsAnswered,
     IsSaid,
     Leaves,
     Moment,
-    Names,
+    PlayedPhone,
     Settles,
-    SettlesWithMore,
     TimePasses,
+    phrases_in,
     random_orders,
 )
 from voicewell.test_session.playing import EVERY_PHONE, a_guest, a_session, played, shown, the_host_hearing, told
@@ -141,49 +137,44 @@ class TestNoTranslator:
         assert caplog.messages == []
 
     def test_whatever_happens_every_phone_reads_what_was_said_and_nothing_is_asked(self) -> None:
-        cast = Cast(turns=2, phones=("a", "b"), languages=SPEAKABLE, names=(), translated=False)
+        cast = Cast(speakers=2, phrases=4, phones=("a", "b"), languages=SPEAKABLE, names=(), translated=False)
 
         tried = random_orders(cast, WordsAsSpoken, begins=(), seeds=range(500))
 
-        assert {IsSaid, Settles, SettlesWithMore, Goes, TimePasses, Chooses, Leaves, EndsIt} <= tried.events
+        assert {IsSaid, Settles, Goes, TimePasses, Chooses, Leaves, EndsIt} <= tried.events
 
 
 class WordsAsSpoken:
     def __init__(self) -> None:
-        self._said: dict[TurnId, str] = {}
-        self._settled: set[TurnId] = set()
+        self._said: dict[PhraseId, IsSaid | Settles] = {}
+        self._heard_by: set[tuple[PhraseId, PlayedPhone]] = set()
 
     def sees(self, moment: Moment) -> None:
         assert not moment.asked, "there is no Translator to ask"
-        match moment.event:
-            case IsSaid(turn, words):
-                self._said[turn] = words
-                self._settled.discard(turn)
-            case Settles(turn, words) | SettlesWithMore(turn, words):
-                self._said[turn] = words
-                self._settled.add(turn)
-            case Goes(turn):
-                del self._said[turn]
-                self._settled.discard(turn)
-            case (
-                IsAnswered()
-                | TimePasses()
-                | CreditsAre()
-                | Arrives()
-                | Leaves()
-                | Chooses()
-                | Names()
-                | EndsIt()
-                | FrontDeskEndsIt()
-            ):
-                pass
-        for bubble in [bubble for phone in moment.phones.values() for bubble in phone.screen.bubbles]:
-            words = self._said[bubble.id]
-            if bubble.id in self._settled:
-                assert bubble == Bubble(bubble.id, words, None, "written")
-            else:
-                assert (bubble.caption or bubble.heard) == words
-                assert bubble.progress == ("not_captioned" if moment.is_over else "on_its_way")
+        event, phones = moment.event, moment.phones.values()
+        if isinstance(event, IsSaid | Settles):
+            self._said[event.phrase] = event
+            self._heard_by |= {(event.phrase, phone) for phone in phones if phone.language is not None}
+        elif isinstance(event, Goes):
+            del self._said[event.phrase]
+        for phone in phones:
+            read = [
+                phrase for bubble in phone.screen.bubbles for phrase in self._read_in(bubble, is_over=moment.is_over)
+            ]
+            missed = {phrase for phrase in self._said.keys() - read if (phrase, phone) in self._heard_by}
+            assert not missed, f"{phone.audio_key} never reads {missed}"
+            assert len(read) == len(set(read)), f"{phone.audio_key} reads a Phrase twice"
+
+    def _read_in(self, bubble: Bubble, *, is_over: bool) -> Sequence[PhraseId]:
+        words = bubble.caption or bubble.heard or ""
+        phrases = [*phrases_in(words)]
+        said = [self._said[phrase] for phrase in phrases]
+        assert words == " ".join(each.words for each in said)
+        if all(isinstance(each, Settles) for each in said):
+            assert bubble == Bubble(bubble.id, words, None, "written")
+        else:
+            assert bubble.progress == ("not_captioned" if is_over else "on_its_way")
+        return phrases
 
     def sees_all_go_well(self, moment: Moment) -> None:
         pass

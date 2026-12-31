@@ -144,32 +144,6 @@ class TestSpeaking:
             assert {"we", "will", "meet", "in", "the", "hall"} <= set(anns.caption.split())
             assert set(bobs.words.split()) <= set(bobs_own.caption.split())
 
-    @played
-    async def test_who_talks_on_without_a_pause_is_read_after_14_seconds_and_the_rest_in_a_second_bubble(self) -> None:
-        first_14_seconds = (
-            "last summer we drove all the way down to the coast with two dogs and a tent "
-            "that nobody had ever put up before we finally got there"
-        )
-        the_rest = "then it rained for three days so we slept in the car"
-        script = [Said("Ann", 1.0, f"{first_14_seconds} {the_rest}", EVERY_PHONE)]
-        async with a_session(script) as session:
-            host = await the_host_hearing(session, script, seconds=18)
-
-            assert shown(host) == [first_14_seconds, "…"]
-
-            await session.play_for(9)
-
-            assert shown(host) == [first_14_seconds, the_rest]
-
-    @played
-    async def test_who_carries_on_9_seconds_after_they_began_leaves_the_caption_already_read_as_it_is(self) -> None:
-        long = "we could start with the hall and then move every chair before lunch because rain is coming"
-        script = [Said("Ann", 1.0, long, EVERY_PHONE), Said("Ann", 10.3, "in from the sea", EVERY_PHONE)]
-        async with a_session(script) as session:
-            host = await the_host_hearing(session, script, seconds=16)
-
-            assert shown(host) == [long, "in from the sea"]
-
     @pytest.mark.parametrize("recording", [["host"], ["host", "guest"]])
     @pytest.mark.parametrize(("replies_at", "goes_on_at"), [(4.3, 5.0), (4.0, 4.5)])
     @played
@@ -543,7 +517,7 @@ class TestSpeaking:
 class TestOnAMachineThatFellBehind:
     @played
     @pytest.mark.parametrize("still_talking_or_done_at", [8, 12])
-    async def test_who_carries_on_before_their_first_words_are_settled_is_settled_once_and_whole(
+    async def test_who_carries_on_before_their_first_words_are_settled_is_captioned_whole(
         self, still_talking_or_done_at: int
     ) -> None:
         script = [
@@ -557,6 +531,7 @@ class TestOnAMachineThatFellBehind:
             host = await the_host_hearing(session, script, seconds=still_talking_or_done_at, reads="kor_Hang")
             listener.has_time_to_settle.release()
             await session.play_for(4)
+            listener.has_time_to_settle.release()
             listener.has_time_to_settle.release()
             await session.play_for(1)
 

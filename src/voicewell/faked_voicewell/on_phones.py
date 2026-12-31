@@ -27,7 +27,7 @@ from voicewell.session.listener.fake import Said
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, VoiceId
 
-_SPEAKS_AFTER_SECONDS = 1.0
+_SPEAKS_AFTER_SECONDS = 2.0
 _LOUDNESS = 0.1
 _STEADY_SOUND = 3000
 OWNER = "owner"

@@ -533,10 +533,9 @@ class TestBeingRecognised:
                 ("Voice 2", "morning to you and now I will talk a long while about the weather and the news"),
                 ("Ann", "yes right so the plan for today is simple"),
                 ("Voice 2", "fine by me"),
-                ("Ann", "well"),
                 ("Ann", "well that is all for now"),
             ]
-            assert list(names_shown.values()) == [{"Ann"}, {"Voice 2"}, {"Ann"}, {"Voice 2"}, {"Ann"}, {"Ann"}]
+            assert list(names_shown.values()) == [{"Ann"}, {"Voice 2"}, {"Ann"}, {"Voice 2"}, {"Ann"}]
 
 
 @asynccontextmanager

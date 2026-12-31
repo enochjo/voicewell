@@ -5,7 +5,7 @@ COPY --from=uv /uv /bin/uv
 WORKDIR /app
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_NO_SYNC=1
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-default-groups --group dev --no-install-project
+RUN uv sync --locked --no-default-groups --group phone-page --no-install-project
 COPY package.json package-lock.json ./
 COPY phone_page/page/package.json phone_page/page/
 RUN uv run npm ci --no-audit --no-fund
