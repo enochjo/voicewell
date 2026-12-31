@@ -19,7 +19,7 @@ import { invitedBy } from "./invitation";
 import { forgetting, type Kept, keeping } from "./kept";
 import { CHOOSE_FIRST, chosen, speaking, spokenOn } from "./languages";
 import { menuShut } from "./menu";
-import { joined, micWanted, whereSoundGoes } from "./mic";
+import { joined, micWanted } from "./mic";
 import { hasJoined, type Invited, isHeardOf, keyOf, type Place, type PlaceOf, type StartingUp } from "./place";
 import { speechModelsAsked } from "./speech_models";
 import { askingToEnd, atStart, cancelling } from "./start";
@@ -37,7 +37,7 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
     return {
       place: startingUp({
         speaks,
-        session: { kind: "start_tap", host_key: key, sound_goes: signIn.sound_goes },
+        session: { kind: "start_tap", host_key: key },
         pace: paceAtFirst(at),
       }),
       effects: [
@@ -63,9 +63,9 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
   },
   still_unanswered: (place) =>
     place.kind === "starting_up" ? { place: { ...place, silent: true }, effects: [] } : unchanged(place),
-  join_tapped: (place, { mic }) => {
+  join_tapped: (place) => {
     if (place.kind === "in_session") {
-      return joined({ ...place, invited: null }, mic);
+      return joined({ ...place, invited: null });
     }
     assertInvited(place);
     return { place: { ...place, speaks: chosen(place.speaks), invited: null }, effects: [] };
@@ -232,7 +232,7 @@ export interface InvitedShown {
   readonly group: string;
   readonly speaks: string;
   readonly choosing: boolean;
-  readonly line: string;
+  readonly line: string | null;
   readonly ready: boolean;
 }
 
@@ -245,7 +245,7 @@ function invitedShown(place: Place): InvitedShown | null {
     group: session.group_name,
     speaks: spokenOn(place.speaks),
     choosing: invited.choosing,
-    line: place.speaks === null ? CHOOSE_FIRST : whereSoundGoes(session),
+    line: place.speaks === null ? CHOOSE_FIRST : null,
     ready: place.speaks !== null,
   };
 }

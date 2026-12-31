@@ -9,11 +9,10 @@ from pathlib import Path
 import pytest
 
 from voicewell.front_desk.faked import money_in
-from voicewell.front_desk.sessions import SOUND_GOES
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu, Trouble
 from voicewell.hosting import page_asks
-from voicewell.hosting.page_asks import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
+from voicewell.hosting.page_asks import AllRoomsBusy, Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
 from voicewell.shared.desk_link import HostKey, SessionSecret
 from voicewell.shared.settings import read_settings
 from voicewell.shared.speech_models import SpeechModels
@@ -133,12 +132,10 @@ async def test_bigger_models_have_longer_to_download_before_a_start_fails(v: Voi
 async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: Voicewell) -> None:
     host, guest = await v.host(), Page(v)
     hosts = await host.starts(FIRST)
-    guests = Visiting(hosts.guest_key, "Book club", SOUND_GOES)
+    guests = Visiting(hosts.guest_key, "Book club")
     v.cloudflare.serves(lambda _name: False)
 
-    assert hosts == Hosting(FIRST, hosts.guest_key, "Book club", SOUND_GOES, costs_credits=True)
-    assert "a rented computer" in SOUND_GOES
-    assert "go to Anthropic" in SOUND_GOES
+    assert hosts == Hosting(FIRST, hosts.guest_key, "Book club", costs_credits=True)
     await v.until(0, seconds=5)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=5, expected_seconds=180)
     await v.until(1, seconds=40)
@@ -185,8 +182,8 @@ async def test_the_first_start_of_bigger_models_is_expected_to_take_longer_as_th
 async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Voicewell) -> None:
     host = await v.host()
     first, again, elsewhere = await asyncio.gather(host.starts(FIRST), host.starts(FIRST), host.starts(SECOND))
-    assert first == again == Hosting(FIRST, first.guest_key, "Book club", SOUND_GOES, costs_credits=True)
-    assert elsewhere == Visiting(first.guest_key, "Book club", SOUND_GOES)
+    assert first == again == Hosting(FIRST, first.guest_key, "Book club", costs_credits=True)
+    assert elsewhere == Visiting(first.guest_key, "Book club")
     by_invite = page_asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key), None)
     assert await host.is_refused(page_asks.START_SESSION, by_invite)
 
@@ -269,6 +266,28 @@ async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v
     await v.until(65)
     assert v.runpod.gpus == []
     assert v.cloudflare.tunnels == {}
+
+
+@on_an_evening
+async def test_no_card_free_and_no_place_left_say_the_same(v: Voicewell) -> None:
+    host = await v.host()
+
+    async def told() -> str:
+        await host.starts(FIRST)
+        await v.passes(seconds=1)
+        failed = await host.follows(FIRST)
+        assert isinstance(failed, StartFailed)
+        return failed.why
+
+    v.runpod.has_free(lambda _card: False)
+    none_free = await told()
+    v.owner_runs("cap", "0")
+    asked = page_asks.StartSession(host.sign_in, host.group.id, SECOND, None)
+    no_place = await host.ask(page_asks.START_SESSION, asked)
+    v.owner_runs("cap", "1")
+
+    assert isinstance(no_place, AllRoomsBusy)
+    assert no_place.why == none_free
 
 
 @on_an_evening

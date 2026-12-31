@@ -17,8 +17,8 @@ import {
   TabMicIcon,
   TabMicOffIcon,
 } from "../parts/icons";
-import { DangerButton, LanguageChoices, MainButton, Switch } from "../parts/parts";
-import { RowSays, type RowShown, Rows } from "../parts/rows";
+import { DangerButton, LanguageChoices, Switch } from "../parts/parts";
+import { type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
 import { drawsInTo } from "./beside_the_tab";
@@ -197,7 +197,7 @@ function MenuCard({
 
 function rowOf(
   { name, tapped }: MenuRowShown,
-  { speaks, micOn, micAsks }: MenuShown,
+  { speaks, micOn }: MenuShown,
   { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
 ): readonly RowShown<MenuRowShown["name"]>[] {
   const row = (drawn: Pick<RowShown<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
@@ -212,9 +212,7 @@ function rowOf(
         opens: <LanguageChoices page={drawnFrom} />,
       });
     case "mic":
-      return micAsks === null
-        ? row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={micOn} />, opens: null })
-        : row({ icon: <MicIcon />, label: "Mic", end: "Off", opens: <TurnOnMic asks={micAsks} /> });
+      return row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={micOn} />, opens: null });
     case "invite":
       return row({ icon: <InviteIcon />, label: "Invite people", end: null, opens: <InviteLink page={drawnFrom} /> });
     case "credits":
@@ -236,15 +234,6 @@ function MicSwitch({ on }: { readonly on: boolean }) {
     <span role="img" aria-label={on ? "On" : "Off"}>
       <Switch on={on} />
     </span>
-  );
-}
-
-function TurnOnMic({ asks }: { readonly asks: string }) {
-  const { happened } = usePage();
-  return (
-    <RowSays line={asks} note={null}>
-      <MainButton onClick={() => happened({ kind: "turn_on_mic_tapped" })}>Turn on mic</MainButton>
-    </RowSays>
   );
 }
 

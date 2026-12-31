@@ -3,7 +3,7 @@ import type { Happening, MenuHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
 import { membershipShown } from "./membership";
-import { micWanted, whereSoundGoes } from "./mic";
+import { micWanted } from "./mic";
 import { type MenuPart, type MenuRow, type Place, rowTapped } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
 
@@ -35,7 +35,6 @@ export interface MenuShown {
   readonly status: string;
   readonly speaks: string;
   readonly micOn: boolean;
-  readonly micAsks: string | null;
   readonly rows: readonly MenuRowShown[];
   readonly open: MenuRow | null;
 }
@@ -59,7 +58,6 @@ export function menuOf(place: Place): MenuShown | null {
     status: here === 0 ? doing : `${doing} · ${here} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     micOn: micWanted(place.recorder),
-    micAsks: place.recorder.kind === "reading" ? whereSoundGoes(place.session) : null,
     rows:
       place.session.kind === "hosting"
         ? [

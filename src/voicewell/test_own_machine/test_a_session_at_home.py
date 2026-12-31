@@ -133,9 +133,6 @@ async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> Non
         assert (shown.groups, shown.money, shown.members) == ((family,), None, None)
         assert isinstance(started, Hosting)
         assert not started.costs_credits
-        assert started.sound_goes == shown.sound_goes
-        assert "own computer" in started.sound_goes
-        assert "rented" not in started.sound_goes
 
 
 @pytest.mark.parametrize(
@@ -147,13 +144,27 @@ async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> Non
         (NoTranslator(), "no further"),
     ],
 )
-def test_everyone_is_told_where_their_words_go(tmp_path: Path, translator: TranslatorChoice, words_go: str) -> None:
+def test_the_privacy_page_says_where_sound_and_words_go(
+    tmp_path: Path, translator: TranslatorChoice, words_go: str
+) -> None:
+    told = asyncio.run(_privacy_page(tmp_path, translator))
+
+    assert "the Host's own computer" in told
+    assert [each for each in ("Anthropic", "llm.example.com", "may send", "no further") if each in told] == [words_go]
+
+
+async def _privacy_page(tmp_path: Path, translator: TranslatorChoice) -> str:
     clock = SystemClock()
     reached = OnTheWifi(tmp_path / "certificates", FakeNetwork("192.168.1.5"), clock, port=8443)
-    outside = Outside(FakeListener([]), NoTranslator(), clock, reached, tmp_path, tmp_path)
+    page = tmp_path / "about/index.html"
+    page.parent.mkdir()
+    page.touch()
+    machine = assembled(Outside(FakeListener([]), NoTranslator(), clock, reached, tmp_path, tmp_path), translator)
 
-    told = assembled(outside, translator).sessions.sound_goes
-    assert [each for each in ("Anthropic", "llm.example.com", "may send", "no further") if each in told] == [words_go]
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(machine.web_app), base_url=reached.addresses[0]
+    ) as web:
+        return html.unescape((await web.get("/about/")).text)
 
 
 @at_home
@@ -250,7 +261,7 @@ async def test_the_page_reaches_only_this_machine_and_its_warning_can_be_clicked
 
         assert "strict-transport-security" not in page.headers
         assert "google" not in page.headers["content-security-policy"]
-        assert voicewell.machine.sessions.sound_goes in html.unescape(about.text)
+        assert "the Host's own computer" in html.unescape(about.text)
         assert "Credits" not in about.text
         assert same.text == about.text
 

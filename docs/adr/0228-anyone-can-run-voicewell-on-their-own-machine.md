@@ -3,7 +3,7 @@
 `src/voicewell/own_machine/` is a program beside the Front desk. It serves the same Phone page and runs one session at a time. What both share is in `src/voicewell/hosting/`.
 
 - **The Host link signs in**, once the server says so. The Front desk never does, so a crafted link does nothing there. A new link shuts out the old.
-- **An Account's money and Members are each there or not**, and the page draws from that. The server says where sound goes.
+- **An Account's money and Members are each there or not**, and the page draws from that. `/about/` says where sound goes.
 - **The machine is its own certificate authority**, and can vouch only for home networks' addresses. We send no HSTS, which would forbid passing the warning.
 - **API keys are in the Keychain** or Linux's password store, never a file. Without one, each start asks.
 - **All else it keeps is in one folder**, `own-machine/`.

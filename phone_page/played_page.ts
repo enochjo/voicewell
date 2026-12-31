@@ -74,10 +74,8 @@ export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> 
   return pageAfter(page, answered(start, answer));
 }
 
-export const SOUND_GOES = "What your mic hears goes to a rented computer.";
-
 export const yours = (hosting: boolean) => {
-  const its = { guest_key: GUEST_KEY, group_name: "Book club", sound_goes: SOUND_GOES } as const;
+  const its = { guest_key: GUEST_KEY, group_name: "Book club" } as const;
   return hosting
     ? ({ kind: "hosting", host_key: HOST_KEY, costs_credits: true, ...its } as const)
     : ({ kind: "visiting", ...its } as const);
@@ -159,19 +157,15 @@ export function recording(page: PageHeld): PageStep {
   return pageAfter(page, { kind: "recorder_started", rate: 48_000, at: 3 });
 }
 
-export function guestReading(): PageStep {
-  return pageAfter(guestChoosing().page, { kind: "join_tapped", mic: false });
-}
-
 export function guestRecording(): PageHeld {
-  return recording(pageAfter(guestChoosing().page, { kind: "join_tapped", mic: true }).page).page;
+  return recording(pageAfter(guestChoosing().page, { kind: "join_tapped" }).page).page;
 }
 export function readyToRecord() {
   return pageAfter(guestRecording(), { kind: "mic_tapped" });
 }
 
 export function hostRecording() {
-  return recording(pageAfter(hostInSession().page, { kind: "join_tapped", mic: true }).page);
+  return recording(pageAfter(hostInSession().page, { kind: "join_tapped" }).page);
 }
 
 export const askingForTheMic = {
@@ -330,7 +324,6 @@ export function samsAccount(standing: Partial<Standing> = {}): AccountShown {
     groups: [trial, bookClub],
     voices: [],
     members: [],
-    sound_goes: SOUND_GOES,
     money: {
       kind: "money",
       credits: credits ?? "$5.25",
@@ -358,4 +351,4 @@ export function signedInAsSam(
   return pageAfter(page, answered(seeAccount, samsAccount(standing)));
 }
 
-export const everyRoomBusy = { kind: "all_rooms_busy", why: "Every computer is busy." } as const;
+export const everyRoomBusy = { kind: "all_rooms_busy", why: "No GPU available." } as const;

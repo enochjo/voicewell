@@ -107,7 +107,7 @@ function hostingForFree() {
   const session = { ...yours(true), costs_credits: false };
   const going = startAnswered(hostStarting().page, session).page;
   const joining = progressed(going, { ...hostsWayIn, session }).page;
-  return recording(pageAfter(told(joining, [letIn]).page, { kind: "join_tapped", mic: true }).page).page;
+  return recording(pageAfter(told(joining, [letIn]).page, { kind: "join_tapped" }).page).page;
 }
 
 describe("Hosting by the Host link", () => {

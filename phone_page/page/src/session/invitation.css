@@ -3,7 +3,7 @@
 .invite-link {
   display: grid;
   grid-template-columns: var(--qr) 1fr;
-  gap: var(--space-m);
+  gap: var(--space-s);
   margin-top: var(--space-s);
 }
 .invite-link.over {

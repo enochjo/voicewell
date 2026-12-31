@@ -18,7 +18,6 @@ export interface AccountShown {
   readonly members: readonly Member[] | null;
   readonly voices: readonly VoiceInGroup[];
   readonly money: Money | null;
-  readonly sound_goes: string;
 }
 
 export interface Group {
@@ -173,7 +172,6 @@ export interface Hosting {
   readonly host_key: HostKey;
   readonly guest_key: GuestKey;
   readonly group_name: string;
-  readonly sound_goes: string;
   readonly costs_credits: boolean;
 }
 
@@ -181,7 +179,6 @@ export interface Visiting {
   readonly kind: "visiting";
   readonly guest_key: GuestKey;
   readonly group_name: string;
-  readonly sound_goes: string;
 }
 
 export interface AllRoomsBusy {
@@ -306,7 +303,7 @@ export interface NoReceiptYet {
 
 const records: Records = {
   see_account: {"sign_in": {"orNone": "text"}},
-  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"orNone": {"list": {"records": ["member"]}}}, "voices": {"list": {"records": ["voice_in_group"]}}, "money": {"orNone": {"records": ["money"]}}, "sound_goes": "text"},
+  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"orNone": {"list": {"records": ["member"]}}}, "voices": {"list": {"records": ["voice_in_group"]}}, "money": {"orNone": {"records": ["money"]}}},
   group: {"id": "whole number", "name": "text"},
   member: {"group": "whole number", "account": "whole number", "name": "text", "you": "yes or no"},
   voice_in_group: {"group": "whole number", "id": "text", "name": "text", "whose": {"words": ["yours", "someones", "nobodys"]}},
@@ -326,8 +323,8 @@ const records: Records = {
   priced_speech_models: {"speech_models": {"records": ["speech_models"]}, "hourly_price": {"orNone": "text"}},
   speech_models_not_offered: {},
   start_session: {"sign_in": "text", "group": "whole number", "host_key": "text", "speech_models": {"orNone": {"records": ["speech_models"]}}},
-  hosting: {"host_key": "text", "guest_key": "text", "group_name": "text", "sound_goes": "text", "costs_credits": "yes or no"},
-  visiting: {"guest_key": "text", "group_name": "text", "sound_goes": "text"},
+  hosting: {"host_key": "text", "guest_key": "text", "group_name": "text", "costs_credits": "yes or no"},
+  visiting: {"guest_key": "text", "group_name": "text"},
   all_rooms_busy: {"why": "text"},
   not_a_member: {},
   follow_start: {"key": "text"},

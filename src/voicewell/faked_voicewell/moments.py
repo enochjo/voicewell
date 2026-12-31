@@ -163,7 +163,7 @@ async def _models(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerato
 async def _session_ready(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _start(voicewell, phone):
         await phone.taps("Start session")
-        await phone.sees("Join without mic")
+        await phone.sees("Join session")
         yield
 
 
@@ -229,22 +229,11 @@ async def _credits_low(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGen
 
 
 @asynccontextmanager
-async def _all_rooms_busy(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
-    bob = voicewell.someone("bob")
-    await bob.signs_in()
-    await bob.starts(await bob.makes("Work"))
-    async with _start(voicewell, phone):
-        await phone.taps("Start session")
-        await phone.sees("busy")
-        yield
-
-
-@asynccontextmanager
 async def _start_failed(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     voicewell.runpod.has_free(lambda _card: False)
     async with _start(voicewell, phone):
         await phone.taps("Start session")
-        await phone.sees("No GPU is free right now.")
+        await phone.sees("No GPU available.")
         yield
 
 
@@ -327,7 +316,6 @@ MOMENTS: Mapping[str, _Opened] = {
     "Long session": _on_the_website(_long_session),
     "Scrolled up": _on_the_website(_scrolled_up),
     "Credits low": _on_the_website(_credits_low),
-    "All rooms busy": _on_the_website(_all_rooms_busy),
     "Start failed": _on_the_website(_start_failed),
     "More Groups than fit": _on_the_website(_many_groups),
     "Voices": _on_the_website(_voices),

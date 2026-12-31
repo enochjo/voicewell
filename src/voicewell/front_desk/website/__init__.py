@@ -4,7 +4,7 @@ from starlette.routing import Route
 
 from voicewell.front_desk.accounts import Account, Accounts
 from voicewell.front_desk.credits import Credits, Statement
-from voicewell.front_desk.sessions import SOUND_GOES, Sessions
+from voicewell.front_desk.sessions import Sessions
 from voicewell.front_desk.website.asks import (
     BECOME_A_MEMBER,
     BUY,
@@ -221,7 +221,6 @@ class Website:
                 money.buy_offers if self._may_buy(account, money) else (),
                 money.buy_terms,
             ),
-            SOUND_GOES,
         )
 
     def _may_buy(self, account: Account, money: Statement) -> bool:

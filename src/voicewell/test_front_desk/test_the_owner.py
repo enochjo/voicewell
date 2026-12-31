@@ -30,9 +30,7 @@ async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v
     v.owner_runs("cap", "1")
     await enoch.starts(FIRST)
     start = page_asks.StartSession(sam.sign_in, sam.group.id, SECOND, None)
-    assert await sam.ask(page_asks.START_SESSION, start) == AllRoomsBusy(
-        "Every computer is busy. Try again in a few minutes."
-    )
+    assert isinstance(await sam.ask(page_asks.START_SESSION, start), AllRoomsBusy)
     v.owner_runs("cap", "2")
     assert isinstance(await sam.starts(SECOND), Hosting)
     await v.until(3)

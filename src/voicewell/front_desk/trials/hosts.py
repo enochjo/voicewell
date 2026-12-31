@@ -117,8 +117,8 @@ class Hosts:
                 await self._visits(host, started.guest_key)
             return
         session.is_hosted()
-        if not started.costs_credits or "Anthropic" not in started.sound_goes:
-            self._story.fault(f"{host.person.name} isn't told what a session costs, or where its sound goes")
+        if not started.costs_credits:
+            self._story.fault(f"{host.person.name} isn't told that a session costs Credits")
         self._invites.append(started.guest_key)
         if cancel_overtakes:
             await self._ends(key)

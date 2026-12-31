@@ -25,8 +25,8 @@ from voicewell.own_machine.sessions import Hears, OneAtATime
 from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.own_machine.translator_key import with_its_key
 from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
-from voicewell.own_machine.website import Website
-from voicewell.own_machine.where_sound_goes import where_sound_goes_at_home
+from voicewell.own_machine.website import Pages, Website
+from voicewell.own_machine.where_sound_goes import where_sound_goes
 from voicewell.session.listener import Listener, ModelsDontFit
 from voicewell.session.listener.adapter import GpuListener
 from voicewell.session.writer import Writer
@@ -95,13 +95,13 @@ def assembled(outside: Outside, translator: TranslatorChoice) -> OwnMachine:
     groups, reached = Groups(database), outside.reached
     secret = secret_of_the_host_link(outside.folder)
     hears = Hears(outside.listener, outside.writer, outside.clock)
-    sessions = OneAtATime(groups, hears, sound_goes=where_sound_goes_at_home(translator))
+    sessions = OneAtATime(groups, hears)
     website = Website(
         groups,
         sessions,
         reached,
         secret=secret,
-        phone_page=outside.phone_page,
+        pages=Pages(outside.phone_page, where_sound_goes(translator)),
     )
     return OwnMachine(groups, sessions, website.web_app(), reached, secret)
 

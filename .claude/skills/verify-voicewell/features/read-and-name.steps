@@ -4,7 +4,10 @@ fay taps a new Group
 fay types Film night
 fay taps Create
 fay taps Start session
-fay taps Join without mic
+fay taps Join session
+fay taps Menu
+fay taps Mic On
+fay taps Menu
 fay taps Copy link
 gil follows fay
 gil taps English

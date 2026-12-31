@@ -24,6 +24,7 @@ __all__ = [
     "ENDS_ITSELF_AFTER",
     "HIGHEST_DOLLARS_PER_HOUR",
     "LEFT_OUT_FOR",
+    "NO_GPU_AVAILABLE",
     "SESSIONS",
     "Card",
     "CodeSettings",
@@ -48,6 +49,7 @@ ENDS_ITSELF_AFTER = _LONGEST_RUN - timedelta(minutes=5)
 LEFT_OUT_FOR = timedelta(minutes=2)
 
 HIGHEST_DOLLARS_PER_HOUR = Decimal("1.00")
+NO_GPU_AVAILABLE = "No GPU available. Try again in a few minutes."
 _MAKER = "NVIDIA"
 _ASKED_AGAIN_AFTER = timedelta(seconds=30)
 _LOOKED_FOR_EVERY = timedelta(seconds=10)
@@ -106,7 +108,7 @@ class Gpus:
             rental = await self._rental_on(card, job)
             if rental is not None:
                 return rental
-        return NoGpu(refused or "No GPU is free right now.")
+        return NoGpu(refused or NO_GPU_AVAILABLE)
 
     async def _rental_on(self, card: Card, job: GpuJob) -> RentedGpu | NoGpu | None:
         now = self._clock.now()

@@ -12,7 +12,7 @@ from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
-from voicewell.gpus import HIGHEST_DOLLARS_PER_HOUR
+from voicewell.gpus import HIGHEST_DOLLARS_PER_HOUR, NO_GPU_AVAILABLE
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, Groups
 from voicewell.hosting.letting_in import let_in
@@ -28,7 +28,6 @@ from voicewell.hosting.page_asks import (
     StartFailed,
     YourSession,
 )
-from voicewell.hosting.where_sound_goes import to_be_captions, where_sound_goes
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     GuestKey,
@@ -45,14 +44,12 @@ from voicewell.shared.speech_models import CTC, LLM, SpeechModels
 
 __all__ = [
     "FIRST_START_SECONDS",
-    "SOUND_GOES",
     "Rentals",
     "Sessions",
     "StartSettings",
 ]
 
 _FIRST_CAP = 5
-SOUND_GOES = where_sound_goes("a rented computer", words_go=to_be_captions("Anthropic"))
 
 
 @dataclass(frozen=True)
@@ -128,7 +125,7 @@ class Sessions:
                     return _yours(session, session.keys.guest_key)
             why = self._tabs.none_affordable(host, first_minutes=life.start_limit_minutes(speech_models))
             if why is None and len(on) >= self.cap:
-                return AllRoomsBusy("Every computer is busy. Try again in a few minutes.")
+                return AllRoomsBusy(NO_GPU_AVAILABLE)
             started = self._kept.add(host, group, host_key, speech_models=speech_models)
             if why is not None:
                 self._kept.change(started.number, life.NeverBegun(why))
@@ -224,4 +221,4 @@ def _hourly_price(dollars: Decimal) -> str:
 
 
 def _yours(session: Session, key: SessionKey) -> YourSession:
-    return let_in(key, session.keys, session.group, sound_goes=SOUND_GOES, costs_credits=True)
+    return let_in(key, session.keys, session.group, costs_credits=True)

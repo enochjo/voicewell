@@ -169,7 +169,7 @@ describe("Why a session couldn't start", () => {
   test("why a session couldn't start shows on Start until the next start or signing out", () => {
     const renting = progressed(hostStartingUp().page, settingUpFor("renting", { expected: 180, elapsed: 3 }), 3).page;
     const noCredits = "Starting a session needs $0.14 of Credits. You have $0.00.";
-    const noGpu = "No GPU is free right now.";
+    const noGpu = "No GPU available.";
     const steps = [
       [progressed(renting, { kind: "start_failed", why: noCredits }), noCredits],
       [progressed(renting, { kind: "start_failed", why: noGpu }), noGpu],

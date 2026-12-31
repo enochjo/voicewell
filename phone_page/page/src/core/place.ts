@@ -57,7 +57,7 @@ interface OnTheWay {
 }
 
 type Unheard =
-  | { readonly kind: "start_tap"; readonly host_key: HostKey; readonly sound_goes: string }
+  | { readonly kind: "start_tap"; readonly host_key: HostKey }
   | { readonly kind: "invite_link"; readonly guest_key: GuestKey }
   | { readonly kind: "kept_key"; readonly key: SessionKey };
 
@@ -75,7 +75,6 @@ interface Joining extends OnTheWay, OfSession {
 
 export type RecorderPart =
   | { readonly kind: "waiting" }
-  | { readonly kind: "reading" }
   | { readonly kind: "ready" }
   | { readonly kind: "record_starting" }
   | { readonly kind: "off_but_wanted"; readonly why: "not_allowed" | "failed" | "stopped" }
@@ -109,7 +108,7 @@ export type MenuRow = "language" | "mic" | "invite" | "credits" | "end" | "membe
 
 export interface MenuPart {
   readonly out: boolean;
-  readonly row: MenuRow | null;
+  readonly row: Exclude<MenuRow, "mic"> | null;
 }
 
 export type Membership =
@@ -145,7 +144,7 @@ interface Unseen {
   readonly notStarted: "ended" | "failed" | null;
 }
 
-export function rowTapped(menu: MenuPart, row: MenuRow): MenuPart {
+export function rowTapped(menu: MenuPart, row: Exclude<MenuRow, "mic">): MenuPart {
   return { ...menu, row: menu.row === row ? null : row };
 }
 

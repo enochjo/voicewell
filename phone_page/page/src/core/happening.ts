@@ -48,7 +48,7 @@ export type JoiningHappening =
   | { readonly kind: "start_tapped"; readonly key: HostKey; readonly at: number }
   | { readonly kind: "cancel_tapped" }
   | { readonly kind: "still_unanswered" }
-  | { readonly kind: "join_tapped"; readonly mic: boolean }
+  | { readonly kind: "join_tapped" }
   | { readonly kind: "invited_languages_tapped" }
   | { readonly kind: "connection_closed"; readonly connection: Connection };
 
@@ -57,8 +57,7 @@ export type MicHappening =
   | { readonly kind: "recorder_failed"; readonly why: "not_allowed" | "failed" }
   | { readonly kind: "recorder_stopped" }
   | { readonly kind: "mic_heard"; readonly samples: Float32Array }
-  | { readonly kind: "mic_tapped" }
-  | { readonly kind: "turn_on_mic_tapped" };
+  | { readonly kind: "mic_tapped" };
 
 export type ConversationHappening =
   | { readonly kind: "just_corrected_over"; readonly correction: number }

@@ -118,6 +118,7 @@
   --run-gap: 4px;
   --bubble-in-side: 14px;
   --bubble-in-bottom: 10px;
+  --start-up-in-bottom: 14px;
   --bubble-in: 9px var(--bubble-in-side) var(--bubble-in-bottom);
   --told-gap: 4px;
   --panel-in-end: 6px;
@@ -238,7 +239,7 @@
   --qr: 132px;
   --waiting-dot: 9px;
   --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
-  --start-up-words: 36px;
+  --start-up-words: calc(var(--button) - var(--bar-high) - var(--space-s));
   --cue-wide: 2px;
   --cue-high: 1em;
   --cue-from-word: 2px;
@@ -256,7 +257,7 @@
   --under-wide: max-content;
   --translated-icon-room: calc(var(--translated-icon) + 0.4em);
   --translated-icon-sits: -0.08em;
-  --cancel-tap-room: -12px -12px 0;
+  --cancel-tap-room: -16px -12px calc(-1 * var(--space-s));
   --bar-high: 6px;
   --bar-hidden: calc(var(--button) - var(--bar-high));
   --bar-corner: tan(atan2(var(--bar-high) / 2, var(--button-r)));

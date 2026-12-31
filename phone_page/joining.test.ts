@@ -12,7 +12,6 @@ import {
   connecting,
   conversationOn,
   dropped,
-  earlyGuest,
   endOn,
   FRONT_DESK,
   feedOf,
@@ -21,7 +20,6 @@ import {
   GUEST_KEY,
   guestChoosing,
   guestJoining,
-  guestReading,
   guestRecording,
   guestsWayIn,
   HOST_KEY,
@@ -42,7 +40,6 @@ import {
   putRight,
   readyToRecord,
   recording,
-  SOUND_GOES,
   samsPage,
   settingUpFor,
   something,
@@ -60,7 +57,7 @@ describe("Joining a session", () => {
     const begun = hostStartingUp();
     const sentIn = hostJoining();
     const ready = hostInSession();
-    const tapped = pageAfter(ready.page, { kind: "join_tapped", mic: true });
+    const tapped = pageAfter(ready.page, { kind: "join_tapped" });
     const on = recording(tapped.page);
 
     expect(started.effects).toEqual([
@@ -83,7 +80,7 @@ describe("Joining a session", () => {
     const invited = guestChoosing().page;
     const open = pageAfter(invited, { kind: "invited_languages_tapped" }).page;
     const changed = pageAfter(open, { kind: "speaks_chosen", language: "eng_Latn" }).page;
-    const joined = pageAfter(changed, { kind: "join_tapped", mic: true });
+    const joined = pageAfter(changed, { kind: "join_tapped" });
 
     expect(page.effects).toContainEqual(asking(followAsGuest));
     expect(sentIn.effects).toEqual([connecting(GUEST_KEY)]);
@@ -92,7 +89,7 @@ describe("Joining a session", () => {
       group: "Book club",
       speaks: "한국어",
       choosing: false,
-      line: something,
+      line: null,
       ready: true,
     });
     expect(invitedOn(open)).toMatchObject({ choosing: true });
@@ -106,55 +103,23 @@ describe("Joining a session", () => {
     const chosen = pageAfter(page, { kind: "speaks_chosen", language: "eng_Latn" }).page;
 
     expect(invitedOn(page)).toMatchObject({ line: something, ready: false });
-    expect(invitedOn(chosen)).toMatchObject({ speaks: "English", ready: true });
-    expect(invitedOn(page)?.line).not.toBe(invitedOn(chosen)?.line);
+    expect(invitedOn(chosen)).toMatchObject({ speaks: "English", line: null, ready: true });
   });
 });
 
-describe("Joining with the mic or without", () => {
-  test("whoever could turn the mic on is told where its sound goes, in the same words, and the Host to tell the room", () => {
-    const early = pageAfter(earlyGuest().page, { kind: "join_tapped", mic: false }).page;
-    const guests = [
-      startUpShown(early, 5),
-      startUpShown(told(progressed(early, guestsWayIn).page, [letIn]).page, 5),
-      menuShown(guestReading().page),
-    ].map((shown) => shown?.micAsks);
-    const invited = invitedOn(guestChoosing().page)?.line;
-    const hosts = [
-      startUpShown(hostStarting().page, 0),
-      startUpShown(hostJoining().page, 5),
-      startUpShown(hostInSession().page, 5),
-      menuShown(pageAfter(hostInSession().page, { kind: "join_tapped", mic: false }).page),
-    ].map((shown) => shown?.micAsks);
-
-    expect(new Set([invited, ...guests]).size).toBe(1);
-    expect(new Set(hosts).size).toBe(1);
-    expect(guests[0]).toBe(SOUND_GOES);
-    expect(hosts[0]).toContain(guests[0]);
-    expect(hosts[0]).not.toBe(guests[0]);
-    expect(startUpShown(dropped(guestReading().page).page, 5)).toMatchObject({ micAsks: null });
-  });
-
-  test("whoever joins without the mic reads the session and sends no sound, and is asked once more before it turns on", () => {
-    const guest = guestReading();
-    const host = pageAfter(hostInSession().page, { kind: "join_tapped", mic: false });
-
-    expect(guest.effects).toEqual([tellingLanguage("kor_Hang")]);
-    expect(host.effects).toEqual([]);
-    for (const { page } of [guest, host]) {
-      const reads = told(page, [caughtUp, bubbleOf({ id: 1, caption: "좋은" })]).page;
+describe("Refusing the mic", () => {
+  test("whoever refuses it still gets in and reads, and Mic in the Menu asks for it again at once", () => {
+    for (const { page: ready } of [guestChoosing(), hostInSession()]) {
+      const asked = pageAfter(ready, { kind: "join_tapped" }).page;
+      const refused = pageAfter(asked, { kind: "recorder_failed", why: "not_allowed" }).page;
+      const reads = told(refused, [caughtUp, bubbleOf({ id: 1, caption: "좋은" })]).page;
       const out = pageAfter(reads, { kind: "menu_pulled", out: true }).page;
-      const asked = pageAfter(out, { kind: "mic_tapped" });
-      const agreed = pageAfter(asked.page, { kind: "turn_on_mic_tapped" });
+      const again = pageAfter(out, { kind: "mic_tapped" });
 
-      expect(startUpShown(page, 0)).toBeNull();
       expect(feedOf(conversationOn(reads))).toEqual(["좋은"]);
-      expect([wrongOn(reads), menuShown(reads)?.micOn]).toEqual([[], false]);
-      expect(asked.effects).toEqual([]);
-      expect(menuShown(asked.page)).toMatchObject({ out: true, open: "mic", micOn: false, micAsks: something });
-      expect(menuShown(pageAfter(asked.page, { kind: "mic_tapped" }).page)?.open).toBeNull();
-      expect(agreed.effects).toEqual([askingForTheMic]);
-      expect(menuShown(agreed.page)).toMatchObject({ out: true, open: null, micOn: true, micAsks: null });
+      expect(menuShown(out)).toMatchObject({ out: true, micOn: false });
+      expect(again.effects).toEqual([askingForTheMic]);
+      expect(menuShown(again.page)).toMatchObject({ out: true, open: null, micOn: true });
     }
   });
 });
@@ -226,15 +191,6 @@ describe("Losing the connection", () => {
     expect(putRight(back).effects).toEqual([askingForTheMic]);
     const quiet = progressed(dropped(readyToRecord().page).page, guestsWayIn);
     expect(wrongOn(told(quiet.page, [letInAgain]).page)).toEqual([]);
-  });
-
-  test("a phone reading without its mic gets back in still reading, with nothing said to be wrong", () => {
-    const back = told(progressed(dropped(guestReading().page).page, guestsWayIn).page, [letInAgain]);
-
-    expect(back.effects).toEqual([tellingLanguage("kor_Hang")]);
-    expect(startUpShown(back.page, 0)).toBeNull();
-    expect(wrongOn(back.page)).toEqual([]);
-    expect(menuShown(back.page)).toMatchObject({ micOn: false, micAsks: something });
   });
 
   test("a phone that had yet to join stays on You're invited or gets Join session again", () => {

@@ -4,7 +4,10 @@ cho taps a new Group
 cho types Choir
 cho taps Create
 cho taps Start session
-cho taps Join without mic
+cho taps Join session
+cho taps Menu
+cho taps Mic On
+cho taps Menu
 cho taps Copy link
 dan follows cho
 dan sees Choir
@@ -17,14 +20,16 @@ dan taps Join session
 dan sees [kor_Hang] YES, I THINK WE ARE ALL HERE.
 dan pictures 4-reading-korean
 eli follows cho
-eli taps Join without mic
+eli taps Join session
+eli taps Menu
+eli taps Mic On
+eli taps Menu
 eli sees Yes, I think we are all here.
 eli taps Menu
 eli sees 3 here
-eli pictures 5-reading-without-mic
+eli pictures 5-reading-with-the-mic-off
 eli taps Mic Off
-eli sees What your mic hears goes to a rented computer
-eli pictures 6-told-where-sound-goes
+eli pictures 6-mic-on-again
 cho taps Menu
 cho taps End session
 cho taps End for everyone

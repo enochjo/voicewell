@@ -9,8 +9,9 @@ hal taps Start session
 hal taps Join session
 hal taps Copy link
 ida follows hal
-ida taps Join without mic
+ida taps Join session
 ida taps Menu
+ida taps Mic On
 ida taps Become a Member
 ida pictures 2-offered
 ida taps Continue with a fake Google

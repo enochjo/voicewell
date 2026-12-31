@@ -1,7 +1,7 @@
 import type { InvitedShown } from "../core/joining";
 import { languageShown } from "../core/languages";
 import { useFolding } from "../look/motion";
-import { LanguageChoices, MainButton, QuietButton } from "../parts/parts";
+import { LanguageChoices, MainButton } from "../parts/parts";
 import { Named, Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { usePage } from "../world/page_given";
 import { Panel } from "./panel";
@@ -11,7 +11,6 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
   const { group, speaks, choosing, line, ready } = shown;
   const open = choosing ? "languages" : null;
   const folding = useFolding(open, { languages: languageShown(page) });
-  const joins = (mic: boolean) => (ready ? () => happened({ kind: "join_tapped", mic }) : null);
   return (
     <SentencePlace
       corner={null}
@@ -28,12 +27,7 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
         </>
       }
       line={line}
-      button={
-        <>
-          <MainButton onClick={joins(true)}>Join session</MainButton>
-          <QuietButton onClick={joins(false)}>Join without mic</QuietButton>
-        </>
-      }
+      button={<MainButton onClick={ready ? () => happened({ kind: "join_tapped" }) : null}>Join session</MainButton>}
       folds={folding.folds}
     >
       <Panel

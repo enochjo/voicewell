@@ -22,7 +22,7 @@ Preconditions: the baseline.
 
 `$verify drive <run> host-a-session < .claude/skills/verify-voicewell/features/host-a-session.steps`
 
-- **Start (`host.start`).** `ann taps Start session`, and `3-before-joining` offers Join session and Join without mic.
+- **Start (`host.start`).** `ann taps Start session`, and `3-before-joining` offers Join session, and nothing else to join by.
 - **Invite (`host.invite`).** `ann taps Copy link`, then `ben follows ann`. Ann's Menu says `2 here`.
 - **End (`host.end`).** `owner runs sessions` lists Book club before `ann taps End for everyone`, and nothing after. `8-guest-told` tells Ben that the session has ended.
 - **Receipt (`host.receipt`).** `7-receipt` and `owner runs receipts ann@voicewell.test` have the same card, prices, tokens and Credits.

@@ -8,14 +8,17 @@ ann taps Create
 ann sees Start session
 ann pictures 2-ready-to-start
 ann taps Start session
-ann sees Join without mic
+ann sees Join session
 ann pictures 3-before-joining
 ann taps Join session
 ann taps Copy link
 ann sees Copied
 ann pictures 4-inviting
 ben follows ann
-ben taps Join without mic
+ben taps Join session
+ben taps Menu
+ben taps Mic On
+ben taps Menu
 ann sees Yes, I think we are all here.
 owner runs sessions
 ann taps Menu

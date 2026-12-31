@@ -117,7 +117,7 @@ describe("Low Credits", () => {
 
 describe("Recording", () => {
   const failed = (why: "not_allowed" | "failed") =>
-    pageAfter(pageAfter(hostInSession().page, { kind: "join_tapped", mic: true }).page, {
+    pageAfter(pageAfter(hostInSession().page, { kind: "join_tapped" }).page, {
       kind: "recorder_failed",
       why,
     }).page;
@@ -208,7 +208,6 @@ describe("The Menu", () => {
       status: expect.stringContaining("2"),
       speaks: "English",
       micOn: true,
-      micAsks: null,
       rows: offering("language", "mic", "invite", "credits", "end"),
       open: null,
     });

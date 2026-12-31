@@ -89,7 +89,6 @@ class AccountShown:
     members: tuple[Member, ...] | None
     voices: tuple[VoiceInGroup, ...]
     money: Money | None
-    sound_goes: str
 
 
 @dataclass(frozen=True)
@@ -158,7 +157,6 @@ class Hosting:
     host_key: HostKey
     guest_key: GuestKey
     group_name: str
-    sound_goes: str
     costs_credits: bool
 
 
@@ -166,7 +164,6 @@ class Hosting:
 class Visiting:
     guest_key: GuestKey
     group_name: str
-    sound_goes: str
 
 
 type YourSession = Hosting | Visiting
