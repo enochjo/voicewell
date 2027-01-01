@@ -13,7 +13,6 @@ from voicewell.shared.languages import LanguageCode
 
 __all__ = ["Captions", "Reader"]
 
-_NOT_SURE = " (?)"
 _READ_ON_FOR_SECONDS = 60.0
 
 
@@ -308,8 +307,7 @@ class Captions:
         since = None if last is None or settled is None else settled.said_since(last.of)
         if last is None or settled is None or since is None:
             return Bubble(turn, "", heard, progress)
-        in_doubt = progress == "written" and not settled.sure
-        caption = _joined(last.words, since, now.being_said) + (_NOT_SURE if in_doubt else "")
+        caption = _joined(last.words, since, now.being_said)
         as_spoken = self._asks.writer is None or last.of.language == language
         return Bubble(turn, caption, None if as_spoken else heard, progress)
 

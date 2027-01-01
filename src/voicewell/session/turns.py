@@ -8,7 +8,7 @@ from voicewell.session.asks import Asks
 from voicewell.session.hearing import LivePhrase, PhraseGone, SaidPhrase, SettledPhrase
 from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.listener import Heard, HeardAs
-from voicewell.session.phrases import Chosen, Phrase, fittest_first, heard_in, is_sure, or_perhaps
+from voicewell.session.phrases import Chosen, Phrase, fittest_first, heard_in, or_perhaps
 from voicewell.session.phrases_in_turns import PhrasesInTurns
 from voicewell.session.spoken_language import Misfits, together
 from voicewell.session.spoken_words import letters, shared_out
@@ -29,7 +29,6 @@ class Settled:
     phrases: Mapping[PhraseId, str]
     or_perhaps: tuple[str, ...]
     before: tuple[Said, ...]
-    sure: bool
     may_change: bool
     start: datetime
     end: datetime
@@ -143,7 +142,6 @@ class Turns:
                 for other in each.or_perhaps
             ),
             self._before(turn),
-            sure=all(each.sure for each in chosen),
             may_change=any(each.may_change for each in chosen),
             start=phrases[0].heard.start,
             end=phrases[-1].heard.end,
@@ -223,7 +221,6 @@ class Turns:
             said.chosen.language,
             words,
             or_perhaps(best, fittest_first([*(read or ()), *hearings])),
-            sure=is_sure(best),
             may_change=False,
             read_with=read_with,
         )

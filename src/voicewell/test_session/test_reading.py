@@ -221,15 +221,15 @@ class TestReading:
             assert (paid.input_tokens, paid.output_tokens) == (6000, 284)
 
     @played
-    async def test_words_that_hardly_fit_the_sound_are_marked_unsure_in_every_language(self) -> None:
+    async def test_words_that_hardly_fit_the_sound_are_read_as_heard_in_every_language(self) -> None:
         script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags or lift")]
         async with a_session(script) as session:
             host, guest = await the_host(session), await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
             await session.play_for(9)
 
-            assert shown(host) == ["shelf bags or lift (?)"]
-            assert shown(guest) == ["[kor_Hang] SHELF BAGS OR LIFT (?)"]
+            assert shown(host) == ["shelf bags or lift"]
+            assert shown(guest) == ["[kor_Hang] SHELF BAGS OR LIFT"]
 
     @played
     async def test_what_haiku_makes_of_misheard_words_shows_where_it_fits_the_sound(self) -> None:
