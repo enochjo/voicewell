@@ -41,7 +41,7 @@ export interface Account extends Omit<AccountShown, "kind"> {
   readonly speechModels: SpeechModels | null;
   readonly offered: SpeechModelsOffered | null;
   readonly buyNote: string | null;
-  readonly removal: Removal | null;
+  readonly removals: readonly Removal[];
   readonly refund: Exclude<RowAsk, "asking">;
   readonly deletion: RowAsk | "keeping_taps" | "not_yours";
   readonly ownTaps: readonly OwnTap[];

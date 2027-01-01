@@ -81,12 +81,12 @@ const NEW_GROUP_TAPS: readonly Tap[] = [
 ];
 
 function startTaps(on: TappedOn): readonly Tap[] {
-  const standing = removalsOn(on.page).find(({ stage }) => stage !== "offered");
+  const standing = removalsOn(on.page).filter(({ stage }) => stage === "waiting");
   const taps = [
     ...when(accountShown(on.page) !== null, panelTap("account", "the Account")),
     ...(openShown(on.page).panel === "account" ? accountTaps(on) : groupTaps(on)),
   ];
-  return standing === undefined ? taps : taps.map((each) => leaving(standing, each));
+  return taps.map((each) => leaving(standing, each));
 }
 
 const groupTaps: TapsOn = (on) => {
@@ -112,11 +112,10 @@ const groupTaps: TapsOn = (on) => {
   ];
 };
 
-function leaving({ of }: RemovalShown, { says, happenings }: Tap): Tap {
-  const isIt = happenings.some(
-    (each) => each.kind === "removal_tapped" && JSON.stringify(each.of) === JSON.stringify(of),
-  );
-  return { says, happenings: isIt ? happenings : [{ kind: "elsewhere_tapped" }, ...happenings] };
+function leaving(standing: readonly RemovalShown[], { says, happenings }: Tap): Tap {
+  const isIt = ({ of }: RemovalShown) =>
+    happenings.some((each) => each.kind === "removal_tapped" && JSON.stringify(each.of) === JSON.stringify(of));
+  return { says, happenings: standing.every(isIt) ? happenings : [{ kind: "elsewhere_tapped" }, ...happenings] };
 }
 
 function startButtonTaps(button: ReturnType<typeof startShown>["button"], { newKey, now }: TappedOn): readonly Tap[] {

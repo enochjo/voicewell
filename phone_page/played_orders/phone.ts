@@ -27,6 +27,7 @@ export interface PhoneNow {
 export interface JustHappened {
   readonly before: PageHeld;
   readonly happening: Happening;
+  readonly effects: readonly Effect[];
   readonly phone: PhoneNow;
 }
 
@@ -111,8 +112,9 @@ export class PlayedPhone {
 
   readonly #happened: Happened = (happening) => {
     const before = this.#page;
-    this.#take(pageAfter(before, happening));
-    this.#watched.sees({ before, happening, phone: this.now });
+    const step = pageAfter(before, happening);
+    this.#take(step);
+    this.#watched.sees({ before, happening, effects: step.effects, phone: this.now });
   };
 
   #opened(): PageStep {

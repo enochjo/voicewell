@@ -179,19 +179,54 @@ function confirmsRefunds(): (just: JustHappened) => string | null {
   };
 }
 
+function refundsOneByOne(): (just: JustHappened) => string | null {
+  let asked = 0;
+  let isWaitedFor = false;
+  return ({ happening, phone: { page, refundsAsked } }) => {
+    isWaitedFor &&= !isAnswerTo(happening, "refund") && accountShown(page) !== null;
+    const isAsked = refundsAsked > asked;
+    const isAnother = isAsked && isWaitedFor;
+    isWaitedFor ||= isAsked;
+    asked = refundsAsked;
+    return isAnother ? `another was, on ${happening.kind}` : null;
+  };
+}
+
 const stillTapped = (amount: string | null, page: PageHeld) => (amount === amountOffered(page) ? amount : null);
+
+function countsEachTap({ before, happening, effects, phone: { page } }: JustHappened): string | null {
+  const isBlankName = happening.kind === "group_named" && happening.name.trim() === "";
+  const isButton = isTheirs(happening) && happening.kind !== "elsewhere_tapped" && !isBlankName;
+  return !(isAtStart(before) && isButton) || effects.length > 0 || seenOn(before) !== seenOn(page)
+    ? null
+    : `nothing happened, on ${happening.kind}`;
+}
+
+const seenOn = (page: PageHeld): string | null =>
+  isAtStart(page)
+    ? JSON.stringify([
+        startShown(page),
+        openShown(page),
+        newGroupShown(page),
+        speechModelsShown(page),
+        accountShown(page),
+        removalsOn(page),
+      ])
+    : null;
 
 export class PromisesKept {
   readonly #promises: Readonly<Record<string, (just: JustHappened) => string | null>> = {
     "A refusal stays until they tap something": keepsRefusals(),
     "Delete Account never stops over a voice that is gone": deletionGoesOn,
     "A tap opens or shuts what it says": doesWhatItSays,
+    "What looks as if it can be tapped on Start does something": countsEachTap,
     "A name they save reaches their session": savesNames(),
     "The mic is open only in a session, while its Menu says so": micIsAsShown,
     "They read the language the page shows": readsInTheirLanguage,
     "They read all that is said": readsAllThatIsSaid,
     "A tab opened to buy Credits never stays blank while they stay signed in": opensCheckouts(),
     "A refund is asked for only by a second tap on the amount the first one named": confirmsRefunds(),
+    "No refund is asked for while another is waited for": refundsOneByOne(),
   };
 
   brokenAt(just: JustHappened): Broken | null {

@@ -1,6 +1,6 @@
 import { type Asked, asking, UNREACHED } from "./front_desk";
 import type { RemovalHappening } from "./happening";
-import { idOf, isVoice } from "./own_voices";
+import { idOf } from "./own_voices";
 import type { Account, Removable, Removal, SignedIn } from "./sign_in";
 import type { SignInHandlers } from "./step";
 
@@ -9,39 +9,52 @@ export const removalHandlers: SignInHandlers<RemovalHappening> = {
     if (signIn.kind !== "signed_in") {
       throw new Error(`The person removed something while ${signIn.kind}`);
     }
-    const { removal } = signIn;
-    if (removal?.stage === "asking") {
+    const stage = tappedBefore(signIn, of)?.stage;
+    if (stage === "asking") {
       return { signIn, effects: [] };
     }
-    if (removal === null || !isSame(removal.of, of)) {
-      return { signIn: { ...signIn, removal: { of, stage: "waiting" } }, effects: [] };
+    const others = putBack(signIn);
+    if (stage === undefined) {
+      return { signIn: { ...signIn, removals: [...others, { of, stage: "waiting" }] }, effects: [] };
     }
     return {
       signIn: {
         ...signIn,
-        removal: { of, stage: "asking" },
+        removals: [...others, { of, stage: "asking" }],
         refund: of.kind === "refund" ? null : signIn.refund,
       },
       effects: [asking(askedFor(of, signIn))],
     };
   },
   elsewhere_tapped: (signIn) => ({
-    signIn: signIn.kind === "signed_in" ? { ...signIn, removal: putBack(signIn) } : signIn,
+    signIn: signIn.kind === "signed_in" ? { ...signIn, removals: putBack(signIn) } : signIn,
     effects: [],
   }),
 };
 
-export function putBack({ removal }: Account): Removal | null {
-  return removal?.stage === "asking" ? removal : null;
+export function putBack({ removals }: Account): Account["removals"] {
+  return removals.filter(({ stage }) => stage === "asking");
 }
 
-export function removalStillMeant(before: Account | null, { money }: Pick<Account, "money">): Removal | null {
-  const removal = before?.removal ?? null;
-  const isOfAnotherAmount = removal?.of.kind === "refund" && removal.of.amount !== money?.refundable;
-  return isOfAnotherAmount && removal.stage === "waiting" ? null : removal;
+export function removalsStillMeant(before: Account | null, { money }: Pick<Account, "money">): Account["removals"] {
+  const isMeant = ({ of, stage }: Removal) =>
+    of.kind !== "refund" || stage === "asking" || of.amount === money?.refundable;
+  return (before?.removals ?? []).filter(isMeant);
 }
 
-function askedFor(of: Removable, { sign_in }: SignedIn): Asked<"remove_member" | "delete_voice" | "refund"> {
+export function removalAnswered(account: SignedIn, asked: RemovalAsk, stage: "unreached" | null): SignedIn {
+  const after = (removal: Removal): readonly Removal[] => {
+    if (removal.stage !== "asking" || whatGoes(askedFor(removal.of, account)) !== whatGoes(asked)) {
+      return [removal];
+    }
+    return stage === null ? [] : [{ ...removal, stage }];
+  };
+  return { ...account, removals: account.removals.flatMap(after) };
+}
+
+type RemovalAsk = Asked<"remove_member" | "delete_voice" | "refund">;
+
+function askedFor(of: Removable, { sign_in }: Pick<Account, "sign_in">): RemovalAsk {
   switch (of.kind) {
     case "refund":
       return { kind: "refund", sign_in };
@@ -56,21 +69,26 @@ function askedFor(of: Removable, { sign_in }: SignedIn): Asked<"remove_member" |
   }
 }
 
-function isSame(one: Removable, other: Removable): boolean {
-  switch (one.kind) {
+function whatGoes(asked: RemovalAsk): string {
+  switch (asked.kind) {
     case "refund":
-      return other.kind === "refund" && one.amount === other.amount;
+      return "the Credits";
     case "delete_voice":
-      return other.kind === "delete_voice" && isVoice(one.voice, idOf(other.voice));
+      return `voice ${asked.voice} of Group ${asked.group}`;
     case "remove_member":
-    case "leave_group":
-    case "delete_group":
-      return (
-        one.kind === other.kind &&
-        one.member.group === other.member.group &&
-        one.member.account === other.member.account
-      );
+      return `Member ${asked.account} of Group ${asked.group}`;
   }
+}
+
+function tappedBefore(account: Account, of: Removable): Removal | undefined {
+  const goes = (each: Removable) => whatGoes(askedFor(each, account));
+  return account.removals.find(
+    (removal) => goes(removal.of) === goes(of) && (removal.stage === "asking" || saysTheSame(removal.of, of)),
+  );
+}
+
+function saysTheSame(one: Removable, other: Removable): boolean {
+  return one.kind === other.kind && (one.kind !== "refund" || other.kind !== "refund" || one.amount === other.amount);
 }
 
 export interface RemovalShown {
@@ -86,16 +104,21 @@ export interface NameShown {
   readonly removal: RemovalShown;
 }
 
-export function removalShown({ removal }: Account, of: Removable): RemovalShown {
-  const stage = removal !== null && isSame(removal.of, of) ? removal.stage : "offered";
-  const unreached = stage === "unreached";
-  return { of, says: removes(of, stage), stage: unreached ? "waiting" : stage, note: unreached ? UNREACHED : null };
+export function removalShown(account: Account, of: Removable): RemovalShown {
+  const tapped = tappedBefore(account, of);
+  const isUnreached = tapped?.stage === "unreached";
+  return {
+    of,
+    says: removes(of, tapped !== undefined && saysTheSame(tapped.of, of)),
+    stage: isUnreached ? "waiting" : (tapped?.stage ?? "offered"),
+    note: isUnreached ? UNREACHED : null,
+  };
 }
 
-function removes(of: Removable, stage: RemovalShown["stage"] | "unreached"): string {
+function removes(of: Removable, tapped: boolean): string {
   switch (of.kind) {
     case "refund":
-      return stage === "offered" ? `Refund ${of.amount}` : `Confirm refund of ${of.amount}`;
+      return tapped ? `Confirm refund of ${of.amount}` : `Refund ${of.amount}`;
     case "delete_voice":
       return `Delete ${of.voice.name}`;
     case "remove_member":

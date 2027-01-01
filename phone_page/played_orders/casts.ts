@@ -68,6 +68,20 @@ const amongThoseRemembered: Cast = {
   begins: ["see account: shown", "they tap the Account", "they tap the row remembered"],
   orders: 400,
 };
+const buyingDuringARefund: Cast = {
+  ...atTheirAccount,
+  who: "Someone who buys Credits while a refund is asked for",
+  begins: [
+    "see account: shown",
+    "they tap the Account",
+    "they tap the row credits",
+    "they tap Refund $5.00",
+    "they tap the red Confirm refund of $5.00",
+    "Stripe says they paid for $8 of Credits",
+    "see account: shown",
+  ],
+  orders: 200,
+};
 const guestOfOwnMachine: Cast = {
   ...guest,
   who: "A Guest of someone's own machine, in a session",
@@ -90,6 +104,7 @@ export const CASTS = [
   hostInSession,
   atTheirAccount,
   amongThoseRemembered,
+  buyingDuringARefund,
   guest,
   guestWithAccount,
   hostOfOwnMachine,

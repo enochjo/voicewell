@@ -61,7 +61,7 @@ interface WhichVoice {
 
 export const idOf = ({ group, id }: VoiceInGroup): WhichVoice => ({ group, voice: id });
 
-export const isVoice = (one: VoiceInGroup, { group, voice }: WhichVoice) => one.group === group && one.id === voice;
+const isVoice = (one: VoiceInGroup, { group, voice }: WhichVoice) => one.group === group && one.id === voice;
 
 export function tapsStillThere({ ownTaps }: Account, voices: readonly VoiceInGroup[]): Account["ownTaps"] {
   return ownTaps.filter(({ voice }) => voices.some((there) => isVoice(there, idOf(voice))));

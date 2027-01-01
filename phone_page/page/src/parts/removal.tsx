@@ -37,7 +37,11 @@ export function NamesWithX({ names }: { readonly names: readonly NameShown[] }) 
 export function RemoveButton({ removal: { of, says, stage } }: { readonly removal: RemovalShown }) {
   const { happened } = usePage();
   const button = useRef<HTMLButtonElement>(null);
-  useFocusedUntilTapped(button, () => happened({ kind: "elsewhere_tapped" }));
+  useFocusedUntilTapped(button, () => {
+    if (stage === "waiting") {
+      happened({ kind: "elsewhere_tapped" });
+    }
+  });
   return (
     <button
       ref={button}

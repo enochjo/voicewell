@@ -4,6 +4,7 @@ import { accountRowsShown } from "./page/src/core/account_rows";
 import type { Happening } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
 import { keeping } from "./page/src/core/kept";
+import { rememberedShown } from "./page/src/core/remembered";
 import { openShown, startShown } from "./page/src/core/start";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import {
@@ -24,6 +25,8 @@ import {
   signedOut,
   something,
   startAnswered,
+  trial,
+  voiceId,
 } from "./played_page";
 
 function accountOfSam(standing: Partial<Standing>) {
@@ -161,8 +164,21 @@ describe("Asking for a refund", () => {
     const more = then(asked.page, accountOfSam({ refundable: "$4.10", refunded: "$8.47" }));
 
     for (const page of [then(asked.page, { kind: "elsewhere_tapped" }), left, more]) {
+      expect(refundOn(page)?.button).toMatchObject({ stage: "asking" });
       expect(refundTapped(refundTapped(page).page).effects).toEqual([]);
     }
+  });
+
+  test("a refund and someone's removal are asked for at once, and the answer to one leaves the other waiting", () => {
+    const voice = { kind: "voice_in_group", group: trial.id, id: voiceId("a"), name: "Ann", whose: "nobodys" } as const;
+    const ofAnn = { kind: "removal_tapped", of: { kind: "delete_voice", voice } } as const;
+    const first = then(asked.page, accountOfSam({ voices: [voice] }), ofAnn);
+    const both = pageAfter(first, ofAnn);
+    const isAskedOn = (page: PageHeld) => [refundOn(page)?.button?.stage, rememberedShown(page)[0]?.removal.stage];
+
+    expect(both.effects).toMatchObject([{ asked: { kind: "delete_voice", voice: "a" } }]);
+    expect(isAskedOn(both.page)).toEqual(["asking", "asking"]);
+    expect(isAskedOn(then(both.page, answered(refund, { ...once, voices: [voice] })))).toEqual([undefined, "asking"]);
   });
 });
 
