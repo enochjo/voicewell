@@ -97,7 +97,7 @@ The money an **Account** at the **Front desk** holds for the sessions it hosts, 
 _Avoid_: Balance, tokens
 
 **Cut**:
-Voicewell's share of each purchase of Credits.
+What Voicewell keeps of each purchase, paid on top of the Credits bought and never refunded. Stripe is paid from it. The **Phone page** calls it a fee.
 _Avoid_: Markup
 
 **Gift**:

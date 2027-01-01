@@ -274,7 +274,7 @@ describe("Signing out", () => {
   test("a page signed out on another phone offers to sign in again, wherever it finds out", () => {
     const signedInPage = samsPage();
     const onceTapped = (happening: Happening) => pageAfter(signedInPage, happening);
-    const refundTap = { kind: "removal_tapped", of: { kind: "refund", amount: "$8.47" } } as const;
+    const refundTap = { kind: "removal_tapped", of: { kind: "refund", amount: "$10.00" } } as const;
     const signInAgain = { kind: "google", clientId: "client-1", stage: "offered" };
     const asks = [
       [onceTapped({ kind: "panel_tapped", opens: "account" }), seeAccount],
@@ -282,7 +282,7 @@ describe("Signing out", () => {
         onceTapped({ kind: "group_named", name: "Choir" }),
         { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
       ],
-      [pageAfter(onceTapped(refundTap).page, refundTap), { kind: "refund", sign_in: SAMS_SIGN_IN, amount: "$8.47" }],
+      [pageAfter(onceTapped(refundTap).page, refundTap), { kind: "refund", sign_in: SAMS_SIGN_IN, amount: "$10.00" }],
       [hostStarting(), start],
     ] as const;
 

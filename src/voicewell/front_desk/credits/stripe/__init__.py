@@ -16,7 +16,7 @@ class Payment:
     id: PaymentId
     account: AccountId
     paid: Cents
-    fee: Cents
+    credits: Cents
 
 
 class Stripe(Protocol):
@@ -26,7 +26,7 @@ class Stripe(Protocol):
     @property
     def checkout_pages(self) -> str: ...
 
-    async def checkout(self, account: AccountId, amount: Cents) -> str: ...
+    async def checkout(self, account: AccountId, credits_sold: Cents, *, price: Cents) -> str: ...
 
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None: ...
 

@@ -76,7 +76,7 @@ const buyingDuringARefund: Cast = {
     "they tap the row credits",
     "they tap Refund $5.00",
     "they tap the red Confirm refund of $5.00",
-    "Stripe says they paid for $8 of Credits",
+    "Stripe says they paid for $10 of Credits",
     "see account: shown",
   ],
   orders: 200,

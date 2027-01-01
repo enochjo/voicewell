@@ -687,7 +687,7 @@
         "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
         "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>", "refunded": null } }
       },
-      { "happens": "Stripe says they paid for $8 of Credits" },
+      { "happens": "Stripe says they paid for $10 of Credits" },
       {
         "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
         "answer": {

@@ -42,7 +42,6 @@ _CHECKOUT_PAGE = """<!doctype html>
   </body>
 </html>
 """
-_STRIPES_FEE_CENTS = 59
 _CARDS = (
     Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
     Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
@@ -100,7 +99,7 @@ class ServedVoicewell(OnPhones, FakedVoicewell):
         return httpx2.Response(httpx2.codes.SEE_OTHER, headers={"location": self.address + PAID}, text="Paid")
 
     async def is_paid_at(self, checkout: str) -> None:
-        await self.told_by_stripe(self.stripe.pay(checkout, _STRIPES_FEE_CENTS))
+        await self.told_by_stripe(self.stripe.pay(checkout))
 
     async def _signed_in_as(self, phone: str) -> str:
         person = GoogleAccount(f"google-{phone}", phone, email_of(phone))

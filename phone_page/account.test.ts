@@ -31,7 +31,7 @@ import {
 } from "./played_page";
 
 function accountOfSam(standing: Partial<Standing>) {
-  return answered(seeAccount, samsAccount({ credits: "$13.47", refundable: "$8.47", ...standing }));
+  return answered(seeAccount, samsAccount({ credits: "$15.00", refundable: "$10.00", ...standing }));
 }
 
 function onAccount(...happenings: readonly Happening[]): PageStep {
@@ -42,7 +42,7 @@ function onAccount(...happenings: readonly Happening[]): PageStep {
 }
 
 const refundOf = (amount: string) => ({ kind: "refund", sign_in: SAMS_SIGN_IN, amount }) as const;
-const refund = refundOf("$8.47");
+const refund = refundOf("$10.00");
 const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
 const whileHosting = { kind: "end_session_first" } as const;
 
@@ -73,17 +73,17 @@ describe("The Account's card", () => {
 
 describe("Buying Credits", () => {
   const buy_offers = [
-    { kind: "buy_offer", pays: "$5", gets: "$4.10" },
-    { kind: "buy_offer", pays: "$10", gets: "$8.47" },
+    { kind: "buy_offer", pays: "$6", gets: "$5" },
+    { kind: "buy_offer", pays: "$12", gets: "$10" },
   ] as const;
-  const buy_terms = "After Stripe's fee and Voicewell's 10%";
+  const buy_terms = "Prices include a 20% fee, which isn't refunded.";
   const buying = signedInAsSam({ buy_offers, buy_terms }).page;
 
-  test("each amount shows what it gets and what is taken from it, and is bought by whoever is signed in", () => {
+  test("each offer shows what is paid, what it gets and what isn't refunded, and is bought by whoever is signed in", () => {
     expect(accountShown(buying)?.money?.buying).toMatchObject({
       offers: [
-        { kind: "buy_offer", pays: "$5", gets: "$4.10" },
-        { kind: "buy_offer", pays: "$10", gets: "$8.47" },
+        { kind: "buy_offer", pays: "$6", gets: "$5" },
+        { kind: "buy_offer", pays: "$12", gets: "$10" },
       ],
       terms: buy_terms,
       form: { signIn: { value: SAMS_SIGN_IN } },
@@ -108,9 +108,9 @@ describe("Buying Credits", () => {
   });
 });
 
-const once = samsAccount({ credits: "$5.00", refundable: null, refunded: "$8.47" });
+const once = samsAccount({ credits: "$5.00", refundable: null, refunded: "$10.00" });
 const refunded = answered(seeAccount, once);
-const theAmount = expect.stringContaining("$8.47");
+const theAmount = expect.stringContaining("$10.00");
 const refundOn = (page: PageHeld) => accountShown(page)?.money?.refund ?? null;
 const refundAfter = (...happenings: readonly Happening[]) => refundOn(onAccount(...happenings).page);
 
@@ -145,10 +145,10 @@ describe("Asking for a refund", () => {
   });
 
   test("the first tap never stands for another amount, even once the first amount is back", () => {
-    const more = then(confirming, accountOfSam({ refundable: "$12.57" }));
+    const more = then(confirming, accountOfSam({ refundable: "$15.00" }));
     const back = then(more, accountOfSam({}));
 
-    expect(refundOn(more)?.button).toMatchObject({ says: expect.stringContaining("$12.57"), stage: "offered" });
+    expect(refundOn(more)?.button).toMatchObject({ says: expect.stringContaining("$15.00"), stage: "offered" });
     expect([refundTapped(more).effects, refundTapped(back).effects]).toEqual([[], []]);
     expect(refundTapped(then(confirming, accountOfSam({}))).effects).toEqual([asking(refund)]);
   });
@@ -162,7 +162,7 @@ describe("Asking for a refund", () => {
       { kind: "cancel_tapped" },
       open,
     );
-    const more = then(asked.page, accountOfSam({ refundable: "$4.10", refunded: "$8.47" }));
+    const more = then(asked.page, accountOfSam({ refundable: "$5.00", refunded: "$10.00" }));
 
     for (const page of [then(asked.page, { kind: "elsewhere_tapped" }), left, more]) {
       expect(refundOn(page)?.button).toMatchObject({ stage: "asking" });
@@ -209,7 +209,7 @@ describe("A refund overtaken by other news of the Account", () => {
   });
 
   test("a refund of an amount that has changed says so after newer news too, and the Account is asked for anew", () => {
-    const changed = answered(refund, { kind: "refundable_changed", account: samsAccount({ refundable: "$12.57" }) });
+    const changed = answered(refund, { kind: "refundable_changed", account: samsAccount({ refundable: "$15.00" }) });
     const late = pageAfter(then(asked.page, accountOfSam({})), askedEarlier(changed));
 
     expect(refundOn(late.page)).toEqual(refundOn(then(asked.page, changed)));
@@ -221,7 +221,7 @@ describe("What a refund says", () => {
   test("once made, it says how much was refunded and how long it can take", () => {
     expect(accountShown(then(asked.page, answered(refund, once)))?.money).toMatchObject({
       credits: "$5.00",
-      refund: { button: null, says: expect.stringMatching(/\$8\.47.*10 days/) },
+      refund: { button: null, says: expect.stringMatching(/\$10\.00.*10 days/) },
     });
   });
 
@@ -230,9 +230,9 @@ describe("What a refund says", () => {
   });
 
   test("Credits bought while a refund is on its way can be refunded too", () => {
-    expect(refundAfter(accountOfSam({ refundable: "$4.10", refunded: "$8.47" }))).toMatchObject({
+    expect(refundAfter(accountOfSam({ refundable: "$5.00", refunded: "$10.00" }))).toMatchObject({
       says: theAmount,
-      button: { says: expect.stringContaining("$4.10"), stage: "offered" },
+      button: { says: expect.stringContaining("$5.00"), stage: "offered" },
     });
   });
 
@@ -249,24 +249,24 @@ describe("What a refund says", () => {
   test("a refund of an amount that has changed says it wasn't made, and takes two taps on the new amount", () => {
     const changed = (standing: Partial<Standing>) =>
       then(asked.page, answered(refund, { kind: "refundable_changed", account: samsAccount(standing) }));
-    const more = changed({ refundable: "$12.57" });
+    const more = changed({ refundable: "$15.00" });
 
     expect(refundOn(more)).toMatchObject({
       says: something,
-      button: { says: expect.stringContaining("$12.57"), stage: "offered" },
+      button: { says: expect.stringContaining("$15.00"), stage: "offered" },
     });
     expect(refundTapped(more).effects).toEqual([]);
-    expect(refundTapped(refundTapped(more).page).effects).toEqual([asking(refundOf("$12.57"))]);
+    expect(refundTapped(refundTapped(more).page).effects).toEqual([asking(refundOf("$15.00"))]);
     expect(refundOn(changed({ refundable: null }))).toEqual({ says: refundOn(more)?.says, button: null });
-    expect(refundOn(changed({ refundable: null, refunded: "$8.47" }))).toEqual(refundAfter(refunded));
+    expect(refundOn(changed({ refundable: null, refunded: "$10.00" }))).toEqual(refundAfter(refunded));
   });
 
   test("a refund with no answer says so and takes two taps again, unless the Account says it was made", () => {
     const lost = pageAfter(asked.page, answered(refund, null));
-    const another = accountOfSam({ refundable: "$4.10", refunded: "$8.47" });
+    const another = accountOfSam({ refundable: "$5.00", refunded: "$10.00" });
     const anotherLost = then(
       refundTapped(refundTapped(then(before, another)).page).page,
-      answered(refundOf("$4.10"), null),
+      answered(refundOf("$5.00"), null),
       another,
     );
 
@@ -280,7 +280,7 @@ describe("What a refund says", () => {
 
 describe("The Credits row", () => {
   const creditsTap = { kind: "account_row_tapped", row: "credits" } as const;
-  const buy_offers = [{ kind: "buy_offer", pays: "$5", gets: "$4.10" }] as const;
+  const buy_offers = [{ kind: "buy_offer", pays: "$6", gets: "$5" }] as const;
   const opensWith = (standing: Partial<Standing>) =>
     accountRowsShown(onAccount(accountOfSam(standing)).page, inSeoul)?.find(({ name }) => name === "credits");
 
@@ -288,8 +288,8 @@ describe("The Credits row", () => {
     const nothing = { refundable: null, refunded: null, buy_offers: [] };
 
     expect(opensWith({ ...nothing, buy_offers })).toMatchObject({ opens: true });
-    expect(opensWith({ ...nothing, refundable: "$8.47" })).toMatchObject({ opens: true });
-    expect(opensWith({ ...nothing, refunded: "$8.47" })).toMatchObject({ opens: true });
+    expect(opensWith({ ...nothing, refundable: "$10.00" })).toMatchObject({ opens: true });
+    expect(opensWith({ ...nothing, refunded: "$10.00" })).toMatchObject({ opens: true });
     expect(opensWith(nothing)).toMatchObject({ opens: false });
   });
 
@@ -319,7 +319,7 @@ describe("Deleting an Account", () => {
     const told = (refundable: string | null) =>
       accountShown(onAccount(accountOfSam({ refundable })).page)?.deletion?.line;
 
-    expect(told("$8.47")).toContain("$8.47");
+    expect(told("$10.00")).toContain("$10.00");
     expect(told(null)).not.toMatch(/refund|\$/);
   });
 

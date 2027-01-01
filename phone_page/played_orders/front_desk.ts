@@ -140,8 +140,8 @@ export class PlayedFrontDesk {
     const runsOut = may({ sort: "a sign-in runs out", says: "their sign-in runs out" }, () => {
       this.#marks = [];
     });
-    const pays = may({ sort: "they bought Credits", says: "Stripe says they paid for $8 of Credits" }, () => {
-      this.#refundable += 8;
+    const pays = may({ sort: "they bought Credits", says: "Stripe says they paid for $10 of Credits" }, () => {
+      this.#refundable += 10;
     });
     return [
       ...(this.#isOwnMachine ? [] : [pays]),
@@ -210,7 +210,7 @@ export class PlayedFrontDesk {
       refundable: dollars(this.#refundable),
       refunded: dollars(this.#refunded),
       receipts: this.#refunded === 0 ? [] : [aReceipt],
-      buy_offers: [{ kind: "buy_offer", pays: "$10", gets: "$8" }],
+      buy_offers: [{ kind: "buy_offer", pays: "$12", gets: "$10" }],
     });
     return this.#isOwnMachine ? { ...shown, money: null } : shown;
   }

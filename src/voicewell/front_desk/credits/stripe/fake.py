@@ -3,7 +3,7 @@ import hmac
 import itertools
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Literal
 
 import httpx2
@@ -24,11 +24,16 @@ class StripesCall:
 
 
 @dataclass(frozen=True)
+class _CheckoutOpened:
+    account: AccountId
+    credits_cents: int
+    price_cents: int
+
+
+@dataclass(frozen=True)
 class _Paid:
     payment: PaymentId
-    account: AccountId
-    paid: int
-    fee: int
+    checkout: _CheckoutOpened
 
 
 class FakeStripe:
@@ -37,7 +42,7 @@ class FakeStripe:
         self.checkout_pages = "https://checkout.stripe.test"
         self._trouble: Literal["out of reach", "answers lost"] | None = None
         self._numbers = itertools.count(1)
-        self.checkouts: dict[str, tuple[AccountId, int]] = {}
+        self.checkouts: dict[str, _CheckoutOpened] = {}
         self.refunds: dict[PaymentId, list[int]] = {}
         self._paid: dict[PaymentId, int] = {}
         self._keys: set[RefundKey] = set()
@@ -51,25 +56,30 @@ class FakeStripe:
     def answers_again(self) -> None:
         self._trouble = None
 
-    async def checkout(self, account: AccountId, amount: Cents) -> str:
+    async def checkout(self, account: AccountId, credits_sold: Cents, *, price: Cents) -> str:
         self._is_reached()
         address = f"{self.checkout_pages}/{next(self._numbers)}"
-        self.checkouts[address] = (account, amount.count)
+        self.checkouts[address] = _CheckoutOpened(account, credits_cents=credits_sold.count, price_cents=price.count)
         self._answers()
         return address
 
-    def pay(self, checkout: str, fee_cents: int) -> StripesCall:
-        account, cents = self.checkouts[checkout]
+    def pay(self, checkout: str) -> StripesCall:
+        opened = self.checkouts[checkout]
         payment = PaymentId(f"pi_{checkout.rsplit('/', 1)[1]}")
-        self._paid[payment] = cents
-        body = json.dumps({"payment": payment, "account": account, "paid": cents, "fee": fee_cents}).encode()
+        self._paid[payment] = opened.price_cents
+        body = json.dumps({"payment": payment, "checkout": asdict(opened)}).encode()
         return StripesCall(body, {_SIGNATURE_HEADER: _signed(body)})
 
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None:
         if not hmac.compare_digest(headers.get(_SIGNATURE_HEADER, ""), _signed(body)):
             return None
         said = read_others(body, _Paid)
-        return Payment(said.payment, said.account, paid=Cents(said.paid), fee=Cents(said.fee))
+        return Payment(
+            said.payment,
+            said.checkout.account,
+            paid=Cents(said.checkout.price_cents),
+            credits=Cents(said.checkout.credits_cents),
+        )
 
     async def refund(self, payment: PaymentId, amount: Cents, *, key: RefundKey) -> None:
         self._is_reached()
