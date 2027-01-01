@@ -148,6 +148,7 @@
   --buy-least: max(7em, 40%);
   --buy-columns: minmax(0, 5fr) 1.53em minmax(3.6em, 7fr);
   --buy-arrow: 1.06em;
+  --deletion-gap: 16px;
   --which-is-you: 8px 0;
   --which-group-gap: 6px;
   --which-groups-apart: 20px;
@@ -226,6 +227,9 @@
   --bubble-r-sharp: 4px;
   --panel-r: 18px;
   --card-corner-cut: transparent calc(var(--panel-r) - 0.5px), var(--page) calc(var(--panel-r) + 0.5px);
+  --account-corner: min(var(--panel-r), var(--place-gap));
+  --account-corner-cut:
+    transparent calc(var(--account-corner) - 0.5px), var(--panel) calc(var(--account-corner) + 0.5px);
   --over-r: 22px;
   --button-r: 14px;
   --quiet-r: 12px;
@@ -316,6 +320,7 @@
   --place-bottom: calc(var(--safe-area-bottom) + var(--place-gap));
 
   --layer-under: -1;
+  --layer-head: 1;
   --layer-veil: 1;
   --layer-over: 2;
 

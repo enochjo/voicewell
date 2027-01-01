@@ -77,7 +77,7 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
   },
 };
 
-export type LeafShown = Exclude<StartOpen, "languages" | "models"> | "rows";
+export type LeafShown = Exclude<StartOpen, "languages" | "models" | "account"> | "rows";
 
 export interface OpenShown {
   readonly panel: StartOpen | null;
@@ -96,26 +96,28 @@ function leafOpen(page: PageHeld, open: StartOpen | null): LeafShown | null {
     case null:
     case "languages":
     case "models":
+    case "account":
       return "rows";
     case "groups":
       return membersShown(page) === null ? null : "groups";
     case "new_group":
-    case "account":
       return open;
   }
 }
 
 export interface StartShown {
+  readonly heading: "group" | "account";
   readonly group: { readonly name: string; readonly opens: StartOpen | null; readonly open: boolean } | null;
   readonly speaks: string;
   readonly problem: string | null;
-  readonly button: SignInWay | { readonly kind: "start"; readonly ready: boolean };
+  readonly button: SignInWay | { readonly kind: "start"; readonly ready: boolean } | null;
 }
 
 export function startShown(page: PageHeld): StartShown {
   const place = placeIn(page, "start");
   const { signIn } = pageIn(page);
   return {
+    heading: place.open === "account" ? "account" : "group",
     group: groupPicked(place, signIn),
     speaks: spokenOn(place.speaks),
     problem: problemShown(place, signIn),
@@ -140,7 +142,13 @@ function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShow
   }
 }
 
-function buttonOffered({ speaks, cancelling: ending }: PlaceOf<"start">, signIn: SignInState): StartShown["button"] {
+function buttonOffered(
+  { open, speaks, cancelling: ending }: PlaceOf<"start">,
+  signIn: SignInState,
+): StartShown["button"] {
+  if (open === "account") {
+    return null;
+  }
   switch (signIn.kind) {
     case "checking":
     case "signing_in":
@@ -156,14 +164,17 @@ const OPEN_THE_HOST_LINK =
   "To start a session, open the Host link shown on the computer that runs Voicewell. To join one, open its Invite link.";
 
 function problemShown(place: PlaceOf<"start">, signIn: SignInState): string | null {
+  if (place.cancelling !== null) {
+    return "Ending your last session. Keep this page open.";
+  }
+  if (place.open === "account") {
+    return null;
+  }
   const needsGroup = signIn.kind === "signed_in" && signIn.group === null;
   return inTheWay(place, signIn) ?? (needsGroup ? null : place.problem);
 }
 
 function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
-  if (place.cancelling !== null) {
-    return "Ending your last session. Keep this page open.";
-  }
   switch (signIn.kind) {
     case "checking":
     case "signing_in":

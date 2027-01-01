@@ -1,0 +1,59 @@
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import { FOLDS } from "../../look/motion";
+import { asButton, asCard, type Measures } from "../outline";
+
+interface CardDrawn {
+  readonly card: RefObject<HTMLElement | null>;
+  readonly neck: RefObject<HTMLElement | null>;
+  readonly body: RefObject<HTMLElement | null>;
+}
+
+export function useGrowsFromButton(
+  button: RefObject<HTMLElement | null>,
+  { card, neck, body }: CardDrawn,
+  open: boolean,
+): void {
+  useLayoutEffect(() => {
+    if (button.current !== null && neck.current !== null) {
+      neck.current.style.width = `${button.current.getBoundingClientRect().width}px`;
+    }
+  });
+  const wasOpen = useRef(open);
+  const growing = useRef<Animation>(null);
+  const highBefore = body.current?.offsetHeight ?? 0;
+  const midway =
+    card.current !== null && growing.current?.playState === "running" ? getComputedStyle(card.current).clipPath : null;
+  const grows = (drawn: HTMLElement, measures: Measures, highNow: number) => {
+    const [from, to] = open
+      ? [asButton(measures), asCard(measures, highNow)]
+      : [asCard(measures, highBefore), asButton(measures)];
+    growing.current?.cancel();
+    growing.current = FOLDS.plays(
+      drawn,
+      [
+        { clipPath: midway ?? from, visibility: "visible" },
+        { clipPath: to, visibility: "visible" },
+      ],
+      1,
+    );
+  };
+  useLayoutEffect(() => {
+    if (wasOpen.current !== open && card.current !== null && neck.current !== null && body.current !== null) {
+      wasOpen.current = open;
+      grows(card.current, measured(neck.current, body.current), body.current.offsetHeight);
+    }
+  });
+}
+
+function measured(neck: HTMLElement, body: HTMLElement): Measures {
+  const right = body.getBoundingClientRect().width;
+  const cardTop = Number.parseFloat(getComputedStyle(body).paddingTop);
+  return {
+    right,
+    neckLeft: right - neck.getBoundingClientRect().width,
+    buttonHigh: 2 * Number.parseFloat(getComputedStyle(neck).borderTopLeftRadius),
+    cardTop,
+    cardRound: neck.offsetHeight - cardTop,
+    innerRound: Number.parseFloat(getComputedStyle(neck, "::before").height),
+  };
+}

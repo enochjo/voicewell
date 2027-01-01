@@ -1,6 +1,8 @@
 @import "../look/tokens.css";
 
 .place {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: var(--place-gap);
@@ -9,6 +11,8 @@
   padding: var(--page-top) var(--page-right) var(--place-bottom) var(--page-left);
 }
 .place-head {
+  position: relative;
+  z-index: var(--layer-head);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -18,6 +22,29 @@
 .place-corner {
   display: flex;
   gap: var(--space-s);
+}
+.place-rest {
+  position: relative;
+  z-index: var(--layer-under);
+  display: flex;
+  flex-direction: column;
+  gap: var(--place-gap);
+}
+.place-rest.gone {
+  position: absolute;
+  top: calc(var(--page-top) + var(--head) + var(--place-gap));
+  right: var(--page-right);
+  bottom: 0;
+  left: var(--page-left);
+  overflow-y: clip;
+}
+.place-rest:empty,
+.place-button:empty {
+  display: none;
+}
+.place-rest.gone,
+.place-button.gone {
+  opacity: 0;
 }
 .about-link {
   display: grid;
@@ -78,10 +105,24 @@
   transform: rotate(var(--turned-over));
 }
 .place-end {
+  position: relative;
+  z-index: var(--layer-under);
   display: flex;
   flex-direction: column;
   gap: var(--space-s);
   margin-top: auto;
+}
+.place-end.holds-nothing {
+  position: absolute;
+  right: var(--page-right);
+  bottom: var(--place-bottom);
+  left: var(--page-left);
+}
+.place-button.gone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
 }
 .place-end > .quiet-line {
   text-align: center;

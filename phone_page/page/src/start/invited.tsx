@@ -16,6 +16,7 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
   return (
     <SentencePlace
       corner={null}
+      instead={null}
       sentence={
         <SentenceLine words="Join">
           <Named>{group}</Named>

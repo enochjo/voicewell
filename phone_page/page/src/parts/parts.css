@@ -114,6 +114,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.said-aloud {
+  position: absolute;
+  width: var(--unseen);
+  height: var(--unseen);
+  margin: 0;
+  overflow: hidden;
+  clip-path: var(--unseen-cut);
+}
 button:active,
 .about-link:active {
   opacity: var(--pressed);

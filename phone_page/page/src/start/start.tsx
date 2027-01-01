@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
+import { AccountCard } from "../account/card";
 import { languageShown } from "../core/languages";
 import { speechModelsShown } from "../core/speech_models";
 import { groupsShown, openShown, type StartShown, startShown } from "../core/start";
@@ -20,21 +21,31 @@ import "./start.css";
 
 export function Start() {
   const { page } = usePage();
-  const { group, speaks, problem, button } = startShown(page);
+  const { heading, group, speaks, problem, button } = startShown(page);
   const { panel: open, leaf, row, cardsListed } = openShown(page);
   const { chosen, making } = groupsShown(page);
   const models = speechModelsShown(page);
+  const balance = useRef<HTMLButtonElement>(null);
+  const accountOpen = heading === "account";
   const folding = useFolding(open, { new_group: chosen, languages: languageShown(page) });
   return (
     <SentencePlace
-      corner={<Balance open={open === "account"} />}
+      corner={<Balance open={accountOpen} button={balance} />}
+      instead={{
+        open: accountOpen,
+        drawn: (
+          <AccountCard open={accountOpen} button={balance}>
+            <Panel open="account" folding={folding} holds={{ account: <Account open={row} /> }} />
+          </AccountCard>
+        ),
+      }}
       sentence={
         <SentenceLine words="Start a session with">
           <WithWhom group={group} />
         </SentenceLine>
       }
       line={problem}
-      button={<StartButton button={button} />}
+      button={button === null ? null : <StartButton button={button} />}
       folds={folding.folds}
     >
       <BelowOtherGroups folds={folding.folds}>
@@ -44,7 +55,6 @@ export function Start() {
           holds={{
             groups: <Members />,
             new_group: <NewGroup open={open === "new_group"} making={making} />,
-            account: <Account open={row} />,
             rows: (
               <Rows
                 open={open}
@@ -77,7 +87,7 @@ function WithWhom({ group }: { readonly group: StartShown["group"] }) {
   );
 }
 
-function StartButton({ button }: { readonly button: StartShown["button"] }) {
+function StartButton({ button }: { readonly button: NonNullable<StartShown["button"]> }) {
   const { happened, world } = usePage();
   switch (button.kind) {
     case "google":

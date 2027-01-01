@@ -1,0 +1,38 @@
+@import "../look/tokens.css";
+
+.account-card {
+  position: absolute;
+  top: var(--page-top);
+  right: var(--page-right);
+  bottom: 0;
+  left: var(--page-left);
+  overflow: clip;
+  visibility: hidden;
+}
+.account-card.open {
+  position: relative;
+  inset: auto;
+  margin-top: calc(-1 * (var(--head) + var(--place-gap)));
+  visibility: visible;
+}
+.account-neck {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: calc(var(--head) + var(--place-gap) + var(--panel-r));
+  border-radius: calc(var(--head) / 2) calc(var(--head) / 2) 0 0;
+  background: var(--panel);
+}
+.account-neck::before {
+  content: "";
+  position: absolute;
+  right: calc(100% - var(--seam));
+  bottom: var(--panel-r);
+  width: calc(var(--account-corner) + var(--seam));
+  height: var(--account-corner);
+  background: radial-gradient(circle at top left, var(--account-corner-cut));
+}
+.account-body {
+  position: relative;
+  padding-top: calc(var(--head) + var(--place-gap));
+}

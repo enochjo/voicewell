@@ -16,10 +16,6 @@
   width: var(--icon);
   height: var(--icon);
 }
-.balance[aria-expanded="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
 .buys {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--buy-least), 1fr));
@@ -46,6 +42,12 @@
 .buy > .buy-gets {
   font-weight: var(--weight-plain);
   text-align: start;
+}
+.account-body .buys + .row-line > p {
+  text-align: center;
+}
+.account-body .row-says {
+  gap: var(--deletion-gap);
 }
 .refund-says:not(:last-child) > p {
   margin-bottom: var(--space-m);

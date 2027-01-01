@@ -1,4 +1,4 @@
-import { Fragment, useRef } from "react";
+import { Fragment, type Ref, useRef } from "react";
 import {
   accountShown,
   type BuyingShown,
@@ -27,13 +27,13 @@ import {
 } from "../parts/icons";
 import { DangerButton, QuietButton } from "../parts/parts";
 import { NamesWithX } from "../parts/removal";
-import { RowLine, RowSays, type RowShown, Rows } from "../parts/rows";
+import { RowLine, RowSays, type RowShown, Rows, UnderWords } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { useBroughtIntoView } from "./hooks/brought_into_view";
 import { ReceiptPaper, timeShown } from "./receipt";
 import "./account.css";
 
-export function Balance({ open }: { readonly open: boolean }) {
+export function Balance({ open, button }: { readonly open: boolean; readonly button: Ref<HTMLButtonElement> }) {
   const { happened, page } = usePage();
   const account = accountShown(page);
   return account === null ? null : (
@@ -43,6 +43,7 @@ export function Balance({ open }: { readonly open: boolean }) {
       aria-label={account.money === null ? "Account" : `Account, ${account.money.credits}`}
       aria-expanded={open}
       onClick={() => happened({ kind: "panel_tapped", opens: "account" })}
+      ref={button}
     >
       <PersonIcon />
       {account.money === null ? "Account" : account.money.credits}
@@ -75,7 +76,11 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
     ...(shown.people.length === 0 ? [] : [rememberedRow(shown.people)]),
     ...(deletion === null ? [] : [deleteRow(deletion, shown.open === "delete_account")]),
   ];
-  return <Rows open={shown.open} folds={FOLDS} cards={[moneyRows, ownRows].filter((card) => card.length > 0)} />;
+  return <Rows open={shown.open} folds={FOLDS} cards={[[...moneyRows, ...ownRows].map(openingUnderItsWords)]} />;
+}
+
+function openingUnderItsWords<Name extends string>(row: RowShown<Name>): RowShown<Name> {
+  return row.tapped === null || row.opens === null ? row : { ...row, opens: <UnderWords>{row.opens}</UnderWords> };
 }
 
 function refundRow({ refundable, says, ready }: RefundShown, happened: Happened): RowShown<"refund"> {

@@ -28,11 +28,3 @@
   font-weight: var(--weight-strong);
   text-align: end;
 }
-.said-aloud {
-  position: absolute;
-  width: var(--unseen);
-  height: var(--unseen);
-  margin: 0;
-  overflow: hidden;
-  clip-path: var(--unseen-cut);
-}

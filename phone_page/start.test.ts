@@ -58,6 +58,7 @@ describe("Starting a session", () => {
     const { page } = signedInAsSam({}, { lastStart });
 
     expect(startShown(page)).toEqual({
+      heading: "group",
       group: { name: "Book club", opens: "groups", open: false },
       speaks: "한국어",
       problem: null,
@@ -172,6 +173,23 @@ describe("Start's panel", () => {
     }
   });
 
+  test("while the Account is open, its heading stands in place of the Group's, and nothing starts a session", () => {
+    const busy = startAnswered(hostStarting().page, everyRoomBusy).page;
+    const open = tapped(busy, "account").page;
+
+    expect(startShown(open)).toMatchObject({ heading: "account", problem: null, button: null });
+    expect(tapped(open, "account").page).toEqual(busy);
+    expect(startShown(busy)).toMatchObject({ heading: "group", problem: something, button: { ready: true } });
+  });
+
+  test("a last session still ending is told of while the Account is open", () => {
+    const ending = pageAfter(hostStartingUp().page, { kind: "cancel_tapped" }).page;
+    const { problem } = startShown(ending);
+
+    expect(problem).toEqual(something);
+    expect(startShown(tapped(ending, "account").page)).toMatchObject({ problem, button: null });
+  });
+
   test("Language is there signed out, with no Models and with no Group, and while its list or Models is open", () => {
     const out = pageAfter(opened(FRONT_DESK, ["en-GB"]).page, answered(seeNobodys, signedOut)).page;
     const noModels = samsPage();
@@ -244,6 +262,7 @@ describe("Signing in", () => {
     expect(startShown(opening.page)).toMatchObject({ group: null, button: { kind: "start", ready: false } });
     expect(offeredGoogle().effects).toEqual([keeping({ signIn: null })]);
     expect(startShown(offeredGoogle().page)).toEqual({
+      heading: "group",
       group: null,
       speaks: "English",
       problem: null,
@@ -322,7 +341,13 @@ describe("Signing out", () => {
       const out = pageAfter(page, answered(asked, signedOut));
       const closed = asked.kind === "buy" ? [{ kind: "close_checkout" }] : [];
       expect(out.effects).toEqual(expect.arrayContaining([keeping({ signIn: null }), ...closed]));
-      expect(startShown(out.page)).toEqual({ group: null, speaks: "English", problem: null, button: signInAgain });
+      expect(startShown(out.page)).toEqual({
+        heading: "group",
+        group: null,
+        speaks: "English",
+        problem: null,
+        button: signInAgain,
+      });
       expect(openShown(out.page).panel).toBeNull();
     }
   });
@@ -367,6 +392,7 @@ describe("The Front desk out of reach", () => {
     expect(effects).toContainEqual({ kind: "later", seconds: 3, happening: unanswered });
     const button = { kind: "start", ready: false };
     expect(startShown(page)).toEqual({
+      heading: "group",
       group: { name: something, opens: null, open: false },
       speaks: "English",
       problem: null,
