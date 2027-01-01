@@ -45,7 +45,8 @@ class _Cached:
     def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor:
         self._cache.crop(self._sound + after - self._cache.get_seq_length())
         written = self._model(input_ids=torch.tensor([[*tokens]], device=self._model.device), cache=self._cache)
-        return written.logits[0].float()
+        comes_next: torch.Tensor = written.logits[0].float()
+        return comes_next
 
 
 def _put_on(device: torch.device, model: torch.nn.Module, precision: NvidiaPrecision) -> None:

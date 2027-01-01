@@ -25,8 +25,9 @@ __all__ = [
     "load_speech_models",
 ]
 
-_MOST_CORRECTIONS = 12
-_READS_AHEAD = 16
+_LLMS_SHARE_OF_THE_FIT = 0.5
+_MOST_CORRECTIONS = 24
+_READS_AHEAD_AT_LEAST = 4
 _SAMPLES_A_FRAME = RATE // 50
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
@@ -124,7 +125,7 @@ class LoadedSpeechModels:
         by_ctc = await self._does(functools.partial(self._ctc.fits, chances), [words for _, words in plain])
         by_llm = [await self._does(functools.partial(self._llm.fit, heard), each) for each in plain]
         return [
-            HeardAs(language, words, (one + other) / 2)
+            HeardAs(language, words, one + _LLMS_SHARE_OF_THE_FIT * (other - one))
             for (language, words), one, other in zip(said, by_ctc, by_llm, strict=True)
         ]
 
@@ -198,7 +199,7 @@ class _HeardByLlm:
             self._read, self._comes_next = tokens, torch.cat([self._comes_next[:known].to(new), new])
         return self._comes_next[: len(tokens)]
 
-    def fit(self, asked: Sequence[int], letters: Sequence[int], *, ends: int) -> float:
+    def fit(self, asked: Sequence[int], *, letters: Sequence[int], ends: int) -> float:
         told = (*asked, *letters, ends)
         if told not in self._fits:
             chances = self.after(told[:-1])[len(asked) - 1 :]
@@ -236,7 +237,7 @@ class _Corrector:
         asked = [*self._letters.asks[so_far.language], *so_far.agreed]
         chances = so_far.heard.after([*asked, *expected])[len(asked) - 1 :]
         if told[-1] == ends:
-            so_far.heard.fit(asked, expected, ends=ends)
+            so_far.heard.fit(asked, letters=expected, ends=ends)
         likeliest: list[int] = _without(self._letters.never_in[so_far.language], chances).argmax(dim=-1).tolist()
         differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), len(expected))
         agreed, letter = [*so_far.agreed, *expected[:differs]], likeliest[differs]
@@ -248,11 +249,12 @@ class _Corrector:
         follows = _what_follows(agreed, draft=so_far.draft)
         if so_far.corrections + 1 == _MOST_CORRECTIONS:
             return self._letters.written([*agreed, *follows])
-        return replace(so_far, agreed=agreed, expected=follows, ahead=_READS_AHEAD, corrections=so_far.corrections + 1)
+        ahead = max(_READS_AHEAD_AT_LEAST, 2 * differs)
+        return replace(so_far, agreed=agreed, expected=follows, ahead=ahead, corrections=so_far.corrections + 1)
 
     def fit(self, heard: _HeardByLlm, said: _WrittenIn) -> float:
         language, words = said
-        fit = heard.fit(self._letters.asks[language], self._letters.spelled(words), ends=self._letters.ends)
+        fit = heard.fit(self._letters.asks[language], letters=self._letters.spelled(words), ends=self._letters.ends)
         return max(fit, -_NO_FIT)
 
 
