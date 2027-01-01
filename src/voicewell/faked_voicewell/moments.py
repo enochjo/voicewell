@@ -134,9 +134,8 @@ async def _in_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGene
         await phone.taps("Start session")
         await phone.taps("Join session")
         key = await copies_key(voicewell, phone)
-        async with voicewell.someone("bob").joins(key, language=KOREAN):
-            for speaker, words in SAID:
-                voicewell.says(speaker, words=words)
+        async with voicewell.someone("bob").joins(key, language=_ENGLISH) as bobs_phone:
+            await voicewell.says_at_once(SAID, bobs_phone)
             await phone.sees(SAID[-1][1])
             yield
 
@@ -155,8 +154,7 @@ async def _long_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGe
         await phone.taps("Name")
         await phone.types("Ann")
         await phone.taps("Save")
-        for speaker, words in THEN_SAID:
-            voicewell.says(speaker, words=words)
+        await voicewell.says_at_once(THEN_SAID, hosts_phone)
         await phone.sees(THEN_SAID[-1][1])
         yield
 

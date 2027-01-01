@@ -14,11 +14,11 @@ from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
 from voicewell.faked_voicewell.moments import GROUP, opens
 from voicewell.faked_voicewell.served import served
 from voicewell.session.ids import TurnId, VoiceNumber
-from voicewell.session.messages import TEXT_PATH, Bubble, BubbleGone, CaughtUp, SaidBy, ToPhone
+from voicewell.session.messages import TEXT_PATH, Bubble, SaidBy, ToPhone
 from voicewell.shared.wire import written
 
 _STILL_SECONDS = 0.5
-A_WORD_SECONDS = 0.4
+_A_WORD_SECONDS = 0.4
 _SCREENS_PER_SECOND = 60
 _FEWEST_FRAMES = 4
 ROUNDED_PX = 2
@@ -93,42 +93,14 @@ type Watched = Sequence[Frame]
 class Conversation:
     def __init__(self, phone: BrowserPhone) -> None:
         self.phone = phone
-        self._said: dict[TurnId, Bubble] = {}
         self._session: WebSocketRoute
-        self._caught_up = asyncio.Event()
 
     def connects(self, session: WebSocketRoute) -> None:
         self._session = session
-        served = session.connect_to_server()
-
-        def passed_on(message: str | bytes) -> None:
-            is_caught_up = message == written(CaughtUp())
-            for bubble in self._said.values() if is_caught_up else ():
-                session.send(written(bubble))
-                session.send(written(_voice_of(bubble)))
-            session.send(message)
-            if is_caught_up:
-                self._caught_up.set()
-
-        served.on_message(passed_on)
+        session.connect_to_server()
 
     def is_told(self, message: ToPhone) -> None:
-        self._keeps(message)
         self._session.send(written(message))
-
-    def _keeps(self, message: ToPhone) -> None:
-        if isinstance(message, Bubble):
-            self._said[message.id] = message
-        if isinstance(message, BubbleGone):
-            self._said.pop(message.id, None)
-
-    async def reconnects(self, *, meanwhile: Sequence[ToPhone]) -> None:
-        self._caught_up.clear()
-        await self._session.close()
-        for message in meanwhile:
-            self._keeps(message)
-        await self._caught_up.wait()
-        await self.phone.sees("This is Bubble")
 
     async def watched(self, told: Sequence[ToPhone], *, every: float) -> Watched:
         page = self.phone.page
@@ -155,7 +127,7 @@ def _voice_of(bubble: Bubble) -> SaidBy:
 
 
 @asynccontextmanager
-async def conversing(phone: BrowserPhone, *, already: int) -> AsyncGenerator[Conversation, None]:
+async def conversing(phone: BrowserPhone) -> AsyncGenerator[Conversation, None]:
     conversation = Conversation(phone)
     await phone.page.route_web_socket(lambda address: urlsplit(address).path.endswith(TEXT_PATH), conversation.connects)
     async with served(0, []) as voicewell:
@@ -165,11 +137,10 @@ async def conversing(phone: BrowserPhone, *, already: int) -> AsyncGenerator[Con
         await opens(voicewell, phone, f"/#key={started.guest_key}")
         await phone.taps("Join session")
         await phone.sees("Menu")
-        for number in range(already):
+        for number in range(NEXT):
             conversation.is_told(says(number, more=0))
             conversation.is_told(_voice_of(says(number, more=0)))
-        if already > 0:
-            await phone.sees(says(already - 1, more=0).caption)
+        await phone.sees(says(LAST, more=0).caption)
         await phone.page.evaluate(_WATCHES)
         await conversation.watched([], every=0)
         yield conversation
@@ -182,7 +153,7 @@ def latest_on(conversation: Conversation) -> Locator:
 def hidden_px(watched: Watched) -> float:
     hidden = 0.0
     for frame in watched:
-        earlier = [one for one in watched if one.at <= frame.at - A_WORD_SECONDS] or watched[:1]
+        earlier = [one for one in watched if one.at <= frame.at - _A_WORD_SECONDS] or watched[:1]
         for number, was in earlier[-1].bubbles.items():
             if number in frame.bubbles:
                 place = frame.bubbles[number]
@@ -228,4 +199,4 @@ type Follows = Callable[[Conversation], Awaitable[Mapping[str, Watched]]]
 
 
 class Followed(Protocol):
-    def __call__(self, follows: Follows, *, already: int = NEXT) -> Mapping[str, Watched]: ...
+    def __call__(self, follows: Follows) -> Mapping[str, Watched]: ...

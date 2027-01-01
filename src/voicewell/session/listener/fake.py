@@ -40,8 +40,6 @@ _PERSON_SHARE = 0.6
 _STRETCH_SHARE = 0.25
 _MISFIT_PER_LETTER = -3.0
 _FITS_A_LITTLE_WORSE = -5.0
-_TORN_BETWEEN_TWO = 0.4
-_TORN_SECONDS = 0.4
 _ALL_THE_TIME = asyncio.Semaphore(sys.maxsize)
 
 
@@ -55,8 +53,6 @@ class Said:
     sounds_like: str | None = None
     unlike_themselves: float = 0.0
     unlike_everyone: bool = False
-    diarizer_is_torn: bool = False
-    diarizer_is_torn_at: float | None = None
     lasts: float | None = None
     parts_words: bool = False
 
@@ -189,15 +185,7 @@ class FakeListener:
         speakers = list(dict.fromkeys(said.speaker for said in lines))
         for said in lines:
             talking, speaker = (frames >= said.at) & (frames < said.end), speakers.index(said.speaker)
-            if said.diarizer_is_torn:
-                for perhaps in (speaker, speaker + 1):
-                    chances[talking, perhaps % _REAL_SPEAKERS] = _TORN_BETWEEN_TWO
-            else:
-                chances[talking, speaker % _REAL_SPEAKERS] = 1.0
-            if said.diarizer_is_torn_at is not None:
-                torn = (frames - said.diarizer_is_torn_at >= 0) & (frames - said.diarizer_is_torn_at < _TORN_SECONDS)
-                chances[torn, speaker % _REAL_SPEAKERS] = 0.42
-                chances[torn, (speaker + 1) % _REAL_SPEAKERS] = 0.46
+            chances[talking, speaker % _REAL_SPEAKERS] = 1.0
         return chances
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:

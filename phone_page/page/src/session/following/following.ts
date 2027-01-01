@@ -1,15 +1,15 @@
 import { sizesWatched, whenVisibleHeightMoves } from "../../world/visible_height";
 import { hear, scrolledTo } from "../../world/world";
-import { glide, type Laid, laidFrom, type Rows, rowsIn } from "../gliding";
+import { foundAgain, glide, type Laid, laidFrom, movedDown, type Rows, rowsIn } from "../gliding";
 import type { Follower, Following } from "../hooks/following";
 import { isMarkedAs, partIn } from "../session_parts";
 import { moverOf } from "./mover";
-import { placeKept, stillFrom } from "./place_kept";
+import { placeKept } from "./place_kept";
 import { scrollOf } from "./scroll";
 
 export function followingOf(session: HTMLElement, { held, paused }: Follower): Following {
   const scroll = scrollOf(session);
-  const kept = placeKept(paused);
+  const kept = placeKept({ laidFrom, movedDown, foundAgain }, paused);
   let end = 0;
   let laid = laidFrom(0, new Map());
 
@@ -17,7 +17,7 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
     const rows = rowsIn(session, scroll.from());
     const conversing = partIn(session, "conversation") !== null;
     end = scroll.end();
-    const from = held() ? stillFrom(laid, { rows, end }) : kept.settles({ conversing, rows, end });
+    const from = held() ? kept.stillFrom(laid, { rows, end }) : kept.settles({ conversing, rows, end });
     const was = conversing && !isOfConversation(laid) ? onlyInvitation(laid, from) : laid;
     if (mover.hasThePage()) {
       scroll.drawsAt(from);
