@@ -7,7 +7,7 @@ bug-fix: opus medium
 perf-issue: opus medium
 hillclimb: opus medium
 judgment and prose: opus medium
-arena runners: opus medium, opus medium, opus medium
+arena runners: fable medium, opus medium, opus medium
 arena cross-judge pool: opus medium
 swarm workers: opus medium
-interrogate reviewers: opus medium, opus medium, opus medium
+interrogate reviewers: fable medium, opus medium, opus medium
