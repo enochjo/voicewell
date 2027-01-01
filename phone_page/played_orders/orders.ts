@@ -47,9 +47,9 @@ function played(cast: Cast, { next, sees }: { readonly next: Next; readonly sees
   const happened: string[] = [];
   const thenWell: string[] = [];
   const order = { happened, thenWell };
-  let promises = new PromisesKept();
+  const desk = new PlayedFrontDesk(cast.desk);
+  let promises = new PromisesKept(desk);
   try {
-    const desk = new PlayedFrontDesk(cast.desk);
     const phone = new PlayedPhone(cast, desk, {
       sees: (just) => {
         sees(just.happening);
@@ -57,7 +57,7 @@ function played(cast: Cast, { next, sees }: { readonly next: Next; readonly sees
       },
       seesOpenedAgain: (pages) => {
         keep(promises.brokenByOpeningAgain(pages));
-        promises = new PromisesKept();
+        promises = new PromisesKept(desk);
       },
     });
     for (let step = 0, chosen = next(phone.mayHappen(), 0); chosen !== null; chosen = next(phone.mayHappen(), step)) {

@@ -222,6 +222,20 @@ async def test_one_session_runs_at_a_time_and_another_starts_once_it_has_ended(t
 
 
 @at_home
+async def test_a_start_that_comes_after_its_own_end_begins_nothing(tmp_path: Path) -> None:
+    async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
+        host = _host_of(voicewell)
+        family, choir = await host.makes("Family"), await host.makes("Choir")
+        ended = HostKey(b64encode(b"A" * KEY_BYTES).decode())
+        await _asked(voicewell, END_OR_CANCEL, EndOrCancel(ended))
+        late = await _starts(voicewell, family, b"A")
+
+        assert isinstance(late, Hosting)
+        assert await _asked(voicewell, FOLLOW_START, FollowStart(ended)) == SessionOver(was_live=False)
+        assert isinstance(await _starts(voicewell, choir, b"B"), Hosting)
+
+
+@at_home
 async def test_a_stranger_can_neither_host_nor_see_whose_voices_are_kept(tmp_path: Path) -> None:
     async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
         host = _host_of(voicewell)

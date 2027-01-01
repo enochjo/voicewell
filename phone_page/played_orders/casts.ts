@@ -82,6 +82,31 @@ const buyingDuringARefund: Cast = {
   ],
   orders: 200,
 };
+const cancellingEarly: Cast = {
+  ...host,
+  who: "A Host whose Cancel overtakes their start",
+  begins: [
+    "see account: shown",
+    "they tap Start session",
+    "they tap Cancel",
+    "end or cancel: ended",
+    "they tap Start session",
+  ],
+  orders: 200,
+};
+const makingAGroup: Cast = {
+  ...host,
+  who: "Someone who makes a Group while the Account is slow to be told",
+  begins: [
+    "see account: shown",
+    "they tap the Group",
+    "the answer is slow to come to: see account",
+    "they tap Create Group",
+    "they tap Create, named “Choir”",
+    "make group, name Choir: made",
+  ],
+  orders: 200,
+};
 const guestOfOwnMachine: Cast = {
   ...guest,
   who: "A Guest of someone's own machine, in a session",
@@ -105,6 +130,8 @@ export const CASTS = [
   atTheirAccount,
   amongThoseRemembered,
   buyingDuringARefund,
+  cancellingEarly,
+  makingAGroup,
   guest,
   guestWithAccount,
   hostOfOwnMachine,

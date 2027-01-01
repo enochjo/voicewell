@@ -21,7 +21,6 @@ export interface PhoneNow {
   readonly namesHeard: number;
   readonly checkoutIsBlank: boolean;
   readonly refundsAsked: number;
-  readonly shutBeforeAnEnd: boolean;
 }
 
 export interface JustHappened {
@@ -90,7 +89,6 @@ export class PlayedPhone {
       namesHeard,
       checkoutIsBlank: this.#checkoutIsBlank,
       refundsAsked: this.#refundsAsked,
-      shutBeforeAnEnd: this.#asks.shutBeforeAnEnd,
     };
   }
 

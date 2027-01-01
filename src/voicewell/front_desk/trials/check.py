@@ -125,7 +125,8 @@ class Check:
             self._story.fault(f"{gpu.name}'s Receipt doesn't add up: {receipt}")
 
     async def _money(self, host: Host, paid: int) -> None:
-        shown = await self._asking.insisted(asks.REFUND, asks.Refund(host.sign_in))
+        answer = await self._asking.refund(host)
+        shown = answer.account if isinstance(answer, asks.RefundableChanged) else answer
         if not isinstance(shown, page_asks.AccountShown):
             self._story.fault(f"{host.person.name} still can't be refunded")
             return

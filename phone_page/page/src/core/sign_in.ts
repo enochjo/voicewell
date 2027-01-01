@@ -38,6 +38,7 @@ export interface HostLink {
 }
 
 export interface Account extends Omit<AccountShown, "kind"> {
+  readonly toldAt: number;
   readonly group: Group | null;
   readonly speechModels: SpeechModels | null;
   readonly offered: SpeechModelsOffered | null;
@@ -54,9 +55,11 @@ export interface AccountAsks {
   readonly buying: "unreached" | null;
 }
 
+export type RefundFailed = AskFailed | "changed";
+
 export type RefundAsked =
-  | { readonly stage: "offered"; readonly failed: AskFailed }
-  | { readonly stage: "waiting"; readonly amount: string; readonly failed: AskFailed | null }
+  | { readonly stage: "offered"; readonly failed: RefundFailed }
+  | { readonly stage: "waiting"; readonly amount: string; readonly failed: RefundFailed | null }
   | { readonly stage: "asking"; readonly amount: string };
 
 export type Removal = { readonly of: NameRemovable } & (

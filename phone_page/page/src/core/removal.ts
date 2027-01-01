@@ -27,7 +27,7 @@ function refundTapped(account: SignedIn, { amount }: Refundable): SignInStep {
   return refund?.stage === "waiting" && refund.amount === amount
     ? {
         signIn: asksChanged(account, { refund: { stage: "asking", amount }, removals }),
-        effects: [asking({ kind: "refund", sign_in: account.sign_in })],
+        effects: [asking({ kind: "refund", sign_in: account.sign_in, amount })],
       }
     : {
         signIn: asksChanged(account, {
@@ -79,7 +79,7 @@ export function removalAnswered(account: SignedIn, asked: RemovalAsk, failed: "u
   return asksChanged(account, { removals: account.asks.removals.flatMap(after) });
 }
 
-export type RemovalAsk = Asked<"remove_member" | "delete_voice">;
+type RemovalAsk = Asked<"remove_member" | "delete_voice">;
 
 function askedFor(of: NameRemovable, { sign_in }: Pick<Account, "sign_in">): RemovalAsk {
   switch (of.kind) {

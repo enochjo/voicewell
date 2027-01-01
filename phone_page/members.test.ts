@@ -8,6 +8,7 @@ import { named } from "./page/src/wire/read";
 import {
   accountId,
   answered,
+  askedEarlier,
   asking,
   bookClub,
   endOn,
@@ -106,6 +107,17 @@ describe("Removing a Member", () => {
     expect(tapped(twice.page, bob).effects).toEqual([]);
     expect(panelOn(gone).others).toEqual([]);
     expect(openShown(gone).panel).toBe("groups");
+  });
+
+  test("whoever is removed, or left, stays gone when newer news of the Account came first", () => {
+    const overtaken = (whose: Member, standing: Partial<Standing>) =>
+      pageAfter(removed(seen(), whose).page, askedEarlier(answered(remove(whose), samsAccount(standing)))).page;
+    const left = overtaken(me, { groups: [bookClub], members: [meInTheClub] });
+
+    expect(panelOn(overtaken(bob, { members: [me, meInTheClub] })).others).toEqual([]);
+    expect(panelOn(overtaken(bob, { members })).others).toMatchObject([{ name: "Bob" }]);
+    expect(startShown(left)).toMatchObject({ group: { name: "Book club" } });
+    expect(otherGroupsShown(pageAfter(left, tapGroup).page)).toEqual([]);
   });
 
   test("a tap on anything else puts back what waited for its second tap", () => {

@@ -5,6 +5,7 @@ import { helps, may, type Possible, seldom } from "./possible";
 
 interface Waiting {
   readonly asked: Asked;
+  readonly askedAt: number;
   readonly says: string;
   readonly givesUpAt: number;
   readonly onItsWay: { readonly text: string | null } | null;
@@ -18,11 +19,12 @@ interface Due {
     | { readonly kind: "happens"; readonly what: Happening };
 }
 
+const A_MOMENT = 0.001;
+
 const isAnEnd = ({ kind }: Asked) => kind === "end_or_cancel";
 
 export class AsksWaiting {
   now = 0;
-  shutBeforeAnEnd = false;
   readonly #desk: PlayedFrontDesk;
   readonly #happened: Happened;
   #waiting: readonly Waiting[] = [];
@@ -40,7 +42,7 @@ export class AsksWaiting {
       return;
     }
     const givesUpAt = this.now + ANSWERED_WITHIN_SECONDS;
-    this.#waiting = [...this.#waiting, { asked, says: saying(asked), givesUpAt, onItsWay: null }];
+    this.#waiting = [...this.#waiting, { asked, askedAt: this.now, says: saying(asked), givesUpAt, onItsWay: null }];
   }
 
   later(seconds: number, what: Happening): void {
@@ -54,7 +56,6 @@ export class AsksWaiting {
         this.#desk.waysToAnswer(asked)[0]?.answer();
       }
     }
-    this.shutBeforeAnEnd ||= this.#dues.some(({ comes }) => comes.kind === "ask" && isAnEnd(comes.asked));
     this.#waiting = [];
     this.#dues = [];
   }
@@ -86,8 +87,10 @@ export class AsksWaiting {
   }
 
   #arrives(each: Waiting, text: string | null): void {
+    const { asked, askedAt } = each;
+    this.now += A_MOMENT;
     this.#waiting = this.#waiting.filter((other) => other !== each);
-    this.#happened({ kind: "front_desk_answered", asked: each.asked, text, at: this.now });
+    this.#happened({ kind: "front_desk_answered", asked, text, askedAt, at: this.now });
   }
 
   #timeMayPass(): readonly Possible[] {
@@ -103,15 +106,19 @@ export class AsksWaiting {
           may(
             { sort: "time passes", says: `${ANSWERED_WITHIN_SECONDS} seconds pass with no answer to: ${waiting.says}` },
             () => {
-              this.now = at;
+              this.#passesTo(at);
               this.#arrives(waiting, null);
             },
           ),
         ];
   }
 
+  #passesTo(at: number): void {
+    this.now = Math.max(this.now, at);
+  }
+
   #comes(due: Due): void {
-    this.now = due.at;
+    this.#passesTo(due.at);
     this.#dues = this.#dues.filter((each) => each !== due);
     if (due.comes.kind === "ask") {
       this.ask({ asked: due.comes.asked, after: 0 });

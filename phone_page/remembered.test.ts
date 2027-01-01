@@ -8,6 +8,7 @@ import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import type { GroupId, VoiceInGroup, Whose } from "./page/src/wire/front_desk_asks";
 import {
   answered,
+  askedEarlier,
   asking,
   bookClub,
   groupId,
@@ -58,6 +59,16 @@ describe("Remembered people", () => {
     ]);
     expect(onAccount(everyone, tapAnn, tapAnn).effects).toEqual([asking(deleteAnn)]);
     expect(peopleAfter(everyone, tapAnn, tapAnn, gone)).toMatchObject([{ name: "Bob" }]);
+  });
+
+  test("of two people deleted at once, neither comes back, whichever answer is first", () => {
+    const deleteBob = { ...deleteAnn, voice: bobsNamesake.id };
+    const tapBob = { kind: "removal_tapped", of: { kind: "delete_voice", voice: bobsNamesake } } as const;
+    const both = [everyone, tapAnn, tapAnn, tapBob, tapBob];
+    const [annGone, bothGone] = [now(bobsNamesake, bob), now(bob)];
+
+    expect(peopleAfter(...both, answered(deleteAnn, annGone), askedEarlier(answered(deleteBob, bothGone)))).toEqual([]);
+    expect(peopleAfter(...both, answered(deleteBob, bothGone), askedEarlier(answered(deleteAnn, annGone)))).toEqual([]);
   });
 });
 
@@ -123,6 +134,17 @@ describe("Saying which one is you", () => {
     expect(askedAfter(...lost)).toEqual([[null, "Ann, you"]]);
     expect(onAccount(...lost, deleteAccount).effects).toEqual([asking(ties(ann))]);
     expect(onAccount(...lost, deleteAccount, kept).effects).toContainEqual(asking(deletion));
+  });
+
+  test("a tap whose answer was overtaken is kept, and the Account is deleted", () => {
+    const hurried = [remembering(ann, bob), tapName(ann), deleteAccount, remembering(ann, bob)];
+    const kept = askedEarlier(answered(ties(ann), now(annIsSams)));
+
+    expect(onAccount(...hurried, kept).effects).toContainEqual(asking(deletion));
+    expect(askedAfter(...hurried, kept)).toEqual([
+      ["Trial", "Ann, you"],
+      ["Book club", "Bob"],
+    ]);
   });
 
   test("a name someone else turned out to be stops the deletion and says so", () => {

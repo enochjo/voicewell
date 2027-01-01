@@ -1,7 +1,8 @@
 import type { AccountShown, SignInMark } from "../wire/front_desk_asks";
-import { type AskEffect, asking } from "./front_desk";
+import { type AnsweredTo, type AskEffect, asking } from "./front_desk";
 import type { AccountAskHappening } from "./happening";
 import { keeping } from "./kept";
+import { type AccountAnswered, newsIn, newsOfGroupMade } from "./overtaken";
 import {
   deletingOnceTapsAreKept,
   isGoing,
@@ -10,7 +11,7 @@ import {
   tapsStillThere,
   tapUnanswered,
 } from "./own_voices";
-import { allPutBack, type RemovalAsk, refundStillMeant, removalAnswered, removalTapped, stillAsked } from "./removal";
+import { allPutBack, refundStillMeant, removalAnswered, removalTapped, stillAsked } from "./removal";
 import { type AccountAsks, asksChanged, type SignedIn, type SignInState } from "./sign_in";
 import { askingForSpeechModels } from "./speech_models";
 import { type SignInAnswers, type SignInHandlers, type SignInStep, signedIn } from "./step";
@@ -25,23 +26,33 @@ const NOTHING_ASKED: AccountAsks = {
   buying: null,
 };
 
-export function accountTold(signIn: SignInState, answer: AccountShown): SignInStep & { readonly signIn: SignedIn } {
-  const { groups } = answer;
+export function accountTold(
+  signIn: SignInState,
+  answer: AccountShown,
+  to: AccountAnswered,
+): SignInStep & { readonly signIn: SignedIn } {
   const before = signIn.kind === "signed_in" ? signIn : null;
+  const { facts, isOvertaken } = newsIn(before, answer, to);
+  const { groups } = facts;
   return {
     signIn: {
-      ...answer,
+      ...facts,
       kind: "signed_in",
+      sign_in: answer.sign_in,
       group: groups.find(({ id }) => id === signIn.group?.id) ?? groups[0] ?? null,
       speechModels: signIn.speechModels,
       offered: before?.offered ?? null,
-      asks: asksOnceTold(before?.asks ?? NOTHING_ASKED, answer),
+      asks: asksOnceTold(before?.asks ?? NOTHING_ASKED, facts),
     },
-    effects: [keeping({ signIn: answer.sign_in }), ...(before === null ? [askingForSpeechModels(answer, 0)] : [])],
+    effects: [
+      keeping({ signIn: answer.sign_in }),
+      ...(before === null ? [askingForSpeechModels(answer, 0)] : []),
+      ...(isOvertaken ? [askingAccount(answer.sign_in)] : []),
+    ],
   };
 }
 
-function asksOnceTold(asks: AccountAsks, { money, voices }: AccountShown): AccountAsks {
+function asksOnceTold(asks: AccountAsks, { money, voices }: Pick<AccountShown, "money" | "voices">): AccountAsks {
   return {
     refund: refundStillMeant(asks, money),
     removals: asks.removals,
@@ -112,22 +123,32 @@ export const askAnswers: SignInAnswers<
       ? { signIn: asksChanged(account, { buying: "unreached" }), effects: [{ kind: "close_checkout" }] }
       : { signIn: account, effects: [{ kind: "open_checkout", address: answer.address }] },
   ),
-  make_group: signedIn((account, answer) =>
+  make_group: signedIn((account, answer, { at }) =>
     answer === null
       ? { signIn: asksChanged(account, { newGroup: "unreached" }), effects: [] }
       : {
-          signIn: { ...asksChanged(account, { newGroup: null }), group: answer.group },
+          signIn: {
+            ...asksChanged(account, { newGroup: null }),
+            ...newsOfGroupMade(account, answer.group, at),
+            group: answer.group,
+          },
           effects: [askingAccount(account.sign_in)],
         },
   ),
-  refund: signedIn((account, answer) => {
+  refund: signedIn((account, answer, to) => {
     switch (answer?.kind) {
       case undefined:
         return unreached(asksChanged(account, { refund: { stage: "offered", failed: "unreached" } }));
       case "end_session_first":
         return { signIn: asksChanged(account, { refund: { stage: "offered", failed: "hosting" } }), effects: [] };
       case "account_shown":
-        return accountTold(asksChanged(account, { refund: null }), answer);
+        return accountTold(asksChanged(account, { refund: null }), answer, to);
+      case "refundable_changed":
+        return accountTold(
+          asksChanged(account, { refund: { stage: "offered", failed: "changed" } }),
+          answer.account,
+          to,
+        );
     }
   }),
   delete_account: signedIn((account, answer) =>
@@ -137,12 +158,12 @@ export const askAnswers: SignInAnswers<
   ),
   remove_member: signedIn(hasRemoved),
   delete_voice: signedIn(hasRemoved),
-  say_whose_voice: signedIn((account, answer, { asked }) => {
+  say_whose_voice: signedIn((account, answer, to) => {
     if (answer === null) {
       return tapUnanswered(account);
     }
-    const told = accountTold(account, answer);
-    const next = tapAnswered(told.signIn, asked);
+    const told = accountTold(account, answer, to);
+    const next = tapAnswered(told.signIn, to.asked);
     return { signIn: next.signIn, effects: [...told.effects, ...next.effects] };
   }),
 };
@@ -150,11 +171,11 @@ export const askAnswers: SignInAnswers<
 function hasRemoved(
   account: SignedIn,
   answer: AccountShown | null,
-  { asked }: { readonly asked: RemovalAsk },
+  to: AnsweredTo<"remove_member" | "delete_voice">,
 ): SignInStep {
   return answer === null
-    ? unreached(removalAnswered(account, asked, "unreached"))
-    : accountTold(removalAnswered(account, asked, null), answer);
+    ? unreached(removalAnswered(account, to.asked, "unreached"))
+    : accountTold(removalAnswered(account, to.asked, null), answer, to);
 }
 
 const unreached = (signIn: SignedIn): SignInStep => ({ signIn, effects: [askingAccount(signIn.sign_in)] });

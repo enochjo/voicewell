@@ -130,7 +130,7 @@ async def test_a_database_that_cant_be_read_for_a_while_stops_neither_its_copies
     page = await v.signed_in("Sam")
     await buys(v, page, 1, fee_cents=59)
     v.stripe.goes_out_of_reach()
-    await page.refunds()
+    await page.refunds("$8.47")
     await v.passes(minutes=2)
     v.stripe.answers_again()
     copied = v.shelf.kept_at("")
@@ -194,12 +194,12 @@ async def test_a_refund_made_just_before_the_disk_was_lost_isnt_made_again(
     await buys(v, ann, 1, fee_cents=59)
     await v.until(5)
     last_copy = dict(v.shelf.files)
-    await ann.refunds()
+    await ann.refunds("$8.47")
     await v.until(5, seconds=30)
     assert v.stripe.refunds == {"pi_1": [847]}
     await goes_on_from(last_copy, v, disk=tmp_path_factory.mktemp("new-disk"))
 
-    again = await ann.refunds()
+    again = await ann.refunds("$8.47")
     await v.passes(minutes=1)
     assert isinstance(again, page_asks.AccountShown)
     assert money_in(again).credits == "$0.01"

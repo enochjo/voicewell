@@ -9,6 +9,7 @@ import { openShown, startShown } from "./page/src/core/start";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
+  askedEarlier,
   asking,
   everyRoomBusy,
   FRONT_DESK,
@@ -40,7 +41,8 @@ function onAccount(...happenings: readonly Happening[]): PageStep {
   );
 }
 
-const refund = { kind: "refund", sign_in: SAMS_SIGN_IN } as const;
+const refundOf = (amount: string) => ({ kind: "refund", sign_in: SAMS_SIGN_IN, amount }) as const;
+const refund = refundOf("$8.47");
 const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
 const whileHosting = { kind: "end_session_first" } as const;
 
@@ -187,6 +189,30 @@ describe("Asking for a refund", () => {
 });
 
 describe("What a refund says", () => {
+  test("a refund already made isn't offered again by an older answer, and the Account is asked for anew", () => {
+    const made = then(asked.page, answered(refund, once));
+    const late = pageAfter(made, askedEarlier(accountOfSam({})));
+
+    expect(late.page).toEqual(made);
+    expect(late.effects).toContainEqual(asking(seeAccount));
+  });
+
+  test("a refund made after the Account was told of isn't offered again, though it was asked for before", () => {
+    const told = then(asked.page, accountOfSam({}));
+    const made = pageAfter(told, askedEarlier(answered(refund, once)));
+
+    expect(refundOn(made.page)).toEqual(refundAfter(refunded));
+    expect(made.effects).toContainEqual(asking(seeAccount));
+  });
+
+  test("a refund of an amount that has changed says so after newer news too, and the Account is asked for anew", () => {
+    const changed = answered(refund, { kind: "refundable_changed", account: samsAccount({ refundable: "$12.57" }) });
+    const late = pageAfter(then(asked.page, accountOfSam({})), askedEarlier(changed));
+
+    expect(refundOn(late.page)).toEqual(refundOn(then(asked.page, changed)));
+    expect(late.effects).toContainEqual(asking(seeAccount));
+  });
+
   test("once made, it says how much was refunded and how long it can take", () => {
     expect(accountShown(then(asked.page, answered(refund, once)))?.money).toMatchObject({
       credits: "$5.00",
@@ -215,12 +241,27 @@ describe("What a refund says", () => {
     expect(refundOn(then(refused, { kind: "panel_tapped", opens: "account" }))).toEqual(refundOn(before));
   });
 
+  test("a refund of an amount that has changed says it wasn't made, and takes two taps on the new amount", () => {
+    const changed = (standing: Partial<Standing>) =>
+      then(asked.page, answered(refund, { kind: "refundable_changed", account: samsAccount(standing) }));
+    const more = changed({ refundable: "$12.57" });
+
+    expect(refundOn(more)).toMatchObject({
+      says: something,
+      button: { says: expect.stringContaining("$12.57"), stage: "offered" },
+    });
+    expect(refundTapped(more).effects).toEqual([]);
+    expect(refundTapped(refundTapped(more).page).effects).toEqual([asking(refundOf("$12.57"))]);
+    expect(refundOn(changed({ refundable: null }))).toEqual({ says: refundOn(more)?.says, button: null });
+    expect(refundOn(changed({ refundable: null, refunded: "$8.47" }))).toEqual(refundAfter(refunded));
+  });
+
   test("a refund with no answer says so and takes two taps again, unless the Account says it was made", () => {
     const lost = pageAfter(asked.page, answered(refund, null));
     const another = accountOfSam({ refundable: "$4.10", refunded: "$8.47" });
     const anotherLost = then(
       refundTapped(refundTapped(then(before, another)).page).page,
-      answered(refund, null),
+      answered(refundOf("$4.10"), null),
       another,
     );
 

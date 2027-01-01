@@ -1,11 +1,11 @@
 import type { Money } from "../wire/front_desk_asks";
-import { type AskFailed, whyFailed } from "./front_desk";
+import { whyFailed } from "./front_desk";
 import type { AccountChoiceHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { type GroupAskedOf, isGoing, whichIsYou } from "./own_voices";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
 import { type RemovalShown, refundShown } from "./removal";
-import type { Account, SignInState } from "./sign_in";
+import type { Account, RefundFailed, SignInState } from "./sign_in";
 import { sizeChosen } from "./speech_models";
 import { type SignInHandlers, signedIn } from "./step";
 
@@ -14,11 +14,12 @@ export const choiceHandlers: SignInHandlers<AccountChoiceHappening> = {
   model_size_chosen: signedIn((account, { of, size }) => ({ signIn: sizeChosen(account, of, size), effects: [] })),
 };
 
-function refundSays(failed: AskFailed | null, { refundable, refunded, refund_days }: Money): string | null {
-  const wasMade = failed === null || (failed === "unreached" && refundable === null);
-  return refunded !== null && wasMade
-    ? `${refunded} refunded. It can take up to ${refund_days} days.`
-    : whyFailed(failed);
+function refundSays(failed: RefundFailed | null, { refundable, refunded, refund_days }: Money): string | null {
+  const wasMade = failed === null || (failed !== "hosting" && refundable === null);
+  if (refunded !== null && wasMade) {
+    return `${refunded} refunded. It can take up to ${refund_days} days.`;
+  }
+  return failed === "changed" ? "The amount has changed, so this refund wasn't made." : whyFailed(failed);
 }
 
 export interface AccountPanelShown {
@@ -115,7 +116,7 @@ function refundRowShown(account: Account, money: Money): RefundShown | null {
   const { refundable, refunded } = money;
   const { refund } = account.asks;
   const failed = refund === null || refund.stage === "asking" ? null : refund.failed;
-  return refundable === null && refunded === null
+  return refundable === null && refunded === null && failed !== "changed"
     ? null
     : {
         says: refundSays(failed, money),

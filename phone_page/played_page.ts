@@ -30,8 +30,10 @@ export function asking(asked: Asked, after = 0) {
 }
 
 export function answered<Name extends AskName>(asked: Asked<Name>, answer: AnswerTo<Name> | null, at = 0): Answered {
-  return { kind: "front_desk_answered", asked, text: answer === null ? null : JSON.stringify(answer), at };
+  return { kind: "front_desk_answered", asked, text: answer === null ? null : JSON.stringify(answer), askedAt: at, at };
 }
+
+export const askedEarlier = (answer: Answered): Answered => ({ ...answer, askedAt: answer.askedAt - 1 });
 
 export const SAMS_SIGN_IN = named<SignInMark>("sign-in-mark-1");
 export const HOST_KEY = named<HostKey>("host-key-1");

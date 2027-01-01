@@ -4,9 +4,10 @@ from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import asdict, replace
 
+import httpx2
 import pytest
 
-from voicewell.front_desk.faked import money_in
+from voicewell.front_desk.faked import Line, money_in
 from voicewell.front_desk.website import asks
 from voicewell.hosting import page_asks
 from voicewell.hosting.page_asks import BuyOffer
@@ -87,7 +88,7 @@ async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first
     await buys(v, host, 0, fee_cents=45)
     await host.starts(FIRST)
     await v.until(20)
-    assert await host.refunds() == asks.EndSessionFirst()
+    assert await host.refunds("$12.57") == asks.EndSessionFirst()
     assert await host.deletes_the_account() == asks.EndSessionFirst()
     await v.until(30)
     v.sessions[0].ends()
@@ -96,7 +97,7 @@ async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first
     v.owner_runs("gift", "enoch@voicewell.test", "1", "another")
 
     assert money_in(await host.account()).refundable == "$12.47"
-    refunded = await host.refunds()
+    refunded = await host.refunds("$12.47")
     await v.passes(minutes=1)
     assert v.stripe.refunds == {"pi_2": [410], "pi_1": [837]}
     assert isinstance(refunded, page_asks.AccountShown)
@@ -105,16 +106,55 @@ async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first
         None,
         "$12.47",
     )
-    assert await host.refunds() == refunded
+    assert await host.refunds("$12.47") == asks.RefundableChanged(refunded)
     await v.passes(minutes=61)
     assert v.stripe.refunds == {"pi_2": [410], "pi_1": [837]}
+
+
+@on_an_evening
+@pytest.mark.parametrize("changed_by", ["a payment", "a session's cost"])
+async def test_a_refund_is_of_the_amount_confirmed_or_of_nothing(v: Voicewell, changed_by: str) -> None:
+    host = await v.host(gift="0.20")
+    await buys(v, host, 1, fee_cents=59)
+    confirmed = money_in(await host.account()).refundable
+    assert confirmed == "$8.47"
+    if changed_by == "a payment":
+        await buys(v, host, 0, fee_cents=45)
+    else:
+        await host.starts(FIRST)
+        await v.until(30)
+        v.sessions[0].ends()
+        await v.passes(minutes=1)
+
+    answer = await host.refunds(confirmed)
+    await v.passes(minutes=61)
+    assert v.stripe.refunds == {}
+    assert answer == asks.RefundableChanged(await host.account())
+    now = money_in(answer.account).refundable
+    assert now == ("$12.57" if changed_by == "a payment" else "$8.37")
+
+    assert isinstance(await host.refunds(now), page_asks.AccountShown)
+    await v.passes(minutes=1)
+    assert v.stripe.refunds == ({"pi_2": [410], "pi_1": [847]} if changed_by == "a payment" else {"pi_1": [837]})
+
+
+@on_an_evening
+async def test_a_page_opened_before_a_refund_named_its_amount_has_nothing_refunded(v: Voicewell) -> None:
+    page = await v.signed_in("Sam")
+    await buys(v, page, 1, fee_cents=59)
+
+    without_it = json.dumps({"kind": "refund", "sign_in": page.sign_in})
+    answer = await Line(v).asks("POST", path=asks.REFUND.path, body=without_it, headers={})
+    assert answer.status_code == httpx2.codes.BAD_REQUEST
+    await v.passes(minutes=61)
+    assert v.stripe.refunds == {}
 
 
 @on_an_evening
 async def test_a_refund_is_shown_until_it_has_had_time_to_reach_the_card(v: Voicewell) -> None:
     page = await v.signed_in("Sam")
     await buys(v, page, 1, fee_cents=59)
-    await page.refunds()
+    await page.refunds("$8.47")
     await buys(v, page, 0, fee_cents=45)
     money = money_in(await page.account())
     assert (money.refundable, money.refunded, money.refund_days) == ("$4.10", "$8.47", 10)
@@ -130,7 +170,7 @@ async def test_a_refund_stripe_makes_late_is_shown_until_it_too_has_had_time_to_
     page = await v.signed_in("Sam")
     await buys(v, page, 1, fee_cents=59)
     v.stripe.goes_out_of_reach()
-    await page.refunds()
+    await page.refunds("$8.47")
     await v.passes(minutes=11 * 24 * 60)
     assert money_in(await page.account()).refunded == "$8.47"
 
@@ -253,7 +293,7 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
     else:
         v.stripe.loses_its_answers()
     if asked == "a refund":
-        account = await page.refunds()
+        account = await page.refunds("$8.47")
         assert isinstance(account, page_asks.AccountShown)
         assert (money_in(account).credits, money_in(account).refunded) == ("$0.00", "$8.47")
     else:
