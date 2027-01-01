@@ -4,7 +4,7 @@ import { named } from "../page/src/wire/read";
 import { aReceipt, everyRoomBusy, SAMS_SIGN_IN, samsAccount, signedOut } from "../played_page";
 import { GroupsKept } from "./groups_kept";
 import { may, type Possible, seldom } from "./possible";
-import { SessionsHosted } from "./sessions_hosted";
+import { ON_THEIR_OWN_MACHINE, ON_VOICEWELL_STREAM, SessionsHosted } from "./sessions_hosted";
 
 interface Way<Name extends AskName = AskName> {
   readonly says: string;
@@ -95,7 +95,7 @@ export class PlayedFrontDesk {
       { says: "Stripe is down", answer: () => null },
     ],
     refund: ({ sign_in, amount }) => {
-      if (this.#isHosting()) {
+      if (this.#owesForASession()) {
         return only("end the session first", () => ({ kind: "end_session_first" }));
       }
       if (amount !== dollars(this.#refundable)) {
@@ -107,10 +107,12 @@ export class PlayedFrontDesk {
       });
     },
     delete_account: () =>
-      this.#isHosting()
+      this.#owesForASession()
         ? only("end the session first", () => ({ kind: "end_session_first" }))
         : only("deleted", () => {
             this.#groups.leaveAll();
+            this.#refundable = 0;
+            this.#refunded = 0;
             this.#marks = [];
             return this.#out;
           }),
@@ -123,7 +125,10 @@ export class PlayedFrontDesk {
   constructor({ isOwnMachine, isTranslated }: DeskGiven) {
     this.#isOwnMachine = isOwnMachine;
     this.#groups = new GroupsKept({ hasMembers: !isOwnMachine });
-    this.sessions = new SessionsHosted({ costsCredits: !isOwnMachine, isTranslated });
+    this.sessions = new SessionsHosted({
+      kind: isOwnMachine ? ON_THEIR_OWN_MACHINE : ON_VOICEWELL_STREAM,
+      isTranslated,
+    });
   }
 
   timesToldBy(credits: string): number {
@@ -169,17 +174,16 @@ export class PlayedFrontDesk {
     if (over !== null) {
       return only("ended before it started", () => over);
     }
-    const on = this.sessions.alreadyOn(group, host_key);
-    return on === null
-      ? [
-          { says: "started", answer: () => this.sessions.start(group, host_key) },
-          { says: "no GPU", answer: () => everyRoomBusy },
-        ]
-      : only(`${on.kind} one already on`, () => on);
+    const whileOn = this.sessions.startedWhileOn(group, host_key);
+    if (whileOn !== null) {
+      return only(`${whileOn.kind.replaceAll("_", " ")}, as one is on`, () => whileOn);
+    }
+    const started = only("started", () => this.sessions.start(group, host_key));
+    return this.#isOwnMachine ? started : [...started, { says: "no GPU", answer: () => everyRoomBusy }];
   }
 
-  #isHosting(): boolean {
-    return this.sessions.isHostedBy("this phone", "their other phone");
+  #owesForASession(): boolean {
+    return this.sessions.hasOpenBillOf("this phone", "their other phone");
   }
 
   #signIn(): AccountShown {

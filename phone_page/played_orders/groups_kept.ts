@@ -49,7 +49,7 @@ export class GroupsKept {
   }
 
   make(name: string): Group {
-    const group: Group = { kind: "group", id: groupId(this.#groups.length + 3), name };
+    const group: Group = { kind: "group", id: groupId(this.#groups.length + 3), name: name.trim() };
     this.join(group);
     return group;
   }

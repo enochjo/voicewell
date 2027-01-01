@@ -36,20 +36,19 @@ const guest: Cast = {
   begins: [IDA_STARTS],
   orders: 500,
 };
-const JOINED = [
-  IDA_STARTS,
-  "the session of Ida gets a GPU",
-  "the session of Ida goes live",
-  "follow start: ready",
-  "the session lets them in",
-  "they tap Join session",
-  "they tap the Menu's tab",
-];
+const JOINED = ["follow start: ready", "the session lets them in", "they tap Join session", "they tap the Menu's tab"];
 const guestWithAccount: Cast = {
   ...guest,
   who: "A Guest with an Account, in a session",
   kept: { signIn: SAMS_SIGN_IN },
-  begins: ["see account: shown", ...JOINED, "they tap the Menu's row member"],
+  begins: [
+    "see account: shown",
+    IDA_STARTS,
+    "the session of Ida gets a GPU",
+    "the session of Ida goes live",
+    ...JOINED,
+    "they tap the Menu's row member",
+  ],
 };
 const atTheirAccount: Cast = {
   ...host,
@@ -110,7 +109,7 @@ const makingAGroup: Cast = {
 const guestOfOwnMachine: Cast = {
   ...guest,
   who: "A Guest of someone's own machine, in a session",
-  begins: ["see account: they are signed out", ...JOINED],
+  begins: ["see account: they are signed out", IDA_STARTS, ...JOINED],
   desk: { isOwnMachine: true, isTranslated: false },
   orders: 300,
 };
