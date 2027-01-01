@@ -55,6 +55,8 @@ class Loudness:
 
 def seconds_late(said: torch.Tensor, *, within: torch.Tensor) -> float | None:
     steps = said.shape[1]
+    if steps == 0:
+        return None
     here, there = said[:, None], within.unfold(1, steps, 1)
     both = ~(here + there).isnan()
     one, others = _shape(here, heard=both), _shape(there, heard=both)
