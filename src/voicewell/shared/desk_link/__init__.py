@@ -3,7 +3,7 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import NewType, Protocol
+from typing import NewType, Protocol, overload
 
 from starlette.requests import Request
 from starlette.responses import Response
@@ -201,9 +201,18 @@ class VoicesAsRead:
     def __init__(self) -> None:
         self._versions: dict[VoiceId, int] = {}
 
-    def reads(self, kept: KeptVoice) -> EnrolledVoice:
-        self._versions[kept.voice.id] = kept.version
-        return kept.voice
+    @overload
+    def reads(self, voice_id: VoiceId, stands: KeptVoice) -> EnrolledVoice: ...
+
+    @overload
+    def reads(self, voice_id: VoiceId, stands: KeptVoice | VoiceForgotten) -> EnrolledVoice | VoiceForgotten: ...
+
+    def reads(self, voice_id: VoiceId, stands: KeptVoice | VoiceForgotten) -> EnrolledVoice | VoiceForgotten:
+        if isinstance(stands, VoiceForgotten):
+            self._versions.pop(voice_id, None)
+            return stands
+        self._versions[voice_id] = stands.version
+        return stands.voice
 
     def keeps(self, voice: EnrolledVoice) -> KeepVoice:
         return KeepVoice(voice, self._versions.get(voice.id))

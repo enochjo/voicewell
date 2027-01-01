@@ -14,7 +14,6 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     EnrolledVoice,
     HostKey,
-    KeptVoice,
     Orders,
     SessionKey,
     SessionKeys,
@@ -50,7 +49,7 @@ class _GroupHere:
         return Orders(credits_low=False, end=False)
 
     async def voices(self) -> tuple[EnrolledVoice, ...]:
-        return tuple(self._as_read.reads(kept) for kept in self._groups.voices(self._group.id))
+        return tuple(self._as_read.reads(kept.voice.id, kept) for kept in self._groups.voices(self._group.id))
 
     async def keep_voice(self, voice: EnrolledVoice) -> EnrolledVoice | VoiceForgotten:
         return self._changed(self._as_read.keeps(voice))
@@ -59,8 +58,7 @@ class _GroupHere:
         return self._changed(self._as_read.forgets(voice_id))
 
     def _changed(self, change: VoiceChange) -> EnrolledVoice | VoiceForgotten:
-        now = self._groups.change_voice(self._group.id, change)
-        return self._as_read.reads(now) if isinstance(now, KeptVoice) else now
+        return self._as_read.reads(change.voice_id, self._groups.change_voice(self._group.id, change))
 
 
 @dataclass(frozen=True)

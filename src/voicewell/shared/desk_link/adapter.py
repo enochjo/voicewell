@@ -42,7 +42,7 @@ class FrontDeskOverTheWeb:
 
     async def voices(self) -> tuple[EnrolledVoice, ...] | None:
         answer = await self._asked(ReadVoices(), VoicesKept)
-        return None if answer is None else tuple(self._as_read.reads(kept) for kept in answer.voices)
+        return None if answer is None else tuple(self._as_read.reads(kept.voice.id, kept) for kept in answer.voices)
 
     async def keep_voice(self, voice: EnrolledVoice) -> EnrolledVoice | VoiceForgotten | None:
         answer = await self._changed(self._as_read.keeps(voice))
@@ -60,7 +60,7 @@ class FrontDeskOverTheWeb:
         if answer is None:
             return None
         self._unanswered.pop(change.voice_id, None)
-        return self._as_read.reads(answer) if isinstance(answer, KeptVoice) else answer
+        return self._as_read.reads(change.voice_id, answer)
 
     def _is_an_older_change_of_ours(self, kept: EnrolledVoice, change: VoiceChange) -> bool:
         ours = self._unanswered.get(change.voice_id, set())
