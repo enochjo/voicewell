@@ -5,6 +5,6 @@
     "types": [],
     "outDir": "node_modules/.cache/types/tests"
   },
-  "include": ["**/*.test.ts", "phone_page/*.ts", "*.ts"],
+  "include": ["**/*.test.ts", "phone_page/*.ts", "phone_page/played_orders/*.ts", "*.ts"],
   "references": [{ "path": "phone_page/page" }]
 }

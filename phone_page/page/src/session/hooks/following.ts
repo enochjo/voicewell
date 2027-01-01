@@ -1,13 +1,13 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 export interface Following {
-  readonly settle: () => void;
+  readonly holds: (held: boolean) => void;
   readonly goesToLatest: () => void;
   readonly stop: () => void;
 }
 
 export interface Follower {
-  readonly held: () => boolean;
+  readonly held: boolean;
   readonly paused: (isPaused: boolean) => void;
 }
 
@@ -26,13 +26,13 @@ export function useFollowing(follows: Follows, session: RefObject<HTMLElement | 
     if (session.current === null) {
       return;
     }
-    following.current = follows(session.current, { held: () => isHeld.current, paused: setPaused });
+    following.current = follows(session.current, { held: isHeld.current, paused: setPaused });
     return following.current.stop;
   }, [follows, session]);
   useLayoutEffect(() => {
     if (isHeld.current !== held) {
       isHeld.current = held;
-      following.current?.settle();
+      following.current?.holds(held);
     }
   }, [held]);
   return { isPaused, goesToLatest: () => following.current?.goesToLatest() };

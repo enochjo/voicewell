@@ -1,0 +1,97 @@
+import { FRONT_DESK, INVITE_LINK, SAMS_SIGN_IN } from "../played_page";
+import type { Cast } from "./orders";
+
+const IDA_STARTS = "Ida starts a session with Trial";
+
+const host: Cast = {
+  who: "A Host",
+  address: FRONT_DESK,
+  languages: ["en-GB"],
+  kept: { signIn: SAMS_SIGN_IN },
+  desk: { isOwnMachine: false, isTranslated: true },
+  begins: [],
+  orders: 600,
+};
+const newcomer: Cast = { ...host, who: "Someone new", languages: ["xx-XX"], kept: {}, orders: 400 };
+const hostInSession: Cast = {
+  ...host,
+  who: "A Host in a session",
+  begins: [
+    "see account: shown",
+    "they tap Start session",
+    "start session, group 1: started",
+    "the session of this phone gets a GPU",
+    "the session of this phone goes live",
+    "follow start: ready",
+    "the session lets them in",
+  ],
+  orders: 600,
+};
+const guest: Cast = {
+  ...host,
+  who: "A Guest",
+  address: INVITE_LINK,
+  languages: ["ko-KR"],
+  kept: {},
+  begins: [IDA_STARTS],
+  orders: 500,
+};
+const JOINED = [
+  IDA_STARTS,
+  "the session of Ida gets a GPU",
+  "the session of Ida goes live",
+  "follow start: ready",
+  "the session lets them in",
+  "they tap Join session",
+  "they tap the Menu's tab",
+];
+const guestWithAccount: Cast = {
+  ...guest,
+  who: "A Guest with an Account, in a session",
+  kept: { signIn: SAMS_SIGN_IN },
+  begins: ["see account: shown", ...JOINED, "they tap the Menu's row member"],
+};
+const atTheirAccount: Cast = {
+  ...host,
+  who: "Someone saying which voice is theirs",
+  begins: [
+    "see account: shown",
+    "they tap the Account",
+    "they tap the row delete account",
+    "they tap Bob, who is them",
+  ],
+  orders: 600,
+};
+const amongThoseRemembered: Cast = {
+  ...atTheirAccount,
+  who: "Someone among their Remembered people",
+  begins: ["see account: shown", "they tap the Account", "they tap the row remembered"],
+  orders: 400,
+};
+const guestOfOwnMachine: Cast = {
+  ...guest,
+  who: "A Guest of someone's own machine, in a session",
+  begins: ["see account: they are signed out", ...JOINED],
+  desk: { isOwnMachine: true, isTranslated: false },
+  orders: 300,
+};
+const hostOfOwnMachine: Cast = {
+  ...host,
+  who: "The Host of their own machine",
+  address: `${FRONT_DESK}#host=${SAMS_SIGN_IN}`,
+  kept: {},
+  desk: { isOwnMachine: true, isTranslated: false },
+  orders: 400,
+};
+
+export const CASTS = [
+  host,
+  newcomer,
+  hostInSession,
+  atTheirAccount,
+  amongThoseRemembered,
+  guest,
+  guestWithAccount,
+  hostOfOwnMachine,
+  guestOfOwnMachine,
+];

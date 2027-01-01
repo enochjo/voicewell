@@ -6,7 +6,7 @@ import numpy as np
 import numpy.typing as npt
 import soundfile
 
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import LanguageCode, SpokenLanguage
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = [
@@ -50,7 +50,7 @@ class HaikuSettings:
 @dataclass(frozen=True)
 class Spoken:
     person: str
-    language: LanguageCode
+    language: SpokenLanguage
     text: str
     start: float
     end: float

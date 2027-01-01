@@ -42,8 +42,11 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
         '"overrides": [',
     ): "only tokens.css may write a raw value, and only the Phone page is held edge to edge",
 }
-_WORDS: Mapping[str, str] = {"Runpod": "RunPod"}
-_MISNAMED = re.compile(rf"(?<![a-z])({'|'.join(_WORDS)})(?![a-z])")
+_RETIRED: Mapping[re.Pattern[str], str] = {
+    re.compile(r"(?<![a-z])Runpod(?![a-z])"): "RunPod",
+    re.compile(r"\b(?:remembered|saved)\s+voices?\b", re.IGNORECASE): "Remembered people",
+    re.compile(r"\bMy language\b"): "Language",
+}
 _ENTRY = ("source scripts/shared_shell/entry.sh", "match_lock_files")
 _GIT_HOOKS = PurePath("scripts/git-hooks")
 _QUOTED = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'")
@@ -73,7 +76,7 @@ def refusals(path: PurePath, body: str) -> Iterator[str]:
     lines = body.splitlines()
     yield from _commented(path, lines)
     yield from _silenced(path, lines)
-    yield from _misnamed(path, lines)
+    yield from _misnamed(path, body)
     yield from _too_long(path, body)
     if _is_entry_command(path):
         yield from _unlogged(path, lines)
@@ -96,12 +99,13 @@ def _silenced(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
         yield from _off_without_a_reason(path, lines)
 
 
-def _misnamed(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
+def _misnamed(path: PurePath, body: str) -> Iterator[str]:
     if path.parts[0] == "lint":
         return
-    for place, line in enumerate(lines, 1):
-        for named in _MISNAMED.findall(line):
-            yield f"{path}:{place}: words: Say {_WORDS[named]}, not {named}, as GLOSSARY.md does"
+    for retired, name in _RETIRED.items():
+        for found in retired.finditer(body):
+            place, was = body.count("\n", 0, found.start()) + 1, " ".join(found[0].split())
+            yield f"{path}:{place}: words: Say {name}, not {was}, as GLOSSARY.md does"
 
 
 def _too_long(path: PurePath, body: str) -> Iterator[str]:

@@ -3,7 +3,6 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
 
 import httpx2
 
@@ -94,7 +93,7 @@ def _parser() -> argparse.ArgumentParser:
     ):
         gift = added(name, _AGift, answered_by, purpose=purpose)
         gift.add_argument("email", help="the Account's Google email, as accounts shows it")
-        gift.add_argument("amount", type=_dollars, help="in dollars, such as 5 or 2.50")
+        gift.add_argument("amount", type=_amount, help="in dollars, such as 5 or 2.50")
         gift.add_argument("note", nargs="+", help="why, kept with it")
     added("sessions", _Nothing, _sessions, purpose="every session starting or live, and the most there may be at once")
     end = added("end", _ASession, _end, purpose="end a session, which charges its Host and makes its Receipt as usual")
@@ -197,14 +196,11 @@ def _group_id(typed: str) -> GroupId:
     return GroupId(_whole_number(typed))
 
 
-def _dollars(amount: str) -> Cents:
-    try:
-        cents = Decimal(amount.removeprefix("$")) * 100
-    except InvalidOperation:
-        raise argparse.ArgumentTypeError(f"{amount} isn't an amount of dollars") from None
-    if not cents.is_finite() or cents <= 0 or cents != cents.to_integral_value():
-        raise argparse.ArgumentTypeError(f"{amount} isn't a whole number of cents above nothing")
-    return Cents(int(cents))
+def _amount(typed: str) -> Cents:
+    amount = Cents.typed(typed)
+    if amount is None or amount.count <= 0:
+        raise argparse.ArgumentTypeError(f"{typed} isn't an amount above nothing, such as 5 or 2.50")
+    return amount
 
 
 def _with_email(desk: FrontDesk, email: str) -> Account:

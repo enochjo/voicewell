@@ -9,7 +9,7 @@ from voicewell.session.listener import RATE, DiarizerStep, HeardAs, HeardLive, S
 from voicewell.session.listener.diarizer import Diarizer
 from voicewell.session.listener.gpu import gpu_here, has_to_fit
 from voicewell.session.listener.speech_models import WordsHeard, load_speech_models
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import SpokenLanguage
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.voiceprints import VoiceprintModel
 
@@ -72,7 +72,7 @@ class _HeardOnTheGpu:
     def hearings(self) -> Sequence[HeardAs]:
         return self.words.hearings
 
-    async def judged(self, readings: Sequence[str], *, language: LanguageCode) -> Sequence[HeardAs]:
+    async def judged(self, readings: Sequence[str], *, language: SpokenLanguage) -> Sequence[HeardAs]:
         return await self.words.judged([(language, words) for words in readings])
 
 
