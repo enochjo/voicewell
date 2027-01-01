@@ -3,6 +3,7 @@ import { read } from "../page/src/wire/read";
 import { toPhone } from "../page/src/wire/session_messages";
 import { type DeskGiven, PlayedFrontDesk } from "./front_desk";
 import { answerTo } from "./happenings";
+import { lotsFrom } from "./lots";
 import { type Opening, PlayedPhone } from "./phone";
 import type { Possible } from "./possible";
 import { type Broken, PromisesKept } from "./promises";
@@ -79,17 +80,6 @@ function played(cast: Cast, { next, sees }: { readonly next: Next; readonly sees
   } catch (failure) {
     return { ...order, broken: brokenBy(failure) };
   }
-}
-
-const LARGEST = 2_147_483_647;
-const MULTIPLIER = 48_271;
-
-function lotsFrom(seed: number): () => number {
-  let last = seed * MULTIPLIER;
-  return () => {
-    last = (last * MULTIPLIER) % LARGEST;
-    return last / LARGEST;
-  };
 }
 
 const LONGEST = 50;

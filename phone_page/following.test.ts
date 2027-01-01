@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import { FollowedPhone } from "./followed_phone";
 import type { FollowingHappening } from "./page/src/session/following/after";
+import { lotsFrom } from "./played_orders/lots";
 
 const ORDERS = 3000;
 const ACTS_IN_AN_ORDER = 40;
 const MOST_BUBBLES_AT_FIRST = 30;
-const RANDOMS = 2_147_483_647;
 
 type Random = (below: number) => number;
 
@@ -107,13 +107,8 @@ const EVERY_HAPPENING: Readonly<Record<FollowingHappening["kind"], true>> = {
 };
 
 function randomFrom(seed: number): Random {
-  let state = seed;
-  const next = () => {
-    state = (state * 48_271) % RANDOMS;
-    return state / RANDOMS;
-  };
-  next();
-  return (below) => Math.floor(next() * below);
+  const lot = lotsFrom(seed);
+  return (below) => Math.floor(lot() * below);
 }
 
 function wrongAfter(phone: FollowedPhone, by: Act["by"]): string | null {
