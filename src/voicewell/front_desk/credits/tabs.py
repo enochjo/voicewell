@@ -1,18 +1,20 @@
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 from voicewell.front_desk.credits.cents import Cents
 from voicewell.front_desk.credits.ledger import Ledger
+from voicewell.front_desk.credits.model_prices import PRICES, ModelPrice, TokensCost
+from voicewell.front_desk.credits.old_receipts import OldReceipt
 from voicewell.front_desk.ids import SessionNumber
 from voicewell.gpus import card_shown
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId
 from voicewell.hosting.page_asks import Receipt
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import HAIKU, NO_HAIKU, HaikuUse
+from voicewell.shared.desk_link import NO_HAIKU, HaikuUse
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import read_any_version, written
 
@@ -21,18 +23,6 @@ __all__ = ["SessionCost", "Tabs"]
 _HAIKU_ALLOWANCE = Cents(10)
 
 _BILLED_UNIT = timedelta(minutes=1)
-
-
-@dataclass(frozen=True)
-class _ModelPrice:
-    name: str
-    input_dollars: Decimal
-    output_dollars: Decimal
-
-
-_PRICES: Mapping[str, _ModelPrice] = {
-    HAIKU: _ModelPrice("Haiku 5.5", Decimal("0.10"), Decimal("0.50")),
-}
 
 
 @dataclass(frozen=True)
@@ -51,6 +41,74 @@ class OpenTab:
     haiku: HaikuUse
     out_of_credits: bool
     speech_models: SpeechModels | None = None
+
+
+@dataclass(frozen=True)
+class Figures:
+    start_up_minutes: int
+    start_up: Cents
+    session_minutes: int
+    session: Cents
+    haiku: TokensCost
+
+    @classmethod
+    def of(cls, cost: SessionCost, minutes: int, haiku: HaikuUse) -> "Figures":
+        minutes = start_up_minutes = max(1, minutes)
+        if cost.ready_at is not None:
+            start_up_minutes = min(minutes, max(1, math.ceil((cost.ready_at - cost.rented_at) / _BILLED_UNIT)))
+        start_up = _whole_cents(_gpu_cents(cost.dollars_per_hour, start_up_minutes))
+        session = _whole_cents(_gpu_cents(cost.dollars_per_hour, minutes)) - start_up
+        tokens = PRICES[haiku.model].cost_of(haiku.input_tokens, output_tokens=haiku.output_tokens)
+        return cls(start_up_minutes, start_up, minutes - start_up_minutes, session, tokens)
+
+    @property
+    def total(self) -> Cents:
+        return self.start_up + self.session + self.haiku.total
+
+
+@dataclass(frozen=True)
+class ClosedTab:
+    group: str
+    started_at: datetime
+    ended_at: datetime
+    card: str
+    dollars_per_hour: Decimal
+    haiku: HaikuUse
+    haiku_price: ModelPrice
+    figures: Figures
+    credits_before: Cents
+    credits_after: Cents
+    out_of_credits: bool
+    speech_models: SpeechModels | None
+
+    def shown(self) -> Receipt:
+        return Receipt(
+            group=self.group,
+            started_at=self.started_at,
+            ended_at=self.ended_at,
+            graphics_card=card_shown(self.card),
+            hourly_price=str(_whole_cents(self.dollars_per_hour * 100)),
+            start_up_minutes=self.figures.start_up_minutes,
+            start_up_cost=str(self.figures.start_up),
+            session_minutes=self.figures.session_minutes,
+            session_cost=str(self.figures.session),
+            translator=self.haiku_price.name,
+            input_tokens=self.haiku.input_tokens,
+            input_price=f"${self.haiku_price.input_dollars}",
+            output_tokens=self.haiku.output_tokens,
+            output_price=f"${self.haiku_price.output_dollars}",
+            translation_cost=str(self.figures.haiku.total),
+            total=str(self.figures.total),
+            credits_before=str(self.credits_before),
+            credits_after=str(self.credits_after),
+            out_of_credits=self.out_of_credits,
+            speech_models=self.speech_models,
+            input_cost=str(self.figures.haiku.input),
+            output_cost=str(self.figures.haiku.output),
+        )
+
+
+type _Closed = ClosedTab | OldReceipt
 
 
 class Tabs:
@@ -94,7 +152,7 @@ class Tabs:
             host, tab = self._host_of(session), self._open_tab(session)
             haiku = _most(tab.haiku, heard=cost.haiku)
             minutes = (self._clock.now() - cost.rented_at) // _BILLED_UNIT + 1
-            self._ledger.bring_to(host, session, _Figures.of(cost, minutes, haiku).total)
+            self._ledger.bring_to(host, session, Figures.of(cost, minutes, haiku).total)
             minutes_left = max(
                 0, math.floor(self._ledger.held(host).credits.count * 60 / (cost.dollars_per_hour * 100))
             )
@@ -106,32 +164,23 @@ class Tabs:
         with self._database.changing() as tables:
             host, tab = self._host_of(session), self._open_tab(session)
             haiku = _most(tab.haiku, heard=cost.haiku)
-            price = _PRICES[haiku.model]
-            figures = _Figures.of(cost, math.ceil((ended_at - cost.rented_at) / _BILLED_UNIT), haiku)
+            figures = Figures.of(cost, math.ceil((ended_at - cost.rented_at) / _BILLED_UNIT), haiku)
             self._ledger.bring_to(host, session, figures.total)
-            receipt = Receipt(
+            closed = ClosedTab(
                 group=tab.group,
                 started_at=cost.rented_at,
                 ended_at=ended_at,
-                graphics_card=card_shown(cost.card),
-                hourly_price=str(_whole_cents(cost.dollars_per_hour * 100)),
-                start_up_minutes=figures.start_up_minutes,
-                start_up_cost=str(figures.start_up),
-                session_minutes=figures.session_minutes,
-                session_cost=str(figures.session),
-                translator=price.name,
-                input_tokens=haiku.input_tokens,
-                input_price=f"${price.input_dollars}",
-                output_tokens=haiku.output_tokens,
-                output_price=f"${price.output_dollars}",
-                translation_cost=str(figures.haiku),
-                total=str(figures.total),
-                credits_before=str(Cents(tab.credits_before)),
-                credits_after=str(self._ledger.held(host).credits),
+                card=cost.card,
+                dollars_per_hour=cost.dollars_per_hour,
+                haiku=haiku,
+                haiku_price=PRICES[haiku.model],
+                figures=figures,
+                credits_before=Cents(tab.credits_before),
+                credits_after=self._ledger.held(host).credits,
                 out_of_credits=tab.out_of_credits,
                 speech_models=tab.speech_models,
             )
-            tables.execute("UPDATE tabs SET open = FALSE, kept = ? WHERE session = ?", written(receipt), session)
+            tables.execute("UPDATE tabs SET open = FALSE, kept = ? WHERE session = ?", written(closed), session)
 
     def drop(self, session: SessionNumber) -> None:
         with self._database.changing() as tables:
@@ -158,46 +207,8 @@ class Tabs:
         return read_any_version(kept, OpenTab)
 
 
-@dataclass(frozen=True)
-class _Figures:
-    start_up_minutes: int
-    start_up: Cents
-    session_minutes: int
-    session: Cents
-    haiku: Cents
-
-    @classmethod
-    def of(cls, cost: SessionCost, minutes: int, haiku: HaikuUse) -> "_Figures":
-        minutes = start_up_minutes = max(1, minutes)
-        if cost.ready_at is not None:
-            start_up_minutes = min(minutes, max(1, math.ceil((cost.ready_at - cost.rented_at) / _BILLED_UNIT)))
-        start_up = _whole_cents(_gpu_cents(cost.dollars_per_hour, start_up_minutes))
-        session = _whole_cents(_gpu_cents(cost.dollars_per_hour, minutes)) - start_up
-        price = _PRICES[haiku.model]
-        translation = _whole_cents(
-            _tokens_cents(haiku.input_tokens, price.input_dollars)
-            + _tokens_cents(haiku.output_tokens, price.output_dollars)
-        )
-        return cls(start_up_minutes, start_up, minutes - start_up_minutes, session, translation)
-
-    @property
-    def total(self) -> Cents:
-        return self.start_up + self.session + self.haiku
-
-
 def _as_receipts(saved: Sequence[str]) -> tuple[Receipt, ...]:
-    return tuple(_with_token_costs(read_any_version(kept, Receipt)) for kept in saved)
-
-
-def _with_token_costs(receipt: Receipt) -> Receipt:
-    tokens_in = _tokens_cents(receipt.input_tokens, _dollars(receipt.input_price))
-    tokens_out = _tokens_cents(receipt.output_tokens, _dollars(receipt.output_price))
-    into = _whole_cents(tokens_in)
-    return replace(receipt, input_cost=str(into), output_cost=str(_whole_cents(tokens_in + tokens_out) - into))
-
-
-def _dollars(price: str) -> Decimal:
-    return Decimal(price.removeprefix("$"))
+    return tuple(read_any_version(kept, _Closed).shown() for kept in saved)
 
 
 def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:
@@ -212,10 +223,6 @@ def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:
 
 def _gpu_cents(dollars_per_hour: Decimal, minutes: int) -> Decimal:
     return dollars_per_hour * 100 * minutes / 60
-
-
-def _tokens_cents(tokens: int, dollars_per_million: Decimal) -> Decimal:
-    return tokens * dollars_per_million * 100 / 1_000_000
 
 
 def _whole_cents(exact: Decimal) -> Cents:

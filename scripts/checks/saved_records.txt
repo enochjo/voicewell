@@ -1,7 +1,29 @@
+cents
+cents.count: int
+closed_tab
+closed_tab.card: str
+closed_tab.credits_after: cents
+closed_tab.credits_before: cents
+closed_tab.dollars_per_hour: Decimal
+closed_tab.ended_at: datetime
+closed_tab.figures: figures
+closed_tab.group: str
+closed_tab.haiku: haiku_use
+closed_tab.haiku_price: model_price
+closed_tab.out_of_credits: bool
+closed_tab.speech_models: None
+closed_tab.speech_models: speech_models
+closed_tab.started_at: datetime
 enrolled_voice
 enrolled_voice.id: str
 enrolled_voice.name: str
 enrolled_voice.voiceprint: a list of float
+figures
+figures.haiku: tokens_cost
+figures.session: cents
+figures.session_minutes: int
+figures.start_up: cents
+figures.start_up_minutes: int
 forget_voice
 forget_voice.version: None
 forget_voice.version: int
@@ -39,6 +61,10 @@ live.not_listed_since: None
 live.not_listed_since: datetime
 live.not_listed_since: may be missing
 live.seen_at: datetime
+model_price
+model_price.input_dollars: Decimal
+model_price.name: str
+model_price.output_dollars: Decimal
 open_tab
 open_tab.credits_before: int
 open_tab.group: str
@@ -129,6 +155,9 @@ speech_models.llm: '300M'
 speech_models.llm: '3B'
 speech_models.llm: '7B'
 speech_models.llm: may be missing
+tokens_cost
+tokens_cost.input: cents
+tokens_cost.output: cents
 voice_forgotten
 voices_kept
 voices_kept.voices: a list of kept_voice
