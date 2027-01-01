@@ -28,7 +28,7 @@
 }
 .speaker {
   color: var(--speaker-ink, inherit);
-  font-size: var(--text-name);
+  font-size: var(--text-subheadline);
   font-weight: var(--weight-strong);
 }
 .circle {
@@ -41,7 +41,7 @@
   border-radius: var(--round);
   background: var(--speaker-fill, var(--bubble));
   color: var(--speaker-ink, inherit);
-  font-size: var(--text-name);
+  font-size: var(--text-subheadline);
   font-weight: var(--weight-strong);
 }
 button.circle {

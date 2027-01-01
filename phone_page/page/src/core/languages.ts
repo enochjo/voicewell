@@ -43,7 +43,7 @@ export function chosen(speaks: LanguageCode | null): LanguageCode {
 }
 
 export function spokenOn(speaks: LanguageCode | null): string {
-  return speaks === null ? "a language you choose" : nameOf(speaks);
+  return speaks === null ? "Choose one" : nameOf(speaks);
 }
 
 export const CHOOSE_FIRST = "Choose a language first.";

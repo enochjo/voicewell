@@ -6,6 +6,9 @@
 .other-groups {
   margin: 0 calc(-1 * var(--page-right)) 0 calc(-1 * var(--page-left));
 }
+.switch-to {
+  padding: 0 var(--page-right) var(--space-s) var(--page-left);
+}
 .swiped {
   display: flex;
   gap: var(--space-s);
@@ -21,6 +24,9 @@
   max-width: 100%;
   overflow: hidden;
   padding: 0 var(--swiped-in);
+  background: var(--pill);
+  color: var(--ink);
+  font-weight: var(--weight-plain);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

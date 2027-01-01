@@ -78,12 +78,9 @@
   --over-dim: 0.35;
 
   --text-root: 106.25%;
-  --text-caption: 0.75em;
-  --text-small: 0.824em;
-  --text-name: 0.882em;
-  --text-control: 0.882em;
-  --text-value: 0.882em;
-  --text-start-up: 0.882em;
+  --text-footnote: 0.765em;
+  --text-subheadline: 0.882em;
+  --text-large-title: min(2.235em, 9.7vw);
   --text-title: 1.176em;
   --text-about-title: min(1.706em, 7.9vw);
   --text-receipt: round(0.706em, 1px);
@@ -92,7 +89,6 @@
   --font-page: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-receipt: ui-monospace, "SF Mono", Menlo, monospace;
   --line-receipt: round(1.5em, 1px);
-  --text-sentence: min(2.235em, 9.7vw);
   --text-input: max(16px, 1em);
   --line: 1.35;
   --line-small: 1.43;
@@ -101,7 +97,6 @@
   --line-value: 1.15;
   --sentence-letter-spacing: -0.02em;
   --receipt-letter-spacing: 4px;
-  --weight-sentence: 700;
   --weight-strong: 600;
   --weight-plain: 400;
 
@@ -109,8 +104,9 @@
   --space-m: 12px;
   --space-l: 20px;
   --place-gap: 20px;
-  --sentence-gap: 20px;
-  --sentence-after: 4px;
+  --head-and-gap: calc(var(--head) + var(--place-gap));
+  --sentence-before: 28px;
+  --sentence-after: 24px;
   --sentence-words-gap: 4px;
   --pick-arrow: 0.79em;
   --pick-arrow-icon: 0.42em;
@@ -126,10 +122,8 @@
   --panel-in-end: 6px;
   --panel-in-side: 14px;
   --panel-in: var(--panel-in-end) var(--panel-in-side);
-  --panel-in-field: calc(var(--panel-r) - var(--field-r));
   --panel-cut: inset(0 0 -400vmax round var(--panel-r) var(--panel-r) 0 0);
   --choice-gap: var(--space-s);
-  --choices-in: 4px 0;
   --card-gap: var(--space-l);
   --members-title: 8px 0 6px;
   --name-in: 14px;
@@ -142,17 +136,20 @@
   --swiped-end: 44px;
   --swiped-fades: linear-gradient(90deg, transparent, #000 var(--page-left), #000 calc(100% - 56px), transparent);
   --choice-in: 4px;
-  --sizes-in: 10px 0;
-  --sizes-apart: 28px;
+  --sizes-in: 8px 0 14px;
+  --sizes-apart: 19px;
   --size-words-gap: 4px;
   --size-track-in: 3px;
+  --cards-row-in: 6px 0;
   --card-memory: 3em;
   --card-price: 3.4em;
   --row-under-in: 2px 0 22px;
   --row-under-in-last: 2px 0 8px;
+  --under-words-in: 4px 0 0 calc(var(--icon) + var(--space-m));
   --buy-least: max(7em, 40%);
-  --buy-columns: minmax(0, 5fr) 1.53em minmax(3.6em, 7fr);
+  --buy-columns: minmax(0, 9fr) 1.53em minmax(3.6em, 14fr);
   --buy-arrow: 1.06em;
+  --deletion-gap: 16px;
   --which-is-you: 8px 0;
   --which-group-gap: 6px;
   --which-groups-apart: 20px;
@@ -196,7 +193,7 @@
   --menu-least: calc(
     2 *
     var(--menu-in-top) +
-    (var(--text-title) + var(--text-small)) *
+    (var(--text-title) + var(--text-subheadline)) *
     var(--line) +
     var(--menu-title-after) +
     3 *
@@ -231,6 +228,8 @@
   --bubble-r-sharp: 4px;
   --panel-r: 18px;
   --card-corner-cut: transparent calc(var(--panel-r) - 0.5px), var(--page) calc(var(--panel-r) + 0.5px);
+  --account-r: min(var(--panel-r), var(--place-gap));
+  --account-r-cut: transparent calc(var(--account-r) - 0.5px), var(--panel) calc(var(--account-r) + 0.5px);
   --over-r: 22px;
   --button-r: 14px;
   --quiet-r: 12px;
@@ -249,7 +248,6 @@
   --field: 46px;
   --button-quiet: 44px;
   --row-button: var(--button-quiet);
-  --field-beside: var(--button-quiet);
   --choice: 40px;
   --name: 40px;
   --name-x: 28px;
@@ -298,7 +296,7 @@
   --corner-cut: transparent calc(var(--button-r) - 0.5px), var(--bubble) calc(var(--button-r) + 0.5px);
   --circle-ratio: 2.134;
   --circle: calc(var(--circle-ratio) * 1em);
-  --circle-column: calc(var(--circle-ratio) * var(--text-name));
+  --circle-column: calc(var(--circle-ratio) * var(--text-subheadline));
 
   --safe-area-top: env(safe-area-inset-top);
   --safe-area-right: env(safe-area-inset-right);
@@ -321,6 +319,7 @@
   --place-bottom: calc(var(--safe-area-bottom) + var(--place-gap));
 
   --layer-under: -1;
+  --layer-head: 1;
   --layer-veil: 1;
   --layer-over: 2;
 
@@ -372,13 +371,14 @@
 }
 
 :root.tight {
-  --text-sentence: min(1.765em, 9.7vw);
+  --text-large-title: min(1.765em, 9.7vw);
   --place-gap: 14px;
-  --sentence-gap: 12px;
+  --sentence-before: 12px;
+  --sentence-after: 10px;
   --head: 34px;
   --row: 40px;
   --choice: 34px;
-  --sizes-apart: 20px;
+  --sizes-apart: 16px;
   --size-track: 40px;
   --panel-in-end: 4px;
   --card-gap: 16px;

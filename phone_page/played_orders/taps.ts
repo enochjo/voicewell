@@ -1,4 +1,4 @@
-import { accountShown, type BuyingShown, type DeletionShown } from "../page/src/core/account";
+import { accountShown, type BuyingShown, type DeletionShown, type MoneyShown } from "../page/src/core/account";
 import { type AccountRowShown, accountRowsShown } from "../page/src/core/account_rows";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
@@ -14,7 +14,7 @@ import type { RemovalShown } from "../page/src/core/removal";
 import { sessionShown } from "../page/src/core/session";
 import type { GoogleButtonShown } from "../page/src/core/sign_in";
 import { speechModelsShown } from "../page/src/core/speech_models";
-import { groupsShown, openShown, startShown } from "../page/src/core/start";
+import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
 import type { HostKey } from "../page/src/wire/keys";
 import type { LanguageCode } from "../page/src/wire/session_messages";
@@ -36,6 +36,8 @@ type TapsOn = (on: TappedOn) => readonly Tap[];
 
 const tap = (says: string, happening: Happening): Tap => ({ says, happenings: [happening] });
 const when = (offered: boolean, ...taps: readonly Tap[]): readonly Tap[] => (offered ? taps : []);
+
+export const hasGroup = (page: PageHeld): boolean => startShown(page).group?.opens === "groups";
 
 export const isAtStart = (page: PageHeld): boolean => pageShown(page).kind === "start";
 
@@ -75,16 +77,32 @@ function googleTaps({ stage }: GoogleButtonShown): readonly Tap[] {
 
 const panelTap = (opens: StartOpen, says: string) => tap(says, { kind: "panel_tapped", opens });
 
+const NEW_GROUP_TAPS: readonly Tap[] = [
+  panelTap("new_group", "Cancel"),
+  ...["Choir", " "].map((name) => tap(`Create, named “${name}”`, { kind: "group_named", name })),
+];
+
 function startTaps(on: TappedOn): readonly Tap[] {
+  const standing = removalsOn(on.page).filter(({ stage }) => stage === "waiting");
+  const taps = [
+    ...when(accountShown(on.page) !== null, panelTap("account", "the Account")),
+    ...(openShown(on.page).panel === "account" ? accountTaps(on) : groupTaps(on)),
+  ];
+  return taps.map((each) => leaving(standing, each));
+}
+
+const groupTaps: TapsOn = (on) => {
   const { page } = on;
+  const newGroup = newGroupShown(page);
+  if (newGroup !== null) {
+    return when(!newGroup.making, ...NEW_GROUP_TAPS);
+  }
   const { group, button } = startShown(page);
   const { leaf } = openShown(page);
-  const { others } = groupsShown(page);
-  const standing = removalsOn(page).find(({ stage }) => stage !== "offered");
-  const taps = [
+  const others = otherGroupsShown(page);
+  return [
     ...(group === null || group.opens === null ? [] : [panelTap(group.opens, "the Group")]),
     panelTap("languages", "the language"),
-    ...when(accountShown(page) !== null, panelTap("account", "the Account")),
     ...(others === null
       ? []
       : [
@@ -94,18 +112,18 @@ function startTaps(on: TappedOn): readonly Tap[] {
     ...(leaf === null ? [] : IN_PANEL[leaf](on)),
     ...startButtonTaps(button, on),
   ];
-  return standing === undefined ? taps : taps.map((each) => leaving(standing, each));
-}
+};
 
-function leaving({ of }: RemovalShown, { says, happenings }: Tap): Tap {
-  const isIt = happenings.some(
-    (each) => each.kind === "removal_tapped" && JSON.stringify(each.of) === JSON.stringify(of),
-  );
-  return { says, happenings: isIt ? happenings : [{ kind: "elsewhere_tapped" }, ...happenings] };
+function leaving(standing: readonly RemovalShown[], { says, happenings }: Tap): Tap {
+  const isIt = ({ of }: RemovalShown) =>
+    happenings.some((each) => each.kind === "removal_tapped" && JSON.stringify(each.of) === JSON.stringify(of));
+  return { says, happenings: standing.every(isIt) ? happenings : [{ kind: "elsewhere_tapped" }, ...happenings] };
 }
 
 function startButtonTaps(button: ReturnType<typeof startShown>["button"], { newKey, now }: TappedOn): readonly Tap[] {
-  switch (button.kind) {
+  switch (button?.kind) {
+    case undefined:
+      return [];
     case "google":
       return googleTaps(button);
     case "host_link":
@@ -120,7 +138,11 @@ function memberRemovals(page: PageHeld): readonly RemovalShown[] {
   return members === null ? [] : [...members.others.map(({ removal }) => removal), members.own];
 }
 
+const refundsOn = (refund: MoneyShown["refund"] | undefined): readonly RemovalShown[] =>
+  refund?.button ? [refund.button] : [];
+
 export const removalsOn = (page: PageHeld): readonly RemovalShown[] => [
+  ...refundsOn(accountShown(page)?.money?.refund),
   ...rememberedShown(page).map(({ removal }) => removal),
   ...memberRemovals(page),
 ];
@@ -130,40 +152,39 @@ const removalTaps = (removals: readonly RemovalShown[]) =>
     .filter(({ stage }) => stage !== "asking")
     .map(({ of, says, stage }) => tap(stage === "waiting" ? `the red ${says}` : says, { kind: "removal_tapped", of }));
 
-const IN_PANEL: Readonly<Record<StartOpen, TapsOn>> = {
-  groups: ({ page }) => removalTaps(memberRemovals(page)),
-  new_group: ({ page }) =>
-    when(
-      !groupsShown(page).making,
-      ...["Choir", " "].map((name) => tap(`Create, named “${name}”`, { kind: "group_named", name })),
+function modelsTaps(page: PageHeld): readonly Tap[] {
+  const shown = speechModelsShown(page);
+  if (shown === null) {
+    return [];
+  }
+  const row = panelTap("models", "Models");
+  if (openShown(page).panel !== "models") {
+    return [row];
+  }
+  return [
+    row,
+    ...shown.kinds.flatMap(({ kind, name, sizes, chosen }) =>
+      sizes
+        .filter((size) => size !== chosen)
+        .map((size) => tap(`${name} ${size}`, { kind: "model_size_chosen", of: kind, size })),
     ),
-  languages: languageTaps,
-  models: ({ page }) => {
-    const { panel } = openShown(page);
-    const shown = speechModelsShown(page);
-    const row = panelTap("models", "Models");
-    if (shown === null || panel !== "models") {
-      return [row];
-    }
-    return [
-      row,
-      ...shown.kinds.flatMap(({ kind, name, sizes, chosen }) =>
-        sizes
-          .filter((size) => size !== chosen)
-          .map((size) => tap(`${name} ${size}`, { kind: "model_size_chosen", of: kind, size })),
-      ),
-      ...when(shown.cards !== null, tap("the graphics cards", { kind: "cards_tapped" })),
-    ];
-  },
-  account: ({ page }) => {
-    const { row: open } = openShown(page);
-    const rows = accountRowsOn(page);
-    return [
-      tap("Sign out", { kind: "sign_out_tapped" }),
-      ...rows.map(({ row }) => tap(`the row ${row.replaceAll("_", " ")}`, { kind: "account_row_tapped", row })),
-      ...rows.filter(({ row }) => row === open).flatMap(({ holds }) => holds),
-    ];
-  },
+    ...when(shown.cards !== null, tap("the row of Cards", { kind: "cards_tapped" })),
+  ];
+}
+
+const IN_PANEL: Readonly<Record<NonNullable<ReturnType<typeof openShown>["leaf"]>, TapsOn>> = {
+  groups: ({ page }) => removalTaps(memberRemovals(page)),
+  rows: (on) => [...when(openShown(on.page).panel === "languages", ...languageTaps(on)), ...modelsTaps(on.page)],
+};
+
+const accountTaps: TapsOn = ({ page }) => {
+  const { row: open } = openShown(page);
+  const rows = accountRowsOn(page);
+  return [
+    tap("Sign out", { kind: "sign_out_tapped" }),
+    ...rows.map(({ row }) => tap(`the row ${row.replaceAll("_", " ")}`, { kind: "account_row_tapped", row })),
+    ...rows.filter(({ row }) => row === open).flatMap(({ holds }) => holds),
+  ];
 };
 
 interface RowPlayed {
@@ -172,18 +193,14 @@ interface RowPlayed {
 }
 
 export const accountRowsOn = (page: PageHeld): readonly RowPlayed[] =>
-  (accountRowsShown(page, inSeoul) ?? []).flat().flatMap(rowPlayed);
+  (accountRowsShown(page, inSeoul) ?? []).flatMap(rowPlayed);
 
 function rowPlayed(shown: AccountRowShown): readonly RowPlayed[] {
   switch (shown.name) {
     case "credits":
-      return shown.money.buying === null ? [] : [{ row: shown.name, holds: buyTaps(shown.money.buying) }];
+      return shown.opens ? [{ row: shown.name, holds: creditsTaps(shown.money) }] : [];
     case "receipt":
       return [{ row: shown.name, holds: [] }];
-    case "refund": {
-      const { ready, refundable } = shown.refund;
-      return [{ row: shown.name, holds: when(ready && refundable !== null, tap("Refund", { kind: "refund_tapped" })) }];
-    }
     case "sign_out":
       return [];
     case "remembered":
@@ -195,6 +212,11 @@ function rowPlayed(shown: AccountRowShown): readonly RowPlayed[] {
 
 const buyTaps = ({ offers }: BuyingShown): readonly Tap[] =>
   offers.map(({ pays }, offer) => tap(`Buy Credits for ${pays}`, { kind: "buy_tapped", offer }));
+
+const creditsTaps = ({ buying, refund }: MoneyShown): readonly Tap[] => [
+  ...(buying === null ? [] : buyTaps(buying)),
+  ...removalTaps(refundsOn(refund)),
+];
 
 const deletionTaps = ({ ready, whichIsYou }: DeletionShown): readonly Tap[] =>
   ready

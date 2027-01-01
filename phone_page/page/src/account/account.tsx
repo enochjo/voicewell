@@ -1,32 +1,23 @@
-import { Fragment, useRef } from "react";
+import { Fragment, type Ref, useRef } from "react";
 import { accountShown, type BuyingShown, type DeletionShown, type MoneyShown, type RefundShown } from "../core/account";
 import { type AccountRowShown, accountRowsShown } from "../core/account_rows";
-import type { Happened, Happening } from "../core/happening";
+import type { Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
-import type { NameShown } from "../core/removal";
-import type { OpenShown } from "../core/start";
+import type { NameShown, RemovalShown } from "../core/removal";
+import type { OpenShown, StartShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
-import {
-  CreditsIcon,
-  GetsIcon,
-  PersonIcon,
-  ReceiptIcon,
-  RefundIcon,
-  RememberedIcon,
-  SignOutIcon,
-  TrashIcon,
-} from "../parts/icons";
+import { CreditsIcon, GetsIcon, PersonIcon, ReceiptIcon, RememberedIcon, SignOutIcon, TrashIcon } from "../parts/icons";
 import { DangerButton, QuietButton } from "../parts/parts";
-import { NamesWithX } from "../parts/removal";
-import { RowLine, RowSays, type RowShown, Rows } from "../parts/rows";
+import { NamesWithX, RemoveButton } from "../parts/removal";
+import { RowLine, RowSays, type RowShown, Rows, type TappableRow, UnderWords } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { useBroughtIntoView } from "./hooks/brought_into_view";
 import { ReceiptPaper, timeShown } from "./receipt";
 import "./account.css";
 
-export function Balance({ open }: { readonly open: boolean }) {
+export function Balance({ open, button }: { readonly open: boolean; readonly button: Ref<HTMLButtonElement> }) {
   const { happened, page } = usePage();
   const account = accountShown(page);
   return account === null ? null : (
@@ -36,6 +27,7 @@ export function Balance({ open }: { readonly open: boolean }) {
       aria-label={account.money === null ? "Account" : `Account, ${account.money.credits}`}
       aria-expanded={open}
       onClick={() => happened({ kind: "panel_tapped", opens: "account" })}
+      ref={button}
     >
       <PersonIcon />
       {account.money === null ? "Account" : account.money.credits}
@@ -43,28 +35,43 @@ export function Balance({ open }: { readonly open: boolean }) {
   );
 }
 
-export function Account({ open }: { readonly open: OpenShown["row"] }) {
-  const { happened, page, world } = usePage();
-  const cards = accountRowsShown(page, timeShown(world));
-  const [shown] = useKeptUntilGone(cards === null ? null : { cards, open });
+export function Account({
+  open,
+  stillEnding,
+}: {
+  readonly open: OpenShown["row"];
+  readonly stillEnding: StartShown["stillEnding"];
+}) {
+  const { page, world } = usePage();
+  const rows = accountRowsShown(page, timeShown(world));
+  const [shown] = useKeptUntilGone(rows === null ? null : { rows, open });
   if (shown === null) {
     return null;
   }
-  const drawn = shown.cards.map((card) => card.map((row) => rowDrawn(row, { open: shown.open, happened })));
-  return <Rows open={shown.open} folds={FOLDS} cards={drawn} />;
+  const drawn = shown.rows.map((row) => openingUnderItsWords(rowDrawn(row, shown.open)));
+  return (
+    <>
+      {stillEnding === null ? null : (
+        <p className="quiet-line still-ending" role="status">
+          {stillEnding}
+        </p>
+      )}
+      <Rows open={shown.open} folds={FOLDS} cards={[drawn]} />
+    </>
+  );
 }
 
-function rowDrawn(
-  row: AccountRowShown,
-  { open, happened }: { readonly open: OpenShown["row"]; readonly happened: Happened },
-): RowShown<AccountRowShown["name"]> {
+function rowDrawn(row: AccountRowShown, open: OpenShown["row"]): RowShown<AccountRowShown["name"]> {
   switch (row.name) {
     case "credits":
-      return creditsRowOf(row.money, { kind: "account_row_tapped", row: "credits" });
+      return creditsRowOf(
+        row.money,
+        row.opens
+          ? { tapped: { kind: "account_row_tapped", row: "credits" }, opens: <BuyAndRefund money={row.money} /> }
+          : null,
+      );
     case "receipt":
       return receiptRow(row.receipt);
-    case "refund":
-      return refundRow(row.refund, happened);
     case "sign_out":
       return signOutRow;
     case "remembered":
@@ -74,27 +81,8 @@ function rowDrawn(
   }
 }
 
-function refundRow({ refundable, says, ready }: RefundShown, happened: Happened): RowShown<"refund"> {
-  return {
-    name: "refund",
-    icon: <RefundIcon />,
-    label: "Refund",
-    danger: false,
-    end: refundable,
-    opens: (
-      <>
-        <div className="refund-says" role="status">
-          {says === null ? null : <p className="quiet-line">{says}</p>}
-        </div>
-        {refundable === null ? null : (
-          <DangerButton onClick={ready ? () => happened({ kind: "refund_tapped" }) : null}>
-            Refund {refundable}
-          </DangerButton>
-        )}
-      </>
-    ),
-    tapped: { kind: "account_row_tapped", row: "refund" },
-  };
+function openingUnderItsWords<Name extends string>(row: RowShown<Name>): RowShown<Name> {
+  return row.tapped === null || row.opens === null ? row : { ...row, opens: <UnderWords>{row.opens}</UnderWords> };
 }
 
 function deleteRow(deletion: DeletionShown, open: boolean): RowShown<"delete_account"> {
@@ -197,14 +185,47 @@ function WhichIsYou({ groups, ready }: { readonly groups: DeletionShown["whichIs
 
 export function creditsRow(page: PageHeld, tapped: Happening): readonly RowShown<"credits">[] {
   const money = accountShown(page)?.money ?? null;
-  return money === null ? [] : [creditsRowOf(money, tapped)];
+  if (money === null) {
+    return [];
+  }
+  const { buying } = money;
+  return [creditsRowOf(money, buying === null ? null : { tapped, opens: <BuyCredits buying={buying} /> })];
 }
 
-function creditsRowOf({ credits, buying }: MoneyShown, tapped: Happening): RowShown<"credits"> {
+function creditsRowOf(
+  { credits }: MoneyShown,
+  opening: Pick<TappableRow<"credits">, "tapped" | "opens"> | null,
+): RowShown<"credits"> {
   const says = { name: "credits", icon: <CreditsIcon />, label: "Credits", end: credits } as const;
-  return buying === null
-    ? { ...says, tapped: null }
-    : { ...says, danger: false, opens: <BuyCredits buying={buying} />, tapped };
+  return opening === null ? { ...says, tapped: null } : { ...says, danger: false, ...opening };
+}
+
+function BuyAndRefund({ money: { buying, refund } }: { readonly money: MoneyShown }) {
+  return (
+    <>
+      {buying === null ? null : <BuyCredits buying={buying} />}
+      {refund === null ? null : <Refund refund={refund} />}
+    </>
+  );
+}
+
+function Refund({ refund: { says, button } }: { readonly refund: RefundShown }) {
+  return (
+    <div className="refund">
+      <div role="status">{says === null ? null : <p className="quiet-line">{says}</p>}</div>
+      {button === null ? null : <RefundButton button={button} />}
+    </div>
+  );
+}
+
+function RefundButton({ button }: { readonly button: RemovalShown }) {
+  const { happened } = usePage();
+  const { of, says, stage } = button;
+  return stage === "offered" ? (
+    <DangerButton onClick={() => happened({ kind: "removal_tapped", of })}>{says}</DangerButton>
+  ) : (
+    <RemoveButton removal={button} />
+  );
 }
 
 function BuyCredits({ buying: { offers, terms, note } }: { readonly buying: BuyingShown }) {

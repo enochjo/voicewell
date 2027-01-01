@@ -9,16 +9,16 @@
   padding: 0 var(--balance-in);
   background: var(--pill);
   color: var(--ink);
-  font-size: var(--text-control);
+  font-size: var(--text-subheadline);
   font-weight: var(--weight-plain);
 }
 .balance > .icon {
   width: var(--icon);
   height: var(--icon);
 }
-.balance[aria-expanded="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
+.still-ending {
+  margin: var(--space-s) 0;
+  text-wrap: balance;
 }
 .buys {
   display: grid;
@@ -47,8 +47,22 @@
   font-weight: var(--weight-plain);
   text-align: start;
 }
-.refund-says:not(:last-child) > p {
+.buys ~ .refund {
+  margin-top: var(--space-m);
+  text-align: center;
+  text-wrap: balance;
+}
+.refund > :not(:last-child) > p {
   margin-bottom: var(--space-m);
+}
+.account-body .buys + .row-line > p {
+  text-align: center;
+}
+.account-body .row-says {
+  gap: var(--deletion-gap);
+}
+.refund > .made-name {
+  white-space: normal;
 }
 .which-is-you {
   margin: var(--which-is-you);

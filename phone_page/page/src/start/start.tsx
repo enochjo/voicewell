@@ -1,55 +1,74 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
+import { AccountCard } from "../account/card";
 import { languageShown } from "../core/languages";
-import { groupsShown, openShown, type StartShown, startShown } from "../core/start";
+import { speechModelsShown } from "../core/speech_models";
+import { newGroupShown, openShown, type StartShown, startShown } from "../core/start";
 import { useFolding } from "../look/motion";
-import { useFieldLetGo } from "../parts/hooks/field_let_go";
-import { GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
+import { GoogleButton, MainButton } from "../parts/parts";
+import { Rows } from "../parts/rows";
 import { Named, Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
-import { useFieldReady } from "./hooks/field_ready";
+import { languageRow } from "./language_row";
 import { Members } from "./members";
-import { Models } from "./models";
+import { modelsRow } from "./models";
+import { NewGroup } from "./new_group";
 import { BelowOtherGroups } from "./other_groups";
 import { Panel } from "./panel";
-import "./start.css";
 
 export function Start() {
-  const { happened, page } = usePage();
-  const { group, speaks, problem, button } = startShown(page);
+  const { page } = usePage();
+  const { group, speaks, problem, button, stillEnding } = startShown(page);
   const { panel: open, leaf, row, cardsListed } = openShown(page);
-  const { chosen, making } = groupsShown(page);
-  const folding = useFolding(leaf, { new_group: chosen, languages: languageShown(page) });
+  const newGroup = newGroupShown(page);
+  const models = speechModelsShown(page);
+  const balance = useRef<HTMLButtonElement>(null);
+  const accountOpen = open === "account";
+  const folding = useFolding(open, { languages: languageShown(page) });
   return (
     <SentencePlace
-      corner={<Balance open={open === "account"} />}
+      corner={<Balance open={accountOpen} button={balance} />}
+      instead={{
+        open: accountOpen,
+        drawn: (
+          <AccountCard open={accountOpen} button={balance}>
+            <Panel
+              open="account"
+              folding={folding}
+              holds={{ account: <Account open={row} stillEnding={stillEnding} /> }}
+            />
+          </AccountCard>
+        ),
+      }}
       sentence={
-        <>
+        newGroup === null ? (
           <SentenceLine words="Start a session with">
             <WithWhom group={group} />
           </SentenceLine>
-          <SentenceLine words="reading in">
-            <Pick open={open === "languages"} onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}>
-              {speaks}
-            </Pick>
-          </SentenceLine>
-        </>
+        ) : null
       }
       line={problem}
-      button={<StartButton button={button} />}
+      button={button === null ? null : <StartButton button={button} />}
       folds={folding.folds}
     >
+      {newGroup === null ? null : <NewGroup shown={newGroup} stillEnding={stillEnding} />}
       <BelowOtherGroups folds={folding.folds}>
         <Panel
           open={leaf}
           folding={folding}
           holds={{
             groups: <Members />,
-            new_group: <NewGroup open={open === "new_group"} making={making} />,
-            account: <Account open={row} />,
-            languages: <LanguageChoices page={page} />,
-            models: <Models open={open === "models"} listed={cardsListed} />,
+            rows: (
+              <Rows
+                open={open}
+                folds={folding.folds}
+                cards={[
+                  [languageRow({ page, speaks, tapped: { kind: "panel_tapped", opens: "languages" } })],
+                  ...(models === null ? [] : [[modelsRow(models, cardsListed)]]),
+                ]}
+              />
+            ),
           }}
         />
       </BelowOtherGroups>
@@ -72,7 +91,7 @@ function WithWhom({ group }: { readonly group: StartShown["group"] }) {
   );
 }
 
-function StartButton({ button }: { readonly button: StartShown["button"] }) {
+function StartButton({ button }: { readonly button: NonNullable<StartShown["button"]> }) {
   const { happened, world } = usePage();
   switch (button.kind) {
     case "google":
@@ -88,24 +107,4 @@ function StartButton({ button }: { readonly button: StartShown["button"] }) {
         </MainButton>
       );
   }
-}
-
-function NewGroup({ open, making }: { readonly open: boolean; readonly making: boolean }) {
-  const { happened } = usePage();
-  const field = useRef<HTMLInputElement>(null);
-  useFieldReady(field, open);
-  useFieldLetGo(field, making);
-  const create = () => happened({ kind: "group_named", name: field.current?.value ?? "" });
-  return (
-    <form
-      className="new-group"
-      onSubmit={(event) => {
-        event.preventDefault();
-        create();
-      }}
-    >
-      <NameField field={field} label="Group name" name="" />
-      <QuietButton onClick={making ? null : create}>Create</QuietButton>
-    </form>
-  );
 }

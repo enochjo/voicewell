@@ -35,7 +35,7 @@
 .quiet-line {
   margin: 0;
   color: var(--dim);
-  font-size: var(--text-small);
+  font-size: var(--text-subheadline);
   line-height: var(--line-small);
 }
 .hairline {
@@ -113,6 +113,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.said-aloud {
+  position: absolute;
+  width: var(--unseen);
+  height: var(--unseen);
+  margin: 0;
+  overflow: hidden;
+  clip-path: var(--unseen-cut);
 }
 button:active,
 .about-link:active {

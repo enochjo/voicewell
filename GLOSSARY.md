@@ -70,7 +70,7 @@ The language a person reads a session in. The **Phone page** calls it Language.
 ### Renting a GPU
 
 **Card**:
-A kind of GPU that RunPod rents out, with its memory and its price an hour. A session needs one with room for its **Speech models**. The **Phone page** calls it a graphics card.
+A kind of GPU that RunPod rents out, with its memory and its price an hour. A session needs one with room for its **Speech models**. The **Phone page** calls it a graphics card, or just a card under Models.
 
 ### People and money
 

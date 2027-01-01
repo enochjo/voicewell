@@ -48,9 +48,10 @@ const startAskedOn = (page: PageHeld) =>
 
 describe("Choosing the speech models", () => {
   test("Start has no Models until there is a Group to start a session for", () => {
-    const [none, some] = [signedInAsSam({ groups: [] }).page, samsPage()].map(offeredTo).map(openShown);
+    const [none, some] = [signedInAsSam({ groups: [] }).page, samsPage()].map(offeredTo).map(speechModelsShown);
 
-    expect([none?.leaf, some?.leaf]).toEqual([null, "models"]);
+    expect(none).toBeNull();
+    expect(some).not.toBeNull();
   });
 
   test("sliding either switch changes how many Cards can run the pair, the lowest price and the list", () => {
@@ -58,22 +59,25 @@ describe("Choosing the speech models", () => {
     const open = pageAfter(page, { kind: "panel_tapped", opens: "models" });
     const bigger = biggestTapped(open.page, "llm");
 
-    expect(openShown(page)).toMatchObject({ panel: null, leaf: "models" });
+    expect(openShown(page).panel).toBeNull();
     expect(open.effects).toEqual([asking(seeSpeechModels)]);
     expect(chosenOn(open.page)).toEqual(["3B", "1B"]);
     expect(speechModelsShown(open.page)?.cards).toMatchObject({
-      counted: expect.stringMatching(/^3 /),
+      counted: expect.stringMatching(/\b3\b/),
       from: expect.stringContaining("$0.24"),
       each: [ada, rtx3090, a40],
     });
     expect(openShown(bigger).panel).toBe("models");
     expect(chosenOn(bigger)).toEqual(["3B", "7B"]);
     expect(speechModelsShown(bigger)?.cards).toMatchObject({
-      counted: expect.stringMatching(/^2 /),
+      counted: expect.stringMatching(/\b2\b/),
       from: expect.stringContaining("$0.50"),
       each: [rtx3090, a40],
     });
-    expect(speechModelsShown(biggestTapped(bigger, "ctc"))?.cards?.each).toEqual([a40]);
+    expect(speechModelsShown(biggestTapped(bigger, "ctc"))?.cards).toMatchObject({
+      counted: expect.stringMatching(/\b1\b.*[^s]$/),
+      each: [a40],
+    });
   });
 
   test("the list of Cards is closed until its row is tapped, and a second tap closes it", () => {
@@ -138,7 +142,6 @@ describe("Starting with the speech models chosen", () => {
     expect(notOffered.effects).toEqual([]);
     for (const { page } of [unanswered, notOffered]) {
       expect(speechModelsShown(page)).toBeNull();
-      expect(openShown(page).leaf).toBeNull();
       expect(startAskedOn(page)).toEqual(asking({ ...start, host_key: NEXT_HOST_KEY }));
     }
   });

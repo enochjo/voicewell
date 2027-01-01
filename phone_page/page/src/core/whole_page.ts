@@ -14,7 +14,6 @@ import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
 import type { Place } from "./place";
-import { removalAnswers, removalHandlers } from "./removal";
 import type { SignInState } from "./sign_in";
 import { checking, signInHandlers } from "./signing_in";
 import { askingForSpeechModels } from "./speech_models";
@@ -92,13 +91,13 @@ function asksAgain({ was, now }: { readonly was: Place; readonly now: Place }): 
 
 const isOnModels = (place: Place) => place.kind === "start" && place.open === "models";
 
-function openOn(place: Place): readonly ("account" | "refund" | "credits" | "groups")[] {
+function openOn(place: Place): readonly ("account" | "credits" | "groups")[] {
   if (place.kind !== "start") {
     return place.kind === "in_session" && place.menu.out && place.menu.row === "credits" ? ["credits"] : [];
   }
   switch (place.open) {
     case "account":
-      return place.row === "refund" ? ["account", "refund"] : ["account"];
+      return place.row === "credits" ? ["account", "credits"] : ["account"];
     case "groups":
     case "new_group":
       return ["groups"];
@@ -113,7 +112,6 @@ const allOver = (place: Place) => place.kind === "start" && place.cancelling ===
 
 const PLACE_ANSWERS = {
   ...startAnswers,
-  ...removalAnswers,
   ...joiningAnswers,
   ...endingAnswers,
   ...membershipAnswers,
@@ -122,7 +120,6 @@ const PLACE_ANSWERS = {
 const PLACE_HANDLERS: Handlers<PlaceHappening> = {
   ...languageHandlers,
   ...startHandlers,
-  ...removalHandlers,
   ...joiningHandlers,
   ...micHandlers,
   ...conversationHandlers,

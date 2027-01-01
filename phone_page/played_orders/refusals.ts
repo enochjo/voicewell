@@ -2,10 +2,10 @@ import { accountShown } from "../page/src/core/account";
 import { answerIn } from "../page/src/core/front_desk";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
-import { groupsShown, startShown } from "../page/src/core/start";
+import { startShown } from "../page/src/core/start";
 import { isAnswerTo, isTheirs } from "./happenings";
 import type { JustHappened } from "./phone";
-import { isAtStart } from "./taps";
+import { hasGroup, isAtStart } from "./taps";
 
 interface Refusal {
   readonly says: string;
@@ -30,7 +30,7 @@ function refusalIn({ before, happening, phone: { page } }: JustHappened): Refusa
       return { says: "Member", matters: () => true };
     case "all_rooms_busy":
     case "start_failed":
-      return { says: answer.why, matters: (now) => groupsShown(now).chosen !== null };
+      return { says: answer.why, matters: hasGroup };
     case undefined:
     case "hosting":
     case "visiting":
