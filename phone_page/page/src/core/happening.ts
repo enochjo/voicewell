@@ -1,13 +1,15 @@
 import type { Group, ModelSize, VoiceInGroup } from "../wire/front_desk_asks";
-import type { HostKey } from "../wire/keys";
+import type { HostKey, SessionKey } from "../wire/keys";
 import type { LanguageCode, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
-import type { AccountRow, OpeningRow, StartOpen } from "./place";
-import type { ModelKind, Removable } from "./sign_in";
+import type { AccountRow, Copying, OpeningRow, StartOpen } from "./place";
+import type { ModelKind, Removable, SignInAwaited } from "./sign_in";
 
 export type Connection = "text" | "audio";
 
 export type Happening = Answered | PlaceHappening | SignInHappening;
+
+export type WaitOver = Extract<Happening, { readonly begunFor: unknown }>;
 
 export type Happened = (happening: Happening) => void;
 
@@ -46,7 +48,7 @@ type RemovalHappening =
 export type JoiningHappening =
   | { readonly kind: "start_tapped"; readonly key: HostKey; readonly at: number }
   | { readonly kind: "cancel_tapped" }
-  | { readonly kind: "still_unanswered" }
+  | { readonly kind: "still_unanswered"; readonly begunFor: SessionKey }
   | { readonly kind: "join_tapped" }
   | { readonly kind: "invited_languages_tapped" }
   | { readonly kind: "connection_closed"; readonly connection: Connection };
@@ -59,7 +61,7 @@ export type MicHappening =
   | { readonly kind: "mic_tapped" };
 
 export type ConversationHappening =
-  | { readonly kind: "just_corrected_over"; readonly correction: number }
+  | { readonly kind: "just_corrected_over"; readonly begunFor: number }
   | { readonly kind: "circle_tapped"; readonly bubble: TurnId }
   | { readonly kind: "bubble_tapped"; readonly bubble: TurnId }
   | { readonly kind: "remember_tapped" }
@@ -77,11 +79,11 @@ export type InvitationHappening =
   | { readonly kind: "link_not_shared"; readonly link: string }
   | { readonly kind: "link_copied" }
   | { readonly kind: "link_not_copied" }
-  | { readonly kind: "copied_over" };
+  | { readonly kind: "copied_over"; readonly begunFor: Copying };
 
 export type EndingHappening =
   | { readonly kind: "end_confirmed" }
-  | { readonly kind: "receipt_slow" }
+  | { readonly kind: "receipt_slow"; readonly begunFor: HostKey }
   | { readonly kind: "done_tapped" };
 
 export interface MembershipHappening {
@@ -89,7 +91,7 @@ export interface MembershipHappening {
 }
 
 export type SignInHappening =
-  | { readonly kind: "sign_in_unanswered" }
+  | { readonly kind: "sign_in_unanswered"; readonly begunFor: SignInAwaited }
   | { readonly kind: "google_button_failed" }
   | { readonly kind: "google_again_tapped" }
   | { readonly kind: "google_signed_in"; readonly idToken: string }

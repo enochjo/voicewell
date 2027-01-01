@@ -26,9 +26,9 @@ export const nothingSaid: ConversationPart = {
 };
 
 export const conversationHandlers: Handlers<ConversationHappening> = {
-  just_corrected_over: (place, { correction }) =>
+  just_corrected_over: (place, { begunFor }) =>
     changed(place, ({ justCorrected }) => ({
-      justCorrected: new Map([...justCorrected].filter(([, last]) => last !== correction)),
+      justCorrected: new Map([...justCorrected].filter(([, last]) => last !== begunFor)),
     })),
   circle_tapped: (place, { bubble: id }) =>
     changed(place, ({ bubbles }) =>
@@ -113,7 +113,11 @@ function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles }: SaidBy): 
       corrections: correction,
     })).place,
     effects: [
-      { kind: "later", seconds: CORRECTED_SHOWN_FOR_SECONDS, happening: { kind: "just_corrected_over", correction } },
+      {
+        kind: "later",
+        seconds: CORRECTED_SHOWN_FOR_SECONDS,
+        happening: { kind: "just_corrected_over", begunFor: correction },
+      },
     ],
   };
 }

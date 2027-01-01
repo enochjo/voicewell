@@ -9,27 +9,32 @@ import type {
 } from "../wire/front_desk_asks";
 import type { AskFailed } from "./front_desk";
 
+export interface Checking {
+  readonly kind: "checking";
+  readonly mark: SignInMark | null;
+  readonly untriedHostLink: HostLink | null;
+  readonly group: Group | null;
+  readonly speechModels: SpeechModels | null;
+  readonly silent: boolean;
+}
+
+interface SigningIn {
+  readonly kind: "signing_in";
+  readonly idToken: string;
+  readonly group: Group | null;
+  readonly speechModels: SpeechModels | null;
+  readonly silent: boolean;
+}
+
+export type SignInAwaited = Checking | SigningIn;
+
 export type SignInState =
-  | {
-      readonly kind: "checking";
-      readonly mark: SignInMark | null;
-      readonly untriedHostLink: HostLink | null;
-      readonly group: Group | null;
-      readonly speechModels: SpeechModels | null;
-      readonly silent: boolean;
-    }
+  | SignInAwaited
   | {
       readonly kind: "signed_out";
       readonly signsIn: SignInWay;
       readonly group: Group | null;
       readonly speechModels: SpeechModels | null;
-    }
-  | {
-      readonly kind: "signing_in";
-      readonly idToken: string;
-      readonly group: Group | null;
-      readonly speechModels: SpeechModels | null;
-      readonly silent: boolean;
     }
   | ({ readonly kind: "signed_in" } & Account);
 

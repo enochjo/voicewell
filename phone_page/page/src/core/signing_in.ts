@@ -5,24 +5,26 @@ import { onAnswer, type WantedAnswer } from "./answers_wanted";
 import { asking, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import type { GoogleButtonShown, HostLink, SignInState, SignInWay } from "./sign_in";
+import type { Checking, GoogleButtonShown, HostLink, SignInAwaited, SignInState, SignInWay } from "./sign_in";
 import { speechModelsTold } from "./speech_models";
 import { type Effect, type SignInAnswers, type SignInHandlers, type SignInStep, signedIn } from "./step";
 
-const awaitingSilence: Effect = {
-  kind: "later",
-  seconds: SILENT_AFTER_SECONDS,
-  happening: { kind: "sign_in_unanswered" },
-};
-
-type Checking = Extract<SignInState, { readonly kind: "checking" }>;
+function awaiting(signIn: SignInAwaited, ask: Effect): SignInStep {
+  return {
+    signIn,
+    effects: [
+      ask,
+      { kind: "later", seconds: SILENT_AFTER_SECONDS, happening: { kind: "sign_in_unanswered", begunFor: signIn } },
+    ],
+  };
+}
 
 export function checking(
   { signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">,
   untriedHostLink: HostLink | null,
 ): SignInStep {
-  return {
-    signIn: {
+  return awaiting(
+    {
       kind: "checking",
       mark,
       untriedHostLink,
@@ -30,15 +32,12 @@ export function checking(
       speechModels: lastStart?.speechModels ?? null,
       silent: false,
     },
-    effects: [askingAccount(mark), awaitingSilence],
-  };
+    askingAccount(mark),
+  );
 }
 
 function tryingHostLink(signIn: Checking, { mark }: HostLink): SignInStep {
-  return {
-    signIn: { ...signIn, mark, untriedHostLink: null, silent: false },
-    effects: [askingAccount(mark), awaitingSilence],
-  };
+  return awaiting({ ...signIn, mark, untriedHostLink: null, silent: false }, askingAccount(mark));
 }
 
 function askingToSignIn(idToken: string): Effect {
@@ -69,10 +68,8 @@ export function signInAnswered(signIn: SignInState, answered: WantedAnswer): Sig
 export const signInHandlers: SignInHandlers<SignInHappening> = {
   ...choiceHandlers,
   ...askHandlers,
-  sign_in_unanswered: (signIn) =>
-    signIn.kind === "checking" || signIn.kind === "signing_in"
-      ? { signIn: { ...signIn, silent: true }, effects: [] }
-      : unchanged(signIn),
+  sign_in_unanswered: (signIn, { begunFor }) =>
+    signIn === begunFor ? { signIn: { ...begunFor, silent: true }, effects: [] } : unchanged(signIn),
   google_button_failed: (signIn) => {
     assertOnGoogle(signIn);
     return { signIn: { ...signIn, signsIn: { ...signIn.signsIn, stage: "failed" } }, effects: [] };
@@ -83,10 +80,10 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
   },
   google_signed_in: (signIn, { idToken }) => {
     assertOnGoogle(signIn);
-    return {
-      signIn: { kind: "signing_in", idToken, group: signIn.group, speechModels: signIn.speechModels, silent: false },
-      effects: [askingToSignIn(idToken), awaitingSilence],
-    };
+    return awaiting(
+      { kind: "signing_in", idToken, group: signIn.group, speechModels: signIn.speechModels, silent: false },
+      askingToSignIn(idToken),
+    );
   },
   page_seen_again: (signIn) => ({
     signIn,

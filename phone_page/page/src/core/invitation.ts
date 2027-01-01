@@ -12,9 +12,12 @@ export const invitationHandlers: Handlers<InvitationHappening> = {
   copy_link_tapped: (place, { link }) => copyingLink(place, link),
   share_link_tapped: (place, { link }) => ({ place, effects: [{ kind: "share", link }] }),
   link_not_shared: (place, { link }) => copyingLink(place, link),
-  link_copied: (place) => toldOfCopying(place, "copied"),
-  link_not_copied: (place) => toldOfCopying(place, "failed"),
-  copied_over: (place) => ({ place: withCopying(place, null) ?? place, effects: [] }),
+  link_copied: (place) => toldOfCopying(place, { went: "copied" }),
+  link_not_copied: (place) => toldOfCopying(place, { went: "failed" }),
+  copied_over: (place, { begunFor }) =>
+    "copying" in place && place.copying === begunFor
+      ? { place: { ...place, copying: null }, effects: [] }
+      : unchanged(place),
 };
 
 function copyingLink(place: Place, link: string): Step {
@@ -24,13 +27,14 @@ function copyingLink(place: Place, link: string): Step {
 const COPYING_TOLD_FOR_SECONDS = 2;
 
 function toldOfCopying(place: Place, copying: Copying): Step {
-  const told = withCopying(place, copying);
-  return told === null
-    ? unchanged(place)
-    : {
-        place: told,
-        effects: [{ kind: "later", seconds: COPYING_TOLD_FOR_SECONDS, happening: { kind: "copied_over" } }],
-      };
+  return "copying" in place
+    ? {
+        place: { ...place, copying },
+        effects: [
+          { kind: "later", seconds: COPYING_TOLD_FOR_SECONDS, happening: { kind: "copied_over", begunFor: copying } },
+        ],
+      }
+    : unchanged(place);
 }
 
 const GUEST_KEY = "key";
@@ -88,17 +92,13 @@ function linkWith({ guestKey, pageAddress }: { readonly guestKey: GuestKey; read
   return link.toString();
 }
 
-function withCopying(place: Place, copying: Copying): Place | null {
-  return "copying" in place ? { ...place, copying } : null;
-}
-
-function copyLabelFor(copying: Copying): string {
-  switch (copying) {
+function copyLabelFor(copying: Copying | null): string {
+  switch (copying?.went) {
     case "copied":
       return "Copied";
     case "failed":
       return "Couldn't copy";
-    case null:
+    case undefined:
       return "Copy link";
   }
 }
