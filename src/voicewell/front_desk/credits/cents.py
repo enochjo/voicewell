@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import override
 
 __all__ = ["NOTHING", "Cents"]
@@ -12,6 +12,14 @@ class Cents:
     @classmethod
     def rounded(cls, exact: Decimal, rounding: str) -> "Cents":
         return cls(int(exact.quantize(Decimal(1), rounding)))
+
+    @classmethod
+    def typed(cls, dollars: str) -> "Cents | None":
+        try:
+            exact = Decimal(dollars.removeprefix("$")) * 100
+        except InvalidOperation:
+            return None
+        return cls(int(exact)) if exact.is_finite() and exact == exact.to_integral_value() else None
 
     def __add__(self, other: "Cents") -> "Cents":
         return Cents(self.count + other.count)

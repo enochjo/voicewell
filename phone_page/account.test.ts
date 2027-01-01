@@ -7,7 +7,10 @@ import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
   asking,
+  everyRoomBusy,
   FRONT_DESK,
+  hostStarting,
+  hostStartingUp,
   opened,
   SAMS_SIGN_IN,
   type Standing,
@@ -16,6 +19,7 @@ import {
   signedInAsSam,
   signedOut,
   something,
+  startAnswered,
 } from "./played_page";
 
 function accountOfSam(standing: Partial<Standing>) {
@@ -32,6 +36,27 @@ function onAccount(...happenings: readonly Happening[]): PageStep {
 const refund = { kind: "refund", sign_in: SAMS_SIGN_IN } as const;
 const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
 const whileHosting = { kind: "end_session_first" } as const;
+
+describe("The Account's card", () => {
+  const accountTap = { kind: "panel_tapped", opens: "account" } as const;
+
+  test("while the Account is open, its heading stands in place of the Group's, and nothing starts a session", () => {
+    const busy = startAnswered(hostStarting().page, everyRoomBusy).page;
+    const open = pageAfter(busy, accountTap).page;
+
+    expect(startShown(open)).toMatchObject({ heading: "account", problem: null, button: null });
+    expect(pageAfter(open, accountTap).page).toEqual(busy);
+    expect(startShown(busy)).toMatchObject({ heading: "group", problem: something, button: { ready: true } });
+  });
+
+  test("a last session still ending is told of while the Account is open", () => {
+    const ending = pageAfter(hostStartingUp().page, { kind: "cancel_tapped" }).page;
+    const { problem } = startShown(ending);
+
+    expect(problem).toEqual(something);
+    expect(startShown(pageAfter(ending, accountTap).page)).toMatchObject({ problem, button: null });
+  });
+});
 
 describe("Buying Credits", () => {
   const buy_offers = [

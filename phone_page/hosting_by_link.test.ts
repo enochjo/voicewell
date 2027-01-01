@@ -65,7 +65,7 @@ function answersWithGoogle(asked: Asked): readonly Happening[] {
 
 function tapsOffered(page: PageHeld): readonly Happening[] {
   return [
-    ...(startShown(page).button.kind === "google" ? [{ kind: "google_signed_in", idToken: "token-1" } as const] : []),
+    ...(startShown(page).button?.kind === "google" ? [{ kind: "google_signed_in", idToken: "token-1" } as const] : []),
     ...(accountShown(page) === null ? [] : [{ kind: "sign_out_tapped" } as const]),
   ];
 }
@@ -122,7 +122,7 @@ describe("Hosting by the Host link", () => {
     expect(linked.effects).toContainEqual({ kind: "leave_link" });
     expect(tried.effects).toContainEqual(asking(seeAccount));
     expect(signedIn.effects).toContainEqual(keeping({ signIn: SAMS_SIGN_IN }));
-    expect(startShown(signedIn.page).button.kind).toBe("start");
+    expect(startShown(signedIn.page).button?.kind).toBe("start");
   });
 
   test("a newer one takes the place of a sign-in only once that no longer works", () => {
@@ -142,7 +142,7 @@ describe("Hosting by the Host link", () => {
     const refused = pageAfter(tried, answered(seeAccount, byHostLink));
 
     expect(refused.effects).toEqual([keeping({ signIn: null })]);
-    expect(startShown(refused.page).button.kind).toBe("host_link");
+    expect(startShown(refused.page).button?.kind).toBe("host_link");
   });
 
   test.each([
@@ -192,6 +192,6 @@ describe("Hosting by the Host link", () => {
     expect(ended.effects).toContainEqual(asking(endIt));
     expect(ended.effects).toContainEqual(forgetting(endIt.host_key));
     expect(ended.effects).not.toContainEqual(asking(seeReceipt));
-    expect(startShown(another.page).button.kind).toBe("start");
+    expect(startShown(another.page).button?.kind).toBe("start");
   });
 });

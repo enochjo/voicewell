@@ -227,9 +227,8 @@
   --bubble-r-sharp: 4px;
   --panel-r: 18px;
   --card-corner-cut: transparent calc(var(--panel-r) - 0.5px), var(--page) calc(var(--panel-r) + 0.5px);
-  --account-corner: min(var(--panel-r), var(--place-gap));
-  --account-corner-cut:
-    transparent calc(var(--account-corner) - 0.5px), var(--panel) calc(var(--account-corner) + 0.5px);
+  --account-r: min(var(--panel-r), var(--place-gap));
+  --account-r-cut: transparent calc(var(--account-r) - 0.5px), var(--panel) calc(var(--account-r) + 0.5px);
   --over-r: 22px;
   --button-r: 14px;
   --quiet-r: 12px;

@@ -1,16 +1,9 @@
 import { Fragment, type Ref, useRef } from "react";
-import {
-  accountShown,
-  type BuyingShown,
-  type DeletionShown,
-  latestReceiptShown,
-  type MoneyShown,
-  type RefundShown,
-} from "../core/account";
+import { accountShown, type BuyingShown, type DeletionShown, type MoneyShown, type RefundShown } from "../core/account";
+import { type AccountRowShown, accountRowsShown } from "../core/account_rows";
 import type { Happened, Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
-import { rememberedShown } from "../core/remembered";
 import type { NameShown } from "../core/removal";
 import type { OpenShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
@@ -53,30 +46,33 @@ export function Balance({ open, button }: { readonly open: boolean; readonly but
 
 export function Account({ open }: { readonly open: OpenShown["row"] }) {
   const { happened, page, world } = usePage();
-  const signedInTo = accountShown(page);
-  const latestReceipt = latestReceiptShown(page, timeShown(world));
-  const people = rememberedShown(page);
-  const [shown] = useKeptUntilGone(
-    signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, people, open },
-  );
+  const rows = accountRowsShown(page, timeShown(world));
+  const [shown] = useKeptUntilGone(rows === null ? null : { rows, open });
   if (shown === null) {
     return null;
   }
-  const { money, deletion } = shown.account;
-  const moneyRows =
-    money === null
-      ? []
-      : [
-          creditsRowOf(money, { kind: "account_row_tapped", row: "credits" }),
-          ...(shown.latest === null ? [] : [receiptRow(shown.latest)]),
-          ...(money.refund === null ? [] : [refundRow(money.refund, happened)]),
-        ];
-  const ownRows = [
-    signOutRow,
-    ...(shown.people.length === 0 ? [] : [rememberedRow(shown.people)]),
-    ...(deletion === null ? [] : [deleteRow(deletion, shown.open === "delete_account")]),
-  ];
-  return <Rows open={shown.open} folds={FOLDS} cards={[[...moneyRows, ...ownRows].map(openingUnderItsWords)]} />;
+  const drawn = shown.rows.map((row) => openingUnderItsWords(rowDrawn(row, { open: shown.open, happened })));
+  return <Rows open={shown.open} folds={FOLDS} cards={[drawn]} />;
+}
+
+function rowDrawn(
+  row: AccountRowShown,
+  { open, happened }: { readonly open: OpenShown["row"]; readonly happened: Happened },
+): RowShown<AccountRowShown["name"]> {
+  switch (row.name) {
+    case "credits":
+      return creditsRowOf(row.money, { kind: "account_row_tapped", row: "credits" });
+    case "receipt":
+      return receiptRow(row.receipt);
+    case "refund":
+      return refundRow(row.refund, happened);
+    case "sign_out":
+      return signOutRow;
+    case "remembered":
+      return rememberedRow(row.people);
+    case "delete_account":
+      return deleteRow(row.deletion, open === "delete_account");
+  }
 }
 
 function openingUnderItsWords<Name extends string>(row: RowShown<Name>): RowShown<Name> {

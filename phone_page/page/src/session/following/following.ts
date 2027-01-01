@@ -1,96 +1,162 @@
+import { tokenNumber } from "../../look/token_values";
+import { clock } from "../../world/clock";
 import { sizesWatched, whenVisibleHeightMoves } from "../../world/visible_height";
-import { hear, scrolledTo } from "../../world/world";
-import { foundAgain, glide, type Laid, laidFrom, movedDown, type Rows, rowsIn } from "../gliding";
+import { hear, scrolledTo, scrollTo } from "../../world/world";
+import { glide, laidFrom, type Rows, rowsIn, wordsDown } from "../gliding";
 import type { Follower, Following } from "../hooks/following";
-import { isMarkedAs, partIn } from "../session_parts";
-import { moverOf } from "./mover";
-import { placeKept } from "./place_kept";
-import { scrollOf } from "./scroll";
+import { isMarkedAs, partIn, rowId } from "../session_parts";
+import { after, type FollowingHappening, type FollowingMove, followedAtFirst, isPaused } from "./after";
+import type { Standing } from "./place";
+
+const STILL_FOR_SECONDS = 0.2;
+const BROWSERS_FRAMES = 2;
 
 export function followingOf(session: HTMLElement, { held, paused }: Follower): Following {
-  const scroll = scrollOf(session);
-  const kept = placeKept({ laidFrom, movedDown, foundAgain }, paused);
-  let end = 0;
-  let laid = laidFrom(0, new Map());
+  let page = followedAtFirst(held);
+  const drawn = rowsDrawn(session);
+  let stopWaiting: () => void = () => undefined;
+  let stopDrawing: () => void = () => undefined;
 
-  const settle = () => {
-    const rows = rowsIn(session, scroll.from());
-    const conversing = partIn(session, "conversation") !== null;
-    end = scroll.end();
-    const from = held() ? kept.stillFrom(laid, { rows, end }) : kept.settles({ conversing, rows, end });
-    const was = conversing && !isOfConversation(laid) ? onlyInvitation(laid, from) : laid;
-    if (mover.hasThePage()) {
-      scroll.drawsAt(from);
-    } else {
-      scroll.scrollsTo(from);
-    }
-    laid = laidFrom(from, rows);
-    glide({ was, now: laid });
-    watch(rows);
+  const at = () => {
+    const { bottom } = session.getBoundingClientRect();
+    const end = bottom + scrolledTo() + page.owed - tokenNumber("--visible-height");
+    return { scrolledTo: scrolledTo(), end: Math.max(0, end) };
   };
-  const looks = () => {
-    if (!scroll.wasMoved(scroll.end())) {
-      return;
+  const happened = (happening: FollowingHappening) => {
+    const step = after(page, happening);
+    if (isPaused(step.page) !== isPaused(page)) {
+      paused(isPaused(step.page));
     }
-    const who = mover.scrolled();
-    const was = laid;
-    if (who === "nobody known") {
-      scroll.drawsAt(was.from);
-    } else if (held()) {
-      laid = { ...was, from: scroll.from() };
-    } else if (who === "the reader") {
-      readerScrolled();
-    } else {
-      scroll.drawsAt(scrolledTo());
-      readerScrolled();
-      glide({ was, now: laid });
+    page = step.page;
+    for (const move of step.moves) {
+      makes(move);
     }
   };
-  const readerScrolled = () => {
-    const by = scroll.from() - laid.from;
-    laid = { ...laid, from: scroll.from() };
-    kept.readerScrolled({ laid, by, end });
+  const makes = (move: FollowingMove) => {
+    switch (move.kind) {
+      case "measures":
+        return measures();
+      case "waits_until_still":
+        stopWaiting();
+        stopWaiting = onceStill(() => happened({ kind: "went_still" }));
+        return;
+      case "waits_until_drawn":
+        stopDrawing();
+        stopDrawing = afterFrames(BROWSERS_FRAMES, () => happened({ kind: "drawn" }));
+        return;
+      case "scrolls":
+        scrollsTo(move.to);
+        drawsLate(session, 0);
+        return happened({ kind: "stands", scrolledTo: scrolledTo() });
+      case "scrolls_smoothly":
+        return scrollTo(move.to, tokenNumber("--moves") === 0 ? "instant" : "smooth");
+      case "draws":
+        return drawsLate(session, move.owed);
+      case "glides":
+        return drawn.glides(move);
+    }
   };
-
-  const mover = moverOf(() => {
-    kept.rested();
-    settle();
-  });
-  const sizesChanged = () => {
-    mover.sizesChanged();
-    looks();
-    settle();
-  };
-  const sizes = sizesWatched(sizesChanged);
-  const watch = (rows: Rows) =>
+  const measures = () => {
+    const rows = drawn.measured(scrolledTo() + page.owed);
     sizes.watch([session, ...session.children, ...[...rows.keys()].map((row) => partIn(row, "bubble") ?? row)]);
+    happened({
+      kind: "measured",
+      ...at(),
+      conversing: partIn(session, "conversation") !== null,
+      rows: rowsStanding(rows),
+      clock: tokenNumber("--safe-area-top"),
+    });
+  };
+
+  const sizesChanged = () => happened({ kind: "resized", ...at() });
+  const sizes = sizesWatched(sizesChanged);
   const stopHearingHeight = whenVisibleHeightMoves(sizesChanged);
-  const unheard = new AbortController();
-  hear("scroll", () => (Math.abs(scroll.end() - end) >= 1 ? sizesChanged() : looks()), {
-    passive: true,
-    signal: unheard.signal,
-  });
-  settle();
+  const stopHearingScrolls = hearsScrolls(() => happened({ kind: "scrolled", ...at() }), happened);
+  measures();
   return {
-    settle,
-    goesToLatest: () => {
-      kept.latestAsked();
-      mover.readerAsks();
-      scroll.glidesTo(end);
-    },
+    holds: (covered) => happened({ kind: "covered", covered }),
+    goesToLatest: () => happened({ kind: "latest_tapped" }),
     stop: () => {
-      mover.stop();
+      stopWaiting();
+      stopDrawing();
       sizes.stop();
       stopHearingHeight();
-      unheard.abort();
+      stopHearingScrolls();
     },
   };
 }
 
-const isOfConversation = ({ rows }: Laid) => [...rows.keys()].some((row) => isMarkedAs(row, "bubble row"));
+interface RowsDrawn {
+  readonly measured: (from: number) => Rows;
+  readonly glides: (glides: Extract<FollowingMove, { readonly kind: "glides" }>) => void;
+}
 
-const onlyInvitation = (was: Laid, from: number): Laid => ({
-  ...was,
-  from,
-  rows: new Map([...was.rows].filter(([row]) => isMarkedAs(row, "invitation"))),
-});
+function rowsDrawn(session: HTMLElement): RowsDrawn {
+  let rows: Rows = new Map();
+  let laid = laidFrom(0, rows);
+  return {
+    measured: (from) => {
+      rows = rowsIn(session, from);
+      return rows;
+    },
+    glides: ({ was, now, after: stood }) => {
+      const isInvitation = ([row]: readonly [HTMLElement, unknown]) => isMarkedAs(row, "invitation");
+      const before = stood === "the invitation" ? new Map([...laid.rows].filter(isInvitation)) : laid.rows;
+      const change = { was: { ...laid, from: was, rows: before }, now: laidFrom(now, rows) };
+      laid = change.now;
+      glide(change);
+    },
+  };
+}
+
+function hearsScrolls(scrolled: () => void, happened: (happening: FollowingHappening) => void): () => void {
+  const unheard = new AbortController();
+  const how = { passive: true, signal: unheard.signal };
+  const lifted = ({ touches }: TouchEvent) => happened({ kind: "lifted", isDown: touches.length > 0 });
+  const touched = ({ target }: TouchEvent) => {
+    happened({ kind: "touched" });
+    const under: GlobalEventHandlers | null =
+      target instanceof HTMLElement || target instanceof SVGElement ? target : null;
+    under?.addEventListener("touchend", lifted, how);
+    under?.addEventListener("touchcancel", lifted, how);
+  };
+  hear("scroll", scrolled, how);
+  hear("touchstart", touched, how);
+  for (const moved of ["touchmove", "wheel", "keydown"] as const) {
+    hear(moved, () => happened({ kind: "hand_moved" }), how);
+  }
+  return () => unheard.abort();
+}
+
+function rowsStanding(rows: Rows): Standing["rows"] {
+  return new Map([...rows].map(([row, span]) => [rowId(row), { ...span, words: span.top + wordsDown(row) }]));
+}
+
+function drawsLate(session: HTMLElement, owed: number): void {
+  session.style.translate = owed === 0 ? "" : `0 ${-owed}px`;
+}
+
+function scrollsTo(to: number): void {
+  if (Math.abs(to - scrolledTo()) >= 1) {
+    scrollTo(to, "instant");
+  }
+}
+
+function afterFrames(frames: number, then: () => void): () => void {
+  let left = frames;
+  const stop = clock.frames(() => {
+    left -= 1;
+    if (left === 0) {
+      stop();
+      then();
+    }
+  });
+  return stop;
+}
+
+function onceStill(then: () => void): () => void {
+  let stop = clock.after(STILL_FOR_SECONDS, () => {
+    stop = afterFrames(1, then);
+  });
+  return () => stop();
+}

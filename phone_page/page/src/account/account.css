@@ -43,14 +43,14 @@
   font-weight: var(--weight-plain);
   text-align: start;
 }
+.refund-says:not(:last-child) > p {
+  margin-bottom: var(--space-m);
+}
 .account-body .buys + .row-line > p {
   text-align: center;
 }
 .account-body .row-says {
   gap: var(--deletion-gap);
-}
-.refund-says:not(:last-child) > p {
-  margin-bottom: var(--space-m);
 }
 .which-is-you {
   margin: var(--which-is-you);

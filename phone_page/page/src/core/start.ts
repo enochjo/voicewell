@@ -14,7 +14,7 @@ import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
 import { membersShown } from "./members";
-import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
+import type { AccountRow, AtStart, Place, PlaceOf, StartOpen, StartProblem } from "./place";
 import type { SignedIn, SignInState, SignInWay } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
@@ -77,7 +77,7 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
   },
 };
 
-export type LeafShown = Exclude<StartOpen, "languages" | "models" | "account"> | "rows";
+type LeafShown = Exclude<StartOpen, "languages" | "models" | "account"> | "rows";
 
 export interface OpenShown {
   readonly panel: StartOpen | null;
@@ -171,7 +171,25 @@ function problemShown(place: PlaceOf<"start">, signIn: SignInState): string | nu
     return null;
   }
   const needsGroup = signIn.kind === "signed_in" && signIn.group === null;
-  return inTheWay(place, signIn) ?? (needsGroup ? null : place.problem);
+  return inTheWay(place, signIn) ?? (place.problem === null ? null : whatWentWrong(place.problem, needsGroup));
+}
+
+const NOT_A_MEMBER = {
+  hasAnother: "You're no longer a Member of that Group. Start with another.",
+  hasNone: "You're no longer a Member of that Group. Create one to start.",
+};
+
+export const ENDED_LINE = "Session ended";
+
+function whatWentWrong(problem: StartProblem, needsGroup: boolean): string | null {
+  switch (problem.kind) {
+    case "not_a_member":
+      return needsGroup ? NOT_A_MEMBER.hasNone : NOT_A_MEMBER.hasAnother;
+    case "start_failed":
+      return needsGroup ? null : problem.why;
+    case "session_ended":
+      return ENDED_LINE;
+  }
 }
 
 function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {

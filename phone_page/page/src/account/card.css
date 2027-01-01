@@ -28,9 +28,9 @@
   position: absolute;
   right: calc(100% - var(--seam));
   bottom: var(--panel-r);
-  width: calc(var(--account-corner) + var(--seam));
-  height: var(--account-corner);
-  background: radial-gradient(circle at top left, var(--account-corner-cut));
+  width: calc(var(--account-r) + var(--seam));
+  height: var(--account-r);
+  background: radial-gradient(circle at top left, var(--account-r-cut));
 }
 .account-body {
   position: relative;

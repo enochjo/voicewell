@@ -11,7 +11,7 @@ from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedToke
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import HOPELESSLY_WORSE, RATE, HeardAs, as_heard
 from voicewell.session.listener.model_files import model_folder
-from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
+from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
 from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
 
 __all__ = [
@@ -33,7 +33,7 @@ _THE_END = "</s>"
 _NO_FIT = 10_000.0
 _LEVEL_GUARD = 1e-5
 
-type _WrittenIn = tuple[LanguageCode, str]
+type _WrittenIn = tuple[SpokenLanguage, str]
 type Encoder = Callable[[Sequence[torch.Tensor]], Sequence[torch.Tensor]]
 type Llm = Callable[[torch.Tensor], Memory]
 
@@ -78,7 +78,7 @@ class Letters:
         silent: Sequence[int],
         blank: int,
         ends: int,
-        asks: Mapping[LanguageCode, Sequence[int]],
+        asks: Mapping[SpokenLanguage, Sequence[int]],
     ) -> None:
         self.blank, self.ends, self.asks = blank, ends, asks
         self.never_heard = _never_heard(tokens, languages=SPEAKABLE)
@@ -120,7 +120,7 @@ class LoadedSpeechModels:
         judged = functools.partial(self._judged, chances=chances, heard=heard)
         return WordsHeard(await judged([*said]), judged)
 
-    async def _corrected(self, heard: "_HeardByLlm", draft: str, language: LanguageCode) -> str:
+    async def _corrected(self, heard: "_HeardByLlm", draft: str, language: SpokenLanguage) -> str:
         reading = self._llm.begins(heard, draft, language)
         while isinstance(reading, _Reading):
             reading = await self._does(self._llm.reads_on, reading)
@@ -141,7 +141,7 @@ class LoadedSpeechModels:
 @dataclass(frozen=True)
 class _InEachLanguage:
     chances: torch.Tensor
-    drafts: Mapping[LanguageCode, str]
+    drafts: Mapping[SpokenLanguage, str]
 
 
 class _Ctc:
@@ -165,7 +165,7 @@ class _Ctc:
             for sound, chances in zip(sounds, self.chances(sounds), strict=True)
         ]
 
-    def likely(self, chances: torch.Tensor, drafts: Mapping[LanguageCode, str]) -> Sequence[LanguageCode]:
+    def likely(self, chances: torch.Tensor, drafts: Mapping[SpokenLanguage, str]) -> Sequence[SpokenLanguage]:
         heard = {language: words for language, draft in drafts.items() if (words := as_heard(draft))}
         if not heard:
             return ()
@@ -193,13 +193,13 @@ class _Ctc:
 class _HeardByLlm:
     def __init__(self, memory: Memory) -> None:
         self.memory = memory
-        self.fits = dict[tuple[LanguageCode, tuple[int, ...]], float]()
+        self.fits = dict[tuple[SpokenLanguage, tuple[int, ...]], float]()
 
 
 @dataclass(frozen=True)
 class _Reading:
     heard: _HeardByLlm
-    language: LanguageCode
+    language: SpokenLanguage
     draft: Sequence[int]
     memory: Memory
     unread: Sequence[int]
@@ -218,7 +218,7 @@ class _Corrector:
     def hears(self, sound: torch.Tensor) -> _HeardByLlm:
         return _HeardByLlm(self._llm(_even(sound)))
 
-    def begins(self, heard: _HeardByLlm, draft: str, language: LanguageCode) -> "_Reading | str":
+    def begins(self, heard: _HeardByLlm, draft: str, language: SpokenLanguage) -> "_Reading | str":
         first = self._letters.spelled(draft)
         return _Reading(
             heard,
@@ -275,7 +275,7 @@ class _WordsProcessor(Protocol):
     audio_token_id: int
 
     def apply_transcription_request(
-        self, sound: npt.NDArray[np.float32], *, language: LanguageCode
+        self, sound: npt.NDArray[np.float32], *, language: SpokenLanguage
     ) -> BatchFeature: ...
 
 
@@ -303,7 +303,7 @@ def _letters_in(folder: str, *, blank: int) -> Letters:
     return Letters(tokens, silent=tokenizer.all_special_ids, blank=blank, ends=ends, asks=asks)
 
 
-def _never_heard(tokens: Sequence[str], *, languages: Sequence[LanguageCode]) -> list[int]:
+def _never_heard(tokens: Sequence[str], *, languages: Sequence[SpokenLanguage]) -> list[int]:
     return [
         place
         for place, letter in enumerate(tokens)

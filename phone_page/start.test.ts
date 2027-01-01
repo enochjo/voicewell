@@ -173,23 +173,6 @@ describe("Start's panel", () => {
     }
   });
 
-  test("while the Account is open, its heading stands in place of the Group's, and nothing starts a session", () => {
-    const busy = startAnswered(hostStarting().page, everyRoomBusy).page;
-    const open = tapped(busy, "account").page;
-
-    expect(startShown(open)).toMatchObject({ heading: "account", problem: null, button: null });
-    expect(tapped(open, "account").page).toEqual(busy);
-    expect(startShown(busy)).toMatchObject({ heading: "group", problem: something, button: { ready: true } });
-  });
-
-  test("a last session still ending is told of while the Account is open", () => {
-    const ending = pageAfter(hostStartingUp().page, { kind: "cancel_tapped" }).page;
-    const { problem } = startShown(ending);
-
-    expect(problem).toEqual(something);
-    expect(startShown(tapped(ending, "account").page)).toMatchObject({ problem, button: null });
-  });
-
   test("Language is there signed out, with no Models and with no Group, and while its list or Models is open", () => {
     const out = pageAfter(opened(FRONT_DESK, ["en-GB"]).page, answered(seeNobodys, signedOut)).page;
     const noModels = samsPage();
@@ -248,6 +231,17 @@ describe("Why a session couldn't start", () => {
       button: { ready: true },
     });
     expect(startedOn(after)).toEqual(startingWith(2));
+  });
+
+  test("someone removed from their only Group is told to create one, once their Account shows none", () => {
+    const refused = startAnswered(hostStarting().page, { kind: "not_a_member" }).page;
+    const after = pageAfter(refused, answered(seeAccount, samsAccount({ groups: [] }))).page;
+
+    expect(startShown(after)).toMatchObject({
+      group: { opens: "new_group" },
+      problem: expect.stringMatching(/Member.*Create/),
+      button: { ready: false },
+    });
   });
 });
 

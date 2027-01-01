@@ -2,6 +2,8 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 import { FOLDS } from "../../look/motion";
 import { asButton, asCard, type Measures } from "../outline";
 
+const FILLED: Keyframe = { backgroundColor: "var(--panel)", visibility: "visible" };
+
 interface CardDrawn {
   readonly card: RefObject<HTMLElement | null>;
   readonly neck: RefObject<HTMLElement | null>;
@@ -23,16 +25,16 @@ export function useGrowsFromButton(
   const highBefore = body.current?.offsetHeight ?? 0;
   const midway =
     card.current !== null && growing.current?.playState === "running" ? getComputedStyle(card.current).clipPath : null;
-  const grows = (drawn: HTMLElement, measures: Measures, highNow: number) => {
+  const grows = (drawn: HTMLElement, now: Measures) => {
     const [from, to] = open
-      ? [asButton(measures), asCard(measures, highNow)]
-      : [asCard(measures, highBefore), asButton(measures)];
+      ? [asButton(now), asCard(now)]
+      : [asCard({ ...now, cardBottom: highBefore }), asButton(now)];
     growing.current?.cancel();
     growing.current = FOLDS.plays(
       drawn,
       [
-        { clipPath: midway ?? from, visibility: "visible" },
-        { clipPath: to, visibility: "visible" },
+        { ...FILLED, clipPath: midway ?? from },
+        { ...FILLED, clipPath: to },
       ],
       1,
     );
@@ -40,12 +42,12 @@ export function useGrowsFromButton(
   useLayoutEffect(() => {
     if (wasOpen.current !== open && card.current !== null && neck.current !== null && body.current !== null) {
       wasOpen.current = open;
-      grows(card.current, measured(neck.current, body.current), body.current.offsetHeight);
+      grows(card.current, measured({ neck: neck.current, body: body.current }));
     }
   });
 }
 
-function measured(neck: HTMLElement, body: HTMLElement): Measures {
+function measured({ neck, body }: { readonly neck: HTMLElement; readonly body: HTMLElement }): Measures {
   const right = body.getBoundingClientRect().width;
   const cardTop = Number.parseFloat(getComputedStyle(body).paddingTop);
   return {
@@ -53,6 +55,7 @@ function measured(neck: HTMLElement, body: HTMLElement): Measures {
     neckLeft: right - neck.getBoundingClientRect().width,
     buttonHigh: 2 * Number.parseFloat(getComputedStyle(neck).borderTopLeftRadius),
     cardTop,
+    cardBottom: body.offsetHeight,
     cardRound: neck.offsetHeight - cardTop,
     innerRound: Number.parseFloat(getComputedStyle(neck, "::before").height),
   };
