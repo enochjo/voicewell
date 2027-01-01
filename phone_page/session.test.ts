@@ -115,7 +115,7 @@ describe("Inviting people", () => {
 });
 
 describe("Low Credits", () => {
-  const buy_offers = [{ kind: "buy_offer", pays: "$5", gets: "$4.10" }] as const;
+  const buy_offers = [{ kind: "buy_offer", pays: "$6", gets: "$5" }] as const;
 
   test("a Host who may not buy Credits, or was signed out, is told they are low, with no button that leads nowhere", () => {
     const mayNotBuy = told(hostRecording().page, [{ kind: "hosts_credits", low: true }]).page;

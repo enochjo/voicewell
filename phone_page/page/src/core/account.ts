@@ -29,6 +29,7 @@ export interface AccountPanelShown {
 
 export interface DeletionShown {
   readonly line: string;
+  readonly refundable: string | null;
   readonly note: string | null;
   readonly ready: boolean;
   readonly whichIsYou: readonly GroupAskedOf[];
@@ -75,7 +76,8 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
       members === null
         ? null
         : {
-            line: deletingDoes(money),
+            line: deletingDoes(money?.refundable ?? null),
+            refundable: money?.refundable ?? null,
             note: deletionSays(signIn),
             ready: !isGoing(signIn),
             whichIsYou: whichIsYou(signIn),
@@ -84,21 +86,24 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
 }
 
 function deletionSays({ asks: { deletion } }: Account): string | null {
-  switch (deletion) {
-    case "keeping_taps":
-    case "asking":
-      return "Deleting your Account.";
+  if (deletion === null) {
+    return null;
+  }
+  if (deletion.stage !== "offered") {
+    return "Deleting your Account.";
+  }
+  switch (deletion.failed) {
     case "not_yours":
       return "A name you tapped can't be chosen any more.";
+    case "changed":
+      return "Your refund has changed, so your Account wasn't deleted.";
     case "hosting":
     case "unreached":
-    case null:
-      return whyFailed(deletion);
+      return whyFailed(deletion.failed);
   }
 }
 
-function deletingDoes(money: Money | null): string {
-  const refundable = money?.refundable ?? null;
+function deletingDoes(refundable: string | null): string {
   const refunds = refundable === null ? "" : ` Your remaining ${refundable} will be refunded to your card.`;
   return `Your account and personal information will be deleted.${refunds} This can't be undone.`;
 }

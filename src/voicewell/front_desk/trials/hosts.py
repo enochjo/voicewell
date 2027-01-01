@@ -2,7 +2,6 @@ import asyncio
 import itertools
 import math
 from base64 import b64encode
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 import httpx2
@@ -23,7 +22,6 @@ from voicewell.shared.wire import read_others
 _RECEIPT_WITHIN_SECONDS = 120
 _READS_FOR_SECONDS = 20
 _GUEST_LOOKS_AT_MOST = 30
-_STRIPES_STANDARD_FEE_CENTS: Mapping[int, int] = {500: 45, 1000: 59, 2000: 88, 5000: 175}
 
 
 @dataclass(frozen=True)
@@ -194,13 +192,10 @@ class Hosts:
         number = self._random.randrange(len(offers))
         checkout = await self._asking.opens_checkout(host, number)
         await self._clock.sleep(self._random.uniform(5, 100))
-        cents = self._voicewell.stripe.checkouts[checkout][1]
-        fee = self._random.choice((_STRIPES_STANDARD_FEE_CENTS[cents], 100))
-        given = ((cents - fee) * 9 + 5) // 10
-        offered = cents_in(offers[number].pays), cents_in(offers[number].gets)
-        if offered[0] != cents or (fee == _STRIPES_STANDARD_FEE_CENTS[cents] and offered[1] != given):
-            self._story.fault(f"a Host pays {cents} cents and gets {given}, but was offered {offers[number]}")
-        called = self._voicewell.stripe.pay(checkout, fee)
+        price = self._voicewell.stripe.checkouts[checkout].price_cents
+        if price != cents_in(offers[number].pays):
+            self._story.fault(f"a Host pays {price} cents, but was offered {offers[number]}")
+        called = self._voicewell.stripe.pay(checkout)
         told = 0
         while told < self._random.randint(1, 2):
             answer = await unless_lost(
@@ -208,5 +203,5 @@ class Hosts:
             )
             told += answer is not None and answer.status_code == httpx2.codes.OK
             await self._clock.sleep(5)
-        host.gets(given, at=self._clock.now())
+        host.gets(cents_in(offers[number].gets), at=self._clock.now())
         host.pays(read_others(called.body, _Called).payment)

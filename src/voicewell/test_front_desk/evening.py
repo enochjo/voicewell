@@ -174,8 +174,10 @@ class Page:
     ) -> page_asks.AccountShown | asks.RefundableChanged | asks.EndSessionFirst | page_asks.SignedOut:
         return await self.ask(asks.REFUND, asks.Refund(self.sign_in, amount))
 
-    async def deletes_the_account(self) -> asks.EndSessionFirst | page_asks.SignedOut:
-        return await self.ask(asks.DELETE_ACCOUNT, asks.DeleteAccount(self.sign_in))
+    async def deletes_the_account(
+        self, refundable: str | None
+    ) -> asks.RefundableChanged | asks.EndSessionFirst | page_asks.SignedOut:
+        return await self.ask(asks.DELETE_ACCOUNT, asks.DeleteAccount(self.sign_in, refundable))
 
 
 class OnItsGpu:
@@ -284,8 +286,8 @@ def amounts(said: str) -> list[str]:
     return re.findall(r"-?\$\d+\.\d\d", said)
 
 
-async def buys(v: Voicewell, page: Page, offer: int, *, fee_cents: int) -> None:
-    assert await v.told_by_stripe(v.stripe.pay(await page.opens_checkout(offer), fee_cents)) == httpx2.codes.OK
+async def buys(v: Voicewell, page: Page, offer: int) -> None:
+    assert await v.told_by_stripe(v.stripe.pay(await page.opens_checkout(offer))) == httpx2.codes.OK
 
 
 def a_receipt(ended_at: datetime, **figures: object) -> dict[str, object]:

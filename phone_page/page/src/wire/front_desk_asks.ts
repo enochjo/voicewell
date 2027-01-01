@@ -294,6 +294,7 @@ export interface EndSessionFirst {
 export interface DeleteAccount {
   readonly kind: "delete_account";
   readonly sign_in: SignInMark;
+  readonly refundable: string | null;
 }
 
 export interface SeeReceipt {
@@ -348,7 +349,7 @@ const records: Records = {
   refund: {"sign_in": "text", "amount": "text"},
   refundable_changed: {"account": {"records": ["account_shown"]}},
   end_session_first: {},
-  delete_account: {"sign_in": "text"},
+  delete_account: {"sign_in": "text", "refundable": {"orNone": "text"}},
   see_receipt: {"host_key": "text"},
   no_receipt_yet: {},
 };
@@ -422,7 +423,7 @@ export const asks = {
   "delete_account": {
     "path": "/account/delete",
     "asked": oneOf<DeleteAccount>(records, ["delete_account"]),
-    "answers": oneOf<EndSessionFirst | SignedOut>(records, ["end_session_first", "signed_out"]),
+    "answers": oneOf<RefundableChanged | EndSessionFirst | SignedOut>(records, ["refundable_changed", "end_session_first", "signed_out"]),
   },
   "see_receipt": {
     "path": "/sessions/receipt",

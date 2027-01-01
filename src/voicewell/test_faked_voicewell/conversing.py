@@ -67,6 +67,21 @@ _WATCHES = """() => {
   };
 }"""
 
+_WORDS_STAND = """(first) => {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const { currentNode: text } = walker;
+    if (text.data.startsWith(first)) {
+      const stands = document.createRange();
+      return [...text.data.matchAll(/\\S+/g)].map(({ 0: word, index }) => {
+        stands.setStart(text, index);
+        stands.setEnd(text, index + word.length);
+        return [word, stands.getBoundingClientRect().top];
+      });
+    }
+  }
+}"""
+
 
 @dataclass(frozen=True)
 class _Place:
@@ -118,9 +133,16 @@ class Conversation:
     async def watched_in_turn(self, said: Mapping[str, ToPhone]) -> dict[str, Watched]:
         return {name: await self.watched([message], every=0) for name, message in said.items()}
 
+    async def words_of(self, bubble: Bubble) -> dict[str, float]:
+        return dict(await self.phone.page.evaluate(_WORDS_STAND, bubble.caption))
+
 
 def says(number: int, *, more: int) -> Bubble:
     return Bubble(TurnId(number), " ".join((f"This is Bubble {number}.", *_SAYS_MORE[:more])), None, "written")
+
+
+def counts(number: int, *, up_to: int) -> Bubble:
+    return Bubble(TurnId(number), " ".join(str(100 + count) for count in range(up_to)), None, "written")
 
 
 def _voice_of(bubble: Bubble) -> SaidBy:

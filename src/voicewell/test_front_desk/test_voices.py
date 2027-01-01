@@ -117,7 +117,7 @@ async def test_deleting_an_account_takes_its_own_voice_from_every_group_and_no_o
     (herself,) = [member for member in members_in(await ann.account()) if member.you and member.group == enoch.group.id]
     await ann.removes(herself)
 
-    assert await ann.deletes_the_account() == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
+    assert await ann.deletes_the_account(None) == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
 
     for session in (ours, theirs):
         assert await session.front_desk.keep_voice(ANN_LATER) == VoiceForgotten()
