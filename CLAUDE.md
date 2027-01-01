@@ -13,6 +13,10 @@ Before opening or editing one, read `docs/agents/pull-requests.md`.
 
 Issues and specs live in GitHub Issues for `enochjo/voicewell`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
+### Missing dependencies
+
+When a tool or package you need is missing, install it rather than work around it, then file it as a GitHub issue. Read `docs/agents/dependencies.md` first.
+
 ### Bugs
 
 When you find a bug, file it as a GitHub issue, even if you fix it in the same session. Read `docs/agents/bugs.md` first.
