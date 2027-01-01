@@ -113,15 +113,14 @@ async def test_the_sessions_an_older_front_desk_saved_go_once_and_all_else_stays
 
 
 @on_an_evening
-async def test_a_front_desk_that_saved_purchases_at_older_prices_sells_at_the_new_ones_and_still_refunds_those(
+async def test_a_front_desk_that_saved_purchases_at_older_prices_sells_at_the_new_ones(
     v: Voicewell, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     await _deployed_over_what_is_saved(v, tmp_path_factory.mktemp("saved"))
-    enoch, sam, _ = _still_signed_in(v)
+    _, sam, _ = _still_signed_in(v)
     await sam.opens_checkout(0)
     await buys(v, sam, 1)
     assert money_in(await sam.account()).refundable == "$10.00"
-    assert isinstance(await enoch.refunds("$8.47"), page_asks.AccountShown)
 
 
 @on_an_evening

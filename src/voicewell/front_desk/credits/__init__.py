@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
@@ -16,14 +16,14 @@ from voicewell.hosting.page_asks import BuyOffer, Receipt
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
-__all__ = ["Cents", "Credits", "CreditsLeft", "Statement", "Tabs"]
+__all__ = ["Cents", "Credits", "CreditsLeft", "RefundRefused", "Statement", "Tabs"]
 
 _CREDITS_SOLD = (Cents(500), Cents(1000), Cents(2000), Cents(5000))
 _CUT_SHARE = Decimal("0.20")
 _REFUND_AGAIN_EVERY = timedelta(hours=1)
 _REFUND_REACHES_THE_CARD_IN = timedelta(days=10)
 
-type RefundOutcome = Literal["refunded", "still_hosting", "refundable_changed"]
+type RefundRefused = Literal["still_hosting", "refundable_changed"]
 
 
 @dataclass(frozen=True)
@@ -117,23 +117,25 @@ class Credits:
         if payment is None:
             return
         with self._database.changing():
-            self._ledger.add_purchase(payment)
             if payment.account in self.closed():
+                self._ledger.add_purchase(replace(payment, credits=payment.paid))
                 self._take_to_refund(payment.account)
+            else:
+                self._ledger.add_purchase(payment)
 
-    def refund(self, account: AccountId, shown: str | None) -> RefundOutcome:
+    def refund(self, account: AccountId, shown: str | None) -> Literal["done"] | RefundRefused:
         with self._database.changing():
             if self._tabs.any_open(account):
                 return "still_hosting"
             if self._ledger.refundable(account) != (NOTHING if shown is None else Cents.typed(shown)):
                 return "refundable_changed"
             self._take_to_refund(account)
-            return "refunded"
+            return "done"
 
-    def close(self, account: AccountId, shown: str | None) -> RefundOutcome:
+    def close(self, account: AccountId, shown: str | None) -> Literal["done"] | RefundRefused:
         with self._database.changing() as tables:
             outcome = self.refund(account, shown)
-            if outcome == "refunded":
+            if outcome == "done":
                 tables.execute("INSERT INTO closed_accounts VALUES (?) ON CONFLICT DO NOTHING", account)
             return outcome
 

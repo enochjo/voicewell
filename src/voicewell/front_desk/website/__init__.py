@@ -7,7 +7,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from voicewell.front_desk.accounts import Account, Accounts
-from voicewell.front_desk.credits import Credits, Statement
+from voicewell.front_desk.credits import Credits, RefundRefused, Statement
 from voicewell.front_desk.sessions import Sessions
 from voicewell.front_desk.website.asks import (
     BECOME_A_MEMBER,
@@ -181,27 +181,30 @@ class Website:
         return await tried(opened, if_it_fails="Stripe opened no checkout") or STRIPE_UNREACHED
 
     async def _refund(self, asked: Refund, account: Account) -> AccountShown | RefundableChanged | EndSessionFirst:
-        match self._credits.refund(account.id, asked.amount):
-            case "refunded":
-                return self._shown(asked.sign_in, account)
-            case "still_hosting":
-                return EndSessionFirst()
-            case "refundable_changed":
-                return RefundableChanged(self._shown(asked.sign_in, account))
+        outcome = self._credits.refund(account.id, asked.amount)
+        if outcome != "done":
+            return self._refund_refused(outcome, asked.sign_in, account)
+        return self._shown(asked.sign_in, account)
 
     async def _delete_account(
         self, asked: DeleteAccount, account: Account
     ) -> RefundableChanged | EndSessionFirst | SignedOut:
         with self._database.changing():
-            match self._credits.close(account.id, asked.refundable):
-                case "refunded":
-                    self._groups.leave(account.id)
-                    self._accounts.delete(account.id)
-                    return self._signed_out()
-                case "still_hosting":
-                    return EndSessionFirst()
-                case "refundable_changed":
-                    return RefundableChanged(self._shown(asked.sign_in, account))
+            outcome = self._credits.close(account.id, asked.refundable)
+            if outcome != "done":
+                return self._refund_refused(outcome, asked.sign_in, account)
+            self._groups.leave(account.id)
+            self._accounts.delete(account.id)
+            return self._signed_out()
+
+    def _refund_refused(
+        self, why: RefundRefused, mark: SignInMark, account: Account
+    ) -> RefundableChanged | EndSessionFirst:
+        match why:
+            case "still_hosting":
+                return EndSessionFirst()
+            case "refundable_changed":
+                return RefundableChanged(self._shown(mark, account))
 
     async def _see_speech_models(self, _asked: SeeSpeechModels, _account: Account) -> SpeechModelsOffered:
         return await self._sessions.speech_models_offered()

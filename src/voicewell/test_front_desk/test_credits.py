@@ -259,7 +259,7 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
 
 
 @on_an_evening
-async def test_deleting_an_account_refunds_it_and_what_was_still_being_paid(v: Voicewell) -> None:
+async def test_deleting_an_account_refunds_it_and_all_of_what_is_paid_after(v: Voicewell) -> None:
     host = await v.host()
     await buys(v, host, 1)
     paid_late = await host.opens_checkout(0)
@@ -267,7 +267,7 @@ async def test_deleting_an_account_refunds_it_and_what_was_still_being_paid(v: V
     assert await host.deletes_the_account("$10.00") == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
     await v.told_by_stripe(v.stripe.pay(paid_late))
     await v.passes(minutes=1)
-    assert v.stripe.refunds == {"pi_1": [1000], "pi_2": [500]}
+    assert v.stripe.refunds == {"pi_1": [1000], "pi_2": [600]}
 
 
 @on_an_evening
