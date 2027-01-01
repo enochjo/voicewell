@@ -2,7 +2,7 @@
 
 The Fit is half CTC's judgement and half the LLM's, whatever their Sizes.
 
-Eleven ratios were tried on 294 phrases in three languages, 116 of them kept out of the tuning, with the 300M models in 4 bits. None was reliably better than half:
+Eleven ratios were tried on 294 phrases in three languages, 116 of them kept out of the tuning, with the 300M models in 4 bits. The Translator's Readings took part, and a number in digits counted as wrong. None was reliably better than half:
 
 | The LLM's share | Letters wrong in the tuning | Outside it |
 |---|---|---|
