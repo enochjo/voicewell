@@ -12,7 +12,7 @@ from voicewell.session.ids import AudioKey, PhraseId
 from voicewell.session.listener import HeardAs, HeardLive
 from voicewell.session.messages import CaughtUp, EndSession, FromPhoneLetIn, LanguageChosen, NameVoice, ToPhone
 from voicewell.shared.desk_link import Orders
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import LanguageCode, SpokenLanguage
 from voicewell.shared.wire import written
 from voicewell.test_session.played_orders.events import (
     Arrives,
@@ -33,7 +33,7 @@ from voicewell.test_session.played_orders.events import (
 from voicewell.test_session.played_orders.held_asks import Asked, HeldAsks
 from voicewell.test_session.played_table import an_order
 
-SPOKEN: LanguageCode = "eng_Latn"
+SPOKEN: SpokenLanguage = "eng_Latn"
 _ENOUGH_EVENTS = 100
 _LONGER_THAN_ANYONE_WAITS_SECONDS = 600.0
 _WHEN = datetime(2026, 1, 1, tzinfo=UTC)
@@ -58,7 +58,7 @@ class _MadeUpHeard:
     hearings: tuple[HeardAs, ...]
     voiceprint: tuple[float, ...]
 
-    async def judged(self, readings: object, *, language: LanguageCode) -> tuple[HeardAs, ...]:
+    async def judged(self, readings: object, *, language: SpokenLanguage) -> tuple[HeardAs, ...]:
         raise AssertionError(f"what decides waited for {readings} to be judged in {language}")
 
 

@@ -121,7 +121,6 @@
   --panel-in-end: 6px;
   --panel-in-side: 14px;
   --panel-in: var(--panel-in-end) var(--panel-in-side);
-  --panel-in-field: calc(var(--panel-r) - var(--field-r));
   --panel-cut: inset(0 0 -400vmax round var(--panel-r) var(--panel-r) 0 0);
   --choice-gap: var(--space-s);
   --card-gap: var(--space-l);
@@ -245,7 +244,6 @@
   --field: 46px;
   --button-quiet: 44px;
   --row-button: var(--button-quiet);
-  --field-beside: var(--button-quiet);
   --choice: 40px;
   --name: 40px;
   --name-x: 28px;

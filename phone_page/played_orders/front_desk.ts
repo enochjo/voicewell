@@ -1,0 +1,193 @@
+import type { AnswerTo, Asked, AskName } from "../page/src/core/front_desk";
+import type { AccountShown, SignedOut, SignInMark, SpeechModelsOffered } from "../page/src/wire/front_desk_asks";
+import { named } from "../page/src/wire/read";
+import { aReceipt, everyRoomBusy, SAMS_SIGN_IN, samsAccount, signedOut } from "../played_page";
+import { GroupsKept } from "./groups_kept";
+import { may, type Possible, seldom } from "./possible";
+import { SessionsHosted } from "./sessions_hosted";
+
+interface Way<Name extends AskName = AskName> {
+  readonly says: string;
+  readonly answer: () => AnswerTo<Name> | null;
+}
+
+type Ways = { readonly [Name in AskName]: (asked: Asked<Name>) => readonly Way<Name>[] };
+
+export interface DeskGiven {
+  readonly isOwnMachine: boolean;
+  readonly isTranslated: boolean;
+}
+
+const SIGNED_OUT = "they are signed out";
+
+const only = <Answer>(says: string, answer: () => Answer) => [{ says, answer }];
+
+const sizes = (ctc: "1B" | "3B", llm: "1B" | "7B") => ({ kind: "speech_models", ctc, llm }) as const;
+const card = { kind: "card_offered", name: "L4", memory_gb: 24, hourly_price: "$0.80" } as const;
+const OFFERED: SpeechModelsOffered = {
+  kind: "speech_models_offered",
+  usual: sizes("3B", "1B"),
+  pairs: [
+    { kind: "pair_offered", speech_models: sizes("1B", "1B"), cards: [card] },
+    { kind: "pair_offered", speech_models: sizes("1B", "7B"), cards: [] },
+    { kind: "pair_offered", speech_models: sizes("3B", "1B"), cards: [card, card] },
+    { kind: "pair_offered", speech_models: sizes("3B", "7B"), cards: [] },
+  ],
+};
+
+export class PlayedFrontDesk {
+  readonly sessions: SessionsHosted;
+  readonly #isOwnMachine: boolean;
+  readonly #groups: GroupsKept;
+  #marks: readonly SignInMark[] = [SAMS_SIGN_IN];
+  #marksGiven = 1;
+  #refundable: string | null = "$5.00";
+  #refunded: string | null = null;
+
+  readonly #ways: Ways = {
+    see_account: ({ sign_in }) =>
+      sign_in === null ? only(SIGNED_OUT, () => this.#out) : only("shown", () => this.#shown(sign_in)),
+    sign_in: () => [
+      { says: "signed in", answer: () => this.#signIn() },
+      { says: "Google's word isn't taken", answer: () => this.#out },
+    ],
+    sign_out: ({ sign_in }) =>
+      only("signed out", () => {
+        this.#marks = this.#isOwnMachine ? this.#marks : this.#marks.filter((each) => each !== sign_in);
+        return this.#out;
+      }),
+    make_group: ({ name }) => only("made", () => ({ kind: "group_made", group: this.#groups.make(name) })),
+    delete_voice: ({ sign_in, group, voice }) =>
+      this.#shownAfter(sign_in, () => this.#groups.deleteVoice({ group, voice })),
+    say_whose_voice: ({ sign_in, group, voice, mine }) =>
+      this.#shownAfter(sign_in, () => this.#groups.claimVoice({ group, voice }, mine ? "yours" : "nobodys")),
+    remove_member: ({ sign_in, group, account, group_may_go: mayGo }) =>
+      this.#shownAfter(sign_in, () => this.#groups.remove({ group, account, mayGo })),
+    see_speech_models: () =>
+      this.#isOwnMachine
+        ? only("not offered", () => ({ kind: "speech_models_not_offered" }))
+        : only("offered", () => OFFERED),
+    start_session: (asked) => this.#start(asked),
+    follow_start: ({ key }) => {
+      const answer = this.sessions.progress(key);
+      return only(answer.kind.replaceAll("_", " "), () => answer);
+    },
+    end_or_cancel: ({ host_key }) =>
+      only("ended", () => {
+        this.sessions.end(host_key);
+        return { kind: "billing_stopped" };
+      }),
+    become_a_member: ({ guest_key }) => {
+      const group = this.sessions.openTo(guest_key);
+      if (group === null) {
+        return only("refused", () => ({ kind: "membership_refused", why: "Its session is over." }));
+      }
+      return only("a Member now", () => {
+        this.#groups.join(group);
+        return { kind: "became_a_member", group };
+      });
+    },
+    buy: () => [
+      { says: "a checkout", answer: () => ({ kind: "checkout_opened", address: "https://stripe.test" }) },
+      { says: "Stripe is down", answer: () => null },
+    ],
+    refund: ({ sign_in }) =>
+      this.#isHosting()
+        ? only("end the session first", () => ({ kind: "end_session_first" }))
+        : this.#shownAfter(sign_in, () => {
+            this.#refunded = this.#refundable ?? this.#refunded;
+            this.#refundable = null;
+          }),
+    delete_account: () =>
+      this.#isHosting()
+        ? only("end the session first", () => ({ kind: "end_session_first" }))
+        : only("deleted", () => {
+            this.#groups.leaveAll();
+            this.#marks = [];
+            return this.#out;
+          }),
+    see_receipt: ({ host_key }) => {
+      const receipt = this.sessions.receipt(host_key);
+      return only(receipt.kind.replaceAll("_", " "), () => receipt);
+    },
+  };
+
+  constructor({ isOwnMachine, isTranslated }: DeskGiven) {
+    this.#isOwnMachine = isOwnMachine;
+    this.#groups = new GroupsKept({ hasMembers: !isOwnMachine });
+    this.sessions = new SessionsHosted({ costsCredits: !isOwnMachine, isTranslated });
+  }
+
+  waysToAnswer(asked: Asked): readonly Way[] {
+    const mark = "sign_in" in asked ? asked.sign_in : null;
+    return mark === null || this.#marks.includes(mark) ? this.#waysFor(asked) : only(SIGNED_OUT, () => this.#out);
+  }
+
+  mayHappen(): readonly Possible[] {
+    const runsOut = may({ sort: "a sign-in runs out", says: "their sign-in runs out" }, () => {
+      this.#marks = [];
+    });
+    return [
+      ...this.sessions.mayHappen(),
+      ...this.#groups.mayHappen(),
+      ...this.#groups.theirs.flatMap((group) => this.sessions.mayStartElsewhere(group)),
+      ...(this.#marks.length === 0 ? [] : [seldom(runsOut)]),
+    ];
+  }
+
+  get #out(): SignedOut {
+    return this.#isOwnMachine ? { kind: "signed_out", signs_in: { kind: "by_host_link" } } : signedOut;
+  }
+
+  #waysFor<Name extends AskName>(asked: Asked<Name>): readonly Way<Name>[] {
+    const name: Name = asked.kind;
+    return this.#ways[name](asked);
+  }
+
+  #start({ group: wanted, host_key }: Asked<"start_session">): readonly Way<"start_session">[] {
+    const group = this.#groups.theirs.find(({ id }) => id === wanted);
+    if (group === undefined) {
+      return only("not a Member", () => ({ kind: "not_a_member" }));
+    }
+    const on = this.sessions.alreadyOn(group, host_key);
+    return on === null
+      ? [
+          { says: "started", answer: () => this.sessions.start(group, host_key) },
+          { says: "no GPU", answer: () => everyRoomBusy },
+        ]
+      : only(`${on.kind} one already on`, () => on);
+  }
+
+  #isHosting(): boolean {
+    return this.sessions.isHostedBy("this phone", "their other phone");
+  }
+
+  #signIn(): AccountShown {
+    this.#marksGiven += 1;
+    const mark = named<SignInMark>(`sign-in-mark-${this.#marksGiven}`);
+    this.#marks = [...this.#marks, mark];
+    return this.#shown(mark);
+  }
+
+  #shownAfter(mark: SignInMark, does: () => void) {
+    return only("done", () => {
+      does();
+      return this.#shown(mark);
+    });
+  }
+
+  #shown(mark: SignInMark): AccountShown {
+    const { theirs: groups, members, voices } = this.#groups;
+    const shown = samsAccount({
+      sign_in: mark,
+      groups,
+      members,
+      voices,
+      refundable: this.#refundable,
+      refunded: this.#refunded,
+      receipts: this.#refunded === null ? [] : [aReceipt],
+      buy_offers: [{ kind: "buy_offer", pays: "$10", gets: "$8" }],
+    });
+    return this.#isOwnMachine ? { ...shown, money: null } : shown;
+  }
+}

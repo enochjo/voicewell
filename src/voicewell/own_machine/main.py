@@ -129,7 +129,7 @@ def main() -> None:
             finally:
                 for each in following:
                     each.cancel()
-                print("\nEnding, once every remembered voice is saved.", flush=True)
+                print("\nEnding, once the Remembered people are saved.", flush=True)
                 await machine.sessions.stop()
 
     _run_until_stopped(served())

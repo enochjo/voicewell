@@ -4,10 +4,14 @@ import re
 from collections.abc import Iterator, Mapping
 from pathlib import PurePath
 
+from lint.python_shapes import saved_records
+from lint.rules import stands_in
+
 _SETTING = re.compile(r"[A-Z][A-Z\d]*(?:_[A-Z\d]+)+")
 _TOPS = frozenset({"main", "command", "__main__", "adapter"})
 _ANY_FAILURE = "Exception"
 _FEWEST_NAMES = 2
+_TAKES_A_SIGN_OFF = frozenset({"removeprefix", "removesuffix", "strip", "lstrip", "rstrip", "replace"})
 _ONE_PLACE = "Let one place meet it, and give the others its answer"
 _TRIED = "Wrap the work in tried(), of shared/tasks.py"
 
@@ -18,6 +22,7 @@ def kept_twice(python: Mapping[PurePath, str]) -> Iterator[str]:
     yield from _fields_as_text(trees)
     yield from _settings_as_text(trees)
     yield from _failures_met_twice(trees)
+    yield from _numbers_as_text(trees)
 
 
 def _program(path: PurePath) -> str:
@@ -156,3 +161,40 @@ def _failures(handler: ast.ExceptHandler) -> list[str]:
     caught = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
     named = [ast.unparse(each).rpartition(".")[2] for each in caught if each is not None]
     return [name for name in named if name == _ANY_FAILURE or not hasattr(builtins, name)]
+
+
+def _numbers_as_text(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
+    saved = saved_records(trees)
+    for path, tree in trees.items():
+        if path.stem == "adapter" or stands_in(path):
+            continue
+        at_home = {
+            id(node)
+            for record in _classes(tree)
+            if record.name in saved or _writes_itself(record)
+            for node in ast.walk(record)
+        }
+        for node in (each for each in ast.walk(tree) if id(each) not in at_home):
+            match node:
+                case ast.Call(func=ast.Name(id="Decimal" | "int" | "float"), args=[text]) if _had_a_sign(text):
+                    yield (
+                        f"{path}:{node.lineno}: numbers: This reads a number back out of words. Hand over the number "
+                        "itself. Only the class whose __str__ writes it reads what someone typed, and only a saved "
+                        "record reads its own old words"
+                    )
+                case _:
+                    pass
+
+
+def _writes_itself(record: ast.ClassDef) -> bool:
+    return any(isinstance(each, ast.FunctionDef) and each.name == "__str__" for each in record.body)
+
+
+def _had_a_sign(text: ast.expr) -> bool:
+    return any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in _TAKES_A_SIGN_OFF
+        and bool(node.args)
+        for node in ast.walk(text)
+    )

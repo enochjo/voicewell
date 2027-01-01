@@ -7,3 +7,9 @@ invalid:
   - "Live(cost, now)"
   - "life.Gone(now, None, None, now)"
   - "replace(session.stage, credits_low=True)"
+---
+id: stages.of-following
+valid:
+  - "const from = end;"
+invalid:
+  - "let isTouched = false;"

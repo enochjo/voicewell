@@ -16,3 +16,12 @@ rule:
             stopBy: end
             kind: class_pattern
             has: { kind: dotted_name, regex: "^[A-Z][A-Za-z0-9]*$" }
+---
+id: cases.rest
+language: Tsx
+severity: error
+message: This treats every kind it doesn't name alike, so one added later is taken in without a word. Name each, or hand the rest on to a function that does, and tsc asks about the next
+files: ["phone_page/**"]
+rule:
+  kind: switch_default
+  not: { has: { stopBy: end, kind: call_expression } }

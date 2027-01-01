@@ -102,34 +102,6 @@ describe("Starting a session", () => {
   });
 });
 
-describe("Making a Group", () => {
-  test("a Host with no Group makes one, named in any script, and starts the session for it", () => {
-    const none = signedInAsSam({ groups: [] }).page;
-    const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "독서 모임" } as const;
-    const itsGroup = { kind: "group", id: groupId(3), name: "독서 모임" } as const;
-    const naming = { kind: "group_named", name: "독서 모임" } as const;
-    const named = pageAfter(tapped(none, "new_group").page, naming);
-    const unreached = pageAfter(named.page, answered(makeIt, null)).page;
-    const made = pageAfter(named.page, answered(makeIt, { kind: "group_made", group: itsGroup })).page;
-
-    expect(startShown(none)).toMatchObject({
-      group: { opens: "new_group" },
-      problem: null,
-      button: { kind: "start", ready: false },
-    });
-    expect(pageAfter(none, { kind: "group_named", name: "   " }).effects).toEqual([]);
-    expect(named.effects).toEqual([asking(makeIt)]);
-    expect(groupsShown(named.page).making).toBe(true);
-    expect(pageAfter(named.page, naming).effects).toEqual([]);
-    expect(startShown(unreached).problem).toEqual(something);
-    expect(openShown(unreached).panel).toBe("new_group");
-    expect(pageAfter(unreached, naming).effects).toHaveLength(1);
-    expect(startShown(made)).toMatchObject({ group: { name: "독서 모임" }, problem: null });
-    expect(openShown(made).panel).toBeNull();
-    expect(startedOn(made)).toEqual(startingWith(3));
-  });
-});
-
 describe("Start's panel", () => {
   test("Start's panel opens on one thing at a time, and shuts when that is tapped again or chosen in", () => {
     const page = samsPage();
@@ -154,11 +126,7 @@ describe("Start's panel", () => {
       startShown(
         panels.reduce<PageHeld>((soFar, opens) => pageAfter(soFar, { kind: "panel_tapped", opens }).page, samsPage()),
       ).group?.open;
-    expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "new_group")]).toEqual([
-      false,
-      true,
-      true,
-    ]);
+    expect([groupOpenAfter(), groupOpenAfter("groups")]).toEqual([false, true]);
     expect(groupOpenAfter("languages")).toBe(false);
   });
 
@@ -202,18 +170,14 @@ describe("Why a session couldn't start", () => {
     }
   });
 
-  test("what stands in the way now shows in place of why the last start failed, which comes back once it is gone", () => {
+  test("why the last start failed goes while there is no Group, and comes back once there is one or the next start fails", () => {
     const busy = startAnswered(hostStarting().page, everyRoomBusy).page;
-    const named = pageAfter(tapped(busy, "new_group").page, { kind: "group_named", name: "Choir" }).page;
-    const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
-    const unmade = pageAfter(named, answered(makeIt, null)).page;
     const noGroups = pageAfter(busy, answered(seeAccount, samsAccount({ groups: [] }))).page;
-    const again = pageAfter(unmade, { kind: "start_tapped", key: HOST_KEY, at: 0 }).page;
+    const again = pageAfter(busy, { kind: "start_tapped", key: HOST_KEY, at: 0 }).page;
     const busyAgain = startAnswered(again, everyRoomBusy).page;
-    const [failed, unreached, withNoGroup] = [busy, unmade, noGroups].map((page) => startShown(page).problem);
+    const [failed, withNoGroup] = [busy, noGroups].map((page) => startShown(page).problem);
 
-    expect(unreached).toEqual(something);
-    expect(unreached).not.toBe(failed);
+    expect(failed).toEqual(something);
     expect(withNoGroup).toBeNull();
     expect(startShown(pageAfter(noGroups, answered(seeAccount, samsAccount())).page).problem).toBe(failed);
     expect(startShown(busyAgain).problem).toBe(failed);
@@ -230,6 +194,17 @@ describe("Why a session couldn't start", () => {
       button: { ready: true },
     });
     expect(startedOn(after)).toEqual(startingWith(2));
+  });
+
+  test("someone removed from their only Group is told to create one, once their Account shows none", () => {
+    const refused = startAnswered(hostStarting().page, { kind: "not_a_member" }).page;
+    const after = pageAfter(refused, answered(seeAccount, samsAccount({ groups: [] }))).page;
+
+    expect(startShown(after)).toMatchObject({
+      group: { opens: "new_group" },
+      problem: expect.stringMatching(/Member.*Create/),
+      button: { ready: false },
+    });
   });
 });
 

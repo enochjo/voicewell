@@ -85,7 +85,6 @@ describe("A Group's Members", () => {
     expect(made.effects).toEqual([asking(seeAccount)]);
     expect(openShown(pageAfter(made.page, tapGroup).page)).toMatchObject({ panel: "groups", leaf: null });
     expect(startShown(made.page)).toMatchObject({ group: { name: "Choir" }, button: { ready: true } });
-    expect(groupsShown(known).making).toBe(false);
     expect(groupsShown(pageAfter(known, tapGroup).page).others).toEqual([trial, bookClub]);
     expect(panelOn(pageAfter(known, tapGroup).page)).toMatchObject({
       others: [],

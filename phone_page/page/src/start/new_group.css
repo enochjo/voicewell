@@ -1,0 +1,39 @@
+@import "../look/tokens.css";
+
+.new-group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--space-s);
+  margin-top: var(--sentence-before);
+}
+.new-group > .sentence-words,
+.new-group > .sentence-named,
+.new-group > .quiet-line {
+  grid-column: 1 / -1;
+}
+.new-group > .sentence-words {
+  margin-top: 0;
+  font-size: inherit;
+}
+.new-group > .sentence-named {
+  margin-bottom: var(--space-l);
+}
+.new-group .field {
+  display: block;
+  height: auto;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.new-group > .quiet-button {
+  min-height: var(--button);
+  border-radius: var(--button-r);
+}
+.new-group > .quiet-line {
+  margin-top: var(--space-m);
+  text-align: center;
+  text-wrap: balance;
+}

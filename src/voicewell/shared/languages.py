@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-__all__ = ["LANGUAGES", "READABLE", "SPEAKABLE", "Language", "LanguageCode", "may_be_heard"]
+__all__ = ["LANGUAGES", "READABLE", "SPEAKABLE", "Language", "LanguageCode", "SpokenLanguage", "may_be_heard"]
 
 
 type LanguageCode = Literal[
@@ -27,6 +27,7 @@ type LanguageCode = Literal[
     "swh_Latn",
     "yor_Latn",
 ]
+type SpokenLanguage = Literal["eng_Latn", "kor_Hang", "khm_Khmr"]
 
 
 @dataclass(frozen=True)
@@ -64,19 +65,19 @@ LANGUAGES: Mapping[LanguageCode, Language] = {language.code: language for langua
 
 assert set(LANGUAGES) == set(typing.get_args(LanguageCode.__value__)), "each code has its Language, and only those"
 
-_LETTERS_WHEN_SPOKEN: Mapping[LanguageCode, str] = {
+_LETTERS: Mapping[SpokenLanguage, str] = {
     "eng_Latn": "a-z",
     "kor_Hang": r"\uac00-\ud7a3",
     "khm_Khmr": r"\u1780-\u17ff",
 }
 
 READABLE = tuple(language.code for language in _OFFERED)
-SPEAKABLE = tuple(_LETTERS_WHEN_SPOKEN)
+SPEAKABLE = tuple(_LETTERS)
 
 
-def _is_in(language: LanguageCode, *, letter: str) -> bool:
-    return re.fullmatch(f"[{_LETTERS_WHEN_SPOKEN[language]}]", letter.lower()) is not None
+def _is_in(language: SpokenLanguage, *, letter: str) -> bool:
+    return re.fullmatch(f"[{_LETTERS[language]}]", letter.lower()) is not None
 
 
-def may_be_heard(letter: str, *, languages: Sequence[LanguageCode]) -> bool:
+def may_be_heard(letter: str, *, languages: Sequence[SpokenLanguage]) -> bool:
     return (letter.isascii() and not letter.isalpha()) or any(_is_in(language, letter=letter) for language in languages)

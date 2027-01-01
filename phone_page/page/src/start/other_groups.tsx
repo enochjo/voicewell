@@ -33,7 +33,7 @@ function OtherGroups({ others }: { readonly others: NonNullable<GroupsShown["oth
   const { happened } = usePage();
   return (
     <>
-      <p className="quiet-line switch-to">Switch to</p>
+      {others.length === 0 ? null : <p className="quiet-line switch-to">Switch to</p>}
       <div className="swiped">
         <button
           type="button"
