@@ -267,13 +267,13 @@ class Turns:
         self._look_again(turn)
         if was is not None and was.turn != turn:
             self._look_again(was.turn)
+        self._place_what_follows(what.id)
         earlier = {said.heard.id: said.chosen.words for said in self._settled_in(turn) if said.heard.id < what.id}
         self._ask_what_was_said(_Choice(what, heard_in(language, hearings), earlier), turn=turn, language=language)
 
     def _ask_what_was_said(self, choice: _Choice, *, turn: TurnId, language: SpokenLanguage) -> None:
         writer = self._asks.writer
         if writer is None:
-            self._place_what_follows(choice.phrase.id)
             return
         best_last = tuple(
             dict.fromkeys(" ".join([*choice.earlier.values(), each.words]) for each in reversed(choice.hearings))
@@ -318,14 +318,14 @@ class Turns:
         self._place_what_follows(choice.phrase.id)
 
     def _place_what_follows(self, phrase: PhraseId) -> None:
-        turn = self._phrases[phrase].turn
         for other, said in list(self._phrases.items()):
             carries_on = self._carried_on_by(said.heard)
-            if said.turn != turn or carries_on is None or carries_on.after != phrase:
+            if carries_on is None or carries_on.after != phrase:
                 continue
             now = self._turn_of(said.heard)
-            if isinstance(said, _Live) and now != turn:
+            if isinstance(said, _Live) and now != said.turn:
                 self._put_live(other, replace(said, turn=now))
+                self._place_what_follows(other)
 
     def _suggested(self, choice: _Choice, readings: tuple[str, ...] | None) -> None:
         said = self._still_open(choice)

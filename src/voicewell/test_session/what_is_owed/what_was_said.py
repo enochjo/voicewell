@@ -126,13 +126,17 @@ class WhatWasSaid:
         return Phrase(turn, event.words, is_live=is_live, may_change=True, seconds=seconds, is_read=False)
 
     def _turn_of(self, phrase: PhraseId) -> TurnId:
-        before = self._carries_on[phrase]
-        while before is not None and before not in self.phrases:
-            before = self._carries_on[before]
+        before = self._carried_on_by(phrase)
         if before is None:
             return self.phrases[phrase].turn if phrase in self.phrases else self._begun_by(phrase)
         last = self.phrases[before]
         return self._begun_by(phrase) if self._ended_a_turn(last) else last.turn
+
+    def _carried_on_by(self, phrase: PhraseId) -> PhraseId | None:
+        before = self._carries_on[phrase]
+        while before is not None and before not in self.phrases:
+            before = self._carries_on[before]
+        return before
 
     def _begun_by(self, phrase: PhraseId) -> TurnId:
         return self._begun.setdefault(phrase, TurnId(len(self._begun) + 1))
@@ -173,16 +177,23 @@ class WhatWasSaid:
 
     def _stays(self, phrase: PhraseId, words: str) -> AbstractSet[TurnId]:
         self.phrases[phrase] = replace(self.phrases[phrase], words=words, may_change=False)
-        turn = self.phrases[phrase].turn
+        self._place_what_follows(phrase)
+        return self._look_again() | {self.phrases[phrase].turn}
+
+    def _place_what_follows(self, phrase: PhraseId) -> None:
+        turn, placed = self.phrases[phrase].turn, {phrase}
         for other, said in sorted(self.phrases.items()):
-            if other > phrase and said.turn == turn:
-                self.phrases[other] = replace(said, turn=self._turn_of(other))
-        return self._look_again() | {turn}
+            if said.turn == turn or said.is_live:
+                is_next = self._carried_on_by(other) in placed
+                if is_next and (now := self._turn_of(other)) != said.turn:
+                    self.phrases[other] = replace(said, turn=now)
+                    placed.add(other)
 
     def _becomes(self, phrase: PhraseId, now: Phrase | None) -> AbstractSet[TurnId]:
         was = self.phrases.pop(phrase, None)
         if now is not None:
             self.phrases[phrase] = now
+            self._place_what_follows(phrase)
         self._read.pop(phrase, None)
         self._are_looked_into_no_more(phrase)
         return self._look_again() | {each.turn for each in (was, now) if each is not None}
