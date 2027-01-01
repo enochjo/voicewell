@@ -11,6 +11,8 @@ _FAKE = "class FakeBank:\n    def pay(self) -> None: ..."
 _USED = "from bank import Bank\nfrom bank.fake import FakeBank"
 _AT_ONE = "from bank.teller import Bank\nfrom bank.fake import FakeBank"
 _A_BANK: Mapping[str, str] = {"src/b.py": _USED, "src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE}
+_SIZES = "type _Size = Literal['1B', '3B']"
+_STATES = "class _State(Enum):\n    ON = 1\n    OFF = 2"
 _A_TELLER: Mapping[str, str] = {"src/b.py": _AT_ONE, "src/bank/teller.py": _PORT, "src/bank/fake.py": _FAKE}
 
 
@@ -48,6 +50,11 @@ _A_TELLER: Mapping[str, str] = {"src/b.py": _AT_ONE, "src/bank/teller.py": _PORT
             },
         ),
         ("languages", {"src/a.py": "_MARKS = '。、'"}),
+        (
+            "tables",
+            {"src/a.py": _SIZES, "src/x/b.py": "_ROOM: Mapping[_Size, int] = {'1B': 1}"},
+        ),
+        ("tables", {"src/a.py": f"{_STATES}\n_SAYS: dict[_State, str] = {{_State.ON: 'on'}}"}),
         ("fakes", {**_A_BANK, "src/test_a.py": f"{_USED}\n{_FAKE}"}),
         ("fakes", {**_A_TELLER, "src/test_a.py": f"{_AT_ONE}\n{_FAKE}"}),
     ],
@@ -96,6 +103,9 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ({"src/a.py": "def _f(*, one: bool): ..."}, {}),
         ({"src/a.py": "_HostKey = NewType('HostKey', str)\ndef _f(host_key: _HostKey, key: str): ..."}, {}),
         ({"src/a.py": "_MARK = '。'"}, {}),
+        ({"src/a.py": f"{_SIZES}\n_ROOM: Mapping[_Size, int] = {{'1B': 1, '3B': 3}}"}, {}),
+        ({"src/a.py": f"{_SIZES}\n_ROOM: Mapping[str, int] = {{'1B': 1}}"}, {}),
+        ({"src/a.py": f"{_STATES}\n_SAYS: dict[_State, str] = {{_State.ON: 'on', _State.OFF: 'off'}}"}, {}),
         ({**_A_BANK, "src/test_a.py": f"{_USED}\nclass Told: ..."}, {}),
     ],
 )
