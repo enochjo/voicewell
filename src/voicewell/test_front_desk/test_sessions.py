@@ -1,4 +1,5 @@
 from dataclasses import asdict, replace
+from typing import Literal, get_args
 
 import pytest
 
@@ -250,9 +251,12 @@ async def test_a_start_fails_once_runpod_has_left_its_gpu_out_for_2_minutes(v: V
     assert isinstance(await host.follows(FIRST), StartFailed)
 
 
-@pytest.mark.parametrize("seen_by", ["RunPod's list", "a call-in", "a call-in while RunPod is asked"])
+type _SeenBy = Literal["RunPod's list", "a call-in", "a call-in while RunPod is asked"]
+
+
+@pytest.mark.parametrize("seen_by", get_args(_SeenBy.__value__))
 @on_an_evening
-async def test_a_gpu_seen_again_has_2_whole_minutes_more_to_be_left_out(v: Voicewell, seen_by: str) -> None:
+async def test_a_gpu_seen_again_has_2_whole_minutes_more_to_be_left_out(v: Voicewell, seen_by: _SeenBy) -> None:
     host = await hosts_one_out_of_sight_from_5_minutes(v)
     await v.until(7, seconds=45)
     match seen_by:
@@ -262,7 +266,7 @@ async def test_a_gpu_seen_again_has_2_whole_minutes_more_to_be_left_out(v: Voice
             v.runpod.shows(lambda _gpu: None)
         case "a call-in":
             await calls_in_once(v)
-        case _:
+        case "a call-in while RunPod is asked":
             v.runpod.takes(lambda _ask: 20)
             await v.passes(seconds=20)
             await calls_in_once(v)
