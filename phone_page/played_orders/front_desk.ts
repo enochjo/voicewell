@@ -45,6 +45,7 @@ export class PlayedFrontDesk {
   #marksGiven = 1;
   #refundable = 5;
   #refunded = 0;
+  #timesShown = 0;
 
   readonly #ways: Ways = {
     see_account: ({ sign_in }) =>
@@ -193,7 +194,9 @@ export class PlayedFrontDesk {
 
   #shown(mark: SignInMark): AccountShown {
     const { theirs: groups, members, voices } = this.#groups;
+    this.#timesShown += 1;
     const shown = samsAccount({
+      credits: `$${this.#timesShown}.00`,
       sign_in: mark,
       groups,
       members,

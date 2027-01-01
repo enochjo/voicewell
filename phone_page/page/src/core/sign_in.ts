@@ -37,6 +37,7 @@ export interface HostLink {
 }
 
 export interface Account extends Omit<AccountShown, "kind"> {
+  readonly toldAt: number;
   readonly group: Group | null;
   readonly speechModels: SpeechModels | null;
   readonly offered: SpeechModelsOffered | null;

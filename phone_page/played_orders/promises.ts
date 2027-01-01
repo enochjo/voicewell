@@ -215,8 +215,39 @@ const seenOn = (page: PageHeld): string | null =>
       ])
     : null;
 
+const creditsOn = (page: PageHeld) => Number(accountShown(page)?.money?.credits.slice(1) ?? 0);
+
+function neverGoesBack({ before, happening, phone: { page } }: JustHappened): string | null {
+  const [was, now] = [creditsOn(before), creditsOn(page)];
+  return now === 0 || now >= was || isAnswerTo(happening, "refund")
+    ? null
+    : `what was told ${was} times gave way to what was told ${now} times`;
+}
+
+const groupChosenOn = (page: PageHeld) => (isAtStart(page) ? startShown(page).group?.name : undefined);
+
+function keepsGroupsMade(): (just: JustHappened) => string | null {
+  let made = { name: "", at: 0 };
+  return ({ before, happening, phone: { page } }) => {
+    if (happening.kind !== "front_desk_answered") {
+      return null;
+    }
+    const answer = answerTo(happening);
+    if (answer?.kind === "group_made") {
+      made = { name: answer.group.name, at: happening.at };
+    }
+    const now = groupChosenOn(page);
+    const isGone = groupChosenOn(before) === made.name && now !== undefined && now !== made.name;
+    return isGone && answer?.kind === "account_shown" && happening.askedAt < made.at
+      ? `${made.name} gave way to ${now}`
+      : null;
+  };
+}
+
 export class PromisesKept {
   readonly #promises: Readonly<Record<string, (just: JustHappened) => string | null>> = {
+    "An older answer about the Account never undoes a newer one": neverGoesBack,
+    "A Group just made stays chosen when an older answer comes": keepsGroupsMade(),
     "A refusal stays until they tap something": keepsRefusals(),
     "Delete Account never stops over a voice that is gone": deletionGoesOn,
     "A tap opens or shuts what it says": doesWhatItSays,

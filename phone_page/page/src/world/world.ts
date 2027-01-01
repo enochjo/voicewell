@@ -68,8 +68,10 @@ export function hear<Kind extends keyof WindowEventMap>(
 }
 
 function askFrontDesk({ asked, after: wait }: AskEffect, happened: Happened): void {
-  const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: clock.now() });
   const made = () => {
+    const askedAt = clock.now();
+    const answered = (text: string | null) =>
+      happened({ kind: "front_desk_answered", asked, text, askedAt, at: clock.now() });
     const givingUp = new AbortController();
     const stopWaiting = clock.after(ANSWERED_WITHIN_SECONDS, () => givingUp.abort());
     fetch(asks[asked.kind].path, {

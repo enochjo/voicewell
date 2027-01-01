@@ -1,6 +1,14 @@
 import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
 import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./account";
-import { ASKED_AGAIN_AFTER_SECONDS, answerIn, asking, askingLater, onAnswer, SILENT_AFTER_SECONDS } from "./front_desk";
+import {
+  type AnsweredTo,
+  ASKED_AGAIN_AFTER_SECONDS,
+  answerIn,
+  asking,
+  askingLater,
+  onAnswer,
+  SILENT_AFTER_SECONDS,
+} from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
 import { removalHandlers } from "./removal";
@@ -61,9 +69,13 @@ const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAns
   sign_in: afterSignIn,
 };
 
-function afterSignIn(signIn: SignInState, answer: AccountShown | null): SignInStep {
+function afterSignIn(
+  signIn: SignInState,
+  answer: AccountShown | null,
+  to: AnsweredTo<"see_account" | "sign_in">,
+): SignInStep {
   if (answer !== null) {
-    return accountTold(signIn, answer);
+    return accountTold(signIn, answer, to);
   }
   switch (signIn.kind) {
     case "checking":
