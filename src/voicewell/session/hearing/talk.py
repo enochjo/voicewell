@@ -25,9 +25,12 @@ class Talk:
         nobody = torch.zeros(first - self.end, chances.shape[1])
         self._chances = torch.cat([before, nobody, chances])
 
-    def ends_at(self, frame: int) -> None:
-        if self._chances is not None:
-            self._chances = self._chances[: max(0, frame - self._from)]
+    def gives_back(self, *, since: int) -> torch.Tensor:
+        if self._chances is None:
+            return torch.zeros(0, 1)
+        kept = max(0, since - self._from)
+        self._chances, given_back = self._chances[:kept], self._chances[kept:]
+        return given_back
 
     def forget_before(self, frame: int) -> None:
         if self._chances is not None and (gone := min(frame, self.end) - self._from) > 0:

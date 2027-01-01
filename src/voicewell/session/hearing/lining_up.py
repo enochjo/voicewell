@@ -79,8 +79,12 @@ class Lateness:
         return range(self._middle - _MOST_STEPS, self._middle + _MOST_STEPS + 1)
 
     def hears(self, said: torch.Tensor, *, beside: torch.Tensor) -> None:
+        if said.isnan().any() or beside.isnan().any():
+            return
         here, there = _changes(said), _changes(beside)
         likeness = _likeness_of(here[:, None], others=there.unfold(1, here.shape[1], 1)).flip(0)
+        if likeness.max() < _SAME_SOUND:
+            return
         self._likeness = self._likeness * _FADES_EACH_TIME + likeness
         off = self.steps - self._middle
         if abs(off) > _MOST_STEPS // 2:

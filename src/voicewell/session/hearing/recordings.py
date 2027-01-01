@@ -221,7 +221,7 @@ class Recordings:
         if before is not None and self._ear not in {before, None}:
             for recording in self._going.values():
                 if recording is not self._ear and not recording.left and recording.speech.goes_on:
-                    self._tell(recording, recording.speech.stops())
+                    self._tell(recording, recording.stops())
 
     def _heard_best(self, now: float) -> Recording | None:
         ear, may_be = self._ear, [recording for recording in self._going.values() if recording.keeps_up(now)]

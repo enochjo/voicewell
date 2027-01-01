@@ -4,6 +4,7 @@ from collections.abc import Callable
 import torch
 
 from voicewell.session.hearing.clearness import Clearness
+from voicewell.session.hearing.phrases import News
 from voicewell.session.hearing.sound import Sound
 from voicewell.session.hearing.speech import Speech
 from voicewell.session.hearing.talked import WhoTalked
@@ -56,6 +57,12 @@ class Recording:
             chances = chances.clone()
             chances[max(0, ends - step.first_frame) :] = 0.0
         self.to_take.append(WhoTalked(step.first_frame, chances))
+
+    def stops(self) -> News:
+        stopped = self.speech.stops()
+        if len(stopped.given_back.chances):
+            self.to_take.insert(0, stopped.given_back)
+        return stopped.news
 
     def time_of(self, who: WhoTalked) -> float:
         return self._sound.time(who.first + len(who.chances))

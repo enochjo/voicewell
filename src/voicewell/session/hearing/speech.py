@@ -23,6 +23,12 @@ class WordsWanted:
     stops_before: int
 
 
+@dataclass(frozen=True)
+class Stopped:
+    news: News
+    given_back: WhoTalked
+
+
 class Speech:
     def __init__(self, sound: Sound, streaming: Streaming, *, new: Callable[[], PhraseId]) -> None:
         self._sound = sound
@@ -83,11 +89,11 @@ class Speech:
         by = self._streaming.seconds(wanted.first) - wanted.sound.starts_at
         return self._phrases.hears([word.later_by(by) for word in words], heard_to=wanted.heard_to, rests=wanted.rests)
 
-    def stops(self) -> News:
+    def stops(self) -> Stopped:
         self._stops += 1
-        news = self._phrases.stops()
-        self.talk.ends_at(self._phrases.sure_to)
-        return news
+        news, sure_to = self._phrases.stops(), self._phrases.sure_to
+        self._words_heard_to = min(self._words_heard_to, sure_to)
+        return Stopped(news, WhoTalked(sure_to, self.talk.gives_back(since=sure_to)))
 
     @property
     def past(self) -> float:
