@@ -102,6 +102,7 @@ class Suppliers:
     def __init__(self) -> None:
         self.asked: list[httpx2.Request] = []
         self.catalog = [*CATALOG]
+        self.catalog_asked = 0
         self.rents: dict[str, Answered] = {}
         self.gpus: list[dict[str, object]] = [
             a_pod(id="other", name="the owner's own", status="ERROR", gpu={"id": "NVIDIA A40"}),
@@ -156,6 +157,7 @@ class Suppliers:
     def _runpod(self, ask: str, request: httpx2.Request) -> Answered:
         match ask:
             case "GET /v2/catalog/gpus":
+                self.catalog_asked += 1
                 return 200, {"gpus": self.catalog}
             case "POST /v2/pods":
                 rental: Rental = json.loads(request.content)
@@ -361,10 +363,11 @@ async def test_bigger_models_are_asked_of_runpod_with_a_disk_that_holds_them_whi
     offered = await speech_models_offered_to(host)
     prices = {pair.speech_models: pair.cards[0].hourly_price for pair in offered.pairs}
     assert (prices[SpeechModels()], prices[biggest]) == ("$0.26", "$0.60")
+    assert (len(prices), suppliers.catalog_asked) == (16, 1)
     await host.starts(FIRST, biggest)
     await v.until(1)
     (rental,) = suppliers.rentals
-    assert (rental["gpu"]["id"], rental["disk"]) == ("NVIDIA A40", 86)
+    assert (rental["gpu"]["id"], rental["disk"], suppliers.catalog_asked) == ("NVIDIA A40", 86, 2)
 
 
 @on_an_evening
