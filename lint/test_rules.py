@@ -93,6 +93,7 @@ _DESK, _BANK = "src/voicewell/desk/a.py", "src/voicewell/bank/a.py"
 _ENDS = "class A:\n    def end(self): self._ended = True"
 _MEETS = "def f():\n    try:\n        pay()\n    except BankFailed:\n        say()"
 _MEETS_ANY = _MEETS.replace("BankFailed", "(Exception, ValueError)")
+_READS = "return Decimal(shown.removeprefix('$'))"
 _PASSES_ON = _MEETS.replace("say()", "raise Refused from None")
 
 
@@ -111,6 +112,12 @@ _PASSES_ON = _MEETS.replace("say()", "raise Refused from None")
         ([], {_DESK: "_A = {'HOST_KEY': 1}", "src/voicewell/desk/b.py": "def f(given): return given['HOST_KEY']"}),
         (["failures"], {_DESK: _MEETS, "src/voicewell/desk/b.py": _MEETS}),
         (["failures"], {_DESK: f"{_MEETS_ANY}\n{_MEETS_ANY}"}),
+        (["numbers"], {_DESK: f"def dollars(shown):\n    {_READS}"}),
+        (["numbers"], {_DESK: f"class Cents:\n    def typed(shown):\n        {_READS}"}),
+        ([], {_DESK: f"class Cents:\n    def __str__(self): ...\n    def typed(shown):\n        {_READS}"}),
+        ([], {_DESK: f"class Old:\n    def price(self, shown):\n        {_READS}\n_a = read_any_version(kept, Old)"}),
+        ([], {"src/voicewell/bank/adapter.py": f"def dollars(shown):\n    {_READS}"}),
+        ([], {_DESK: "def whole(typed):\n    return int(typed)"}),
         ([], {_DESK: "class A:\n    class B:\n        def end(self): self._ended = True"}),
         ([], {_DESK: "_A = failed.code == 'NOT_FOUND'", _BANK: "_B = failed.code == 'NOT_FOUND'"}),
         ([], {_DESK: _MEETS, _BANK: _MEETS}),

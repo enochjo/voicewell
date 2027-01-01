@@ -34,7 +34,7 @@ def misshapes(
     yield from _second_fakes(trees, tests)
     yield from _ids_as_plain_values(trees)
     yield from _tables_with_gaps(trees)
-    saved = _saved_records(trees)
+    saved = saved_records(trees)
     for path, tree in shipped.items():
         yield from _left_out_inputs(path, tree)
         yield from _left_out_fields(path, tree, saved)
@@ -313,7 +313,7 @@ def _is_a_default(value: ast.expr) -> bool:
     return True
 
 
-def _saved_records(trees: Mapping[PurePath, ast.Module]) -> set[str]:
+def saved_records(trees: Mapping[PurePath, ast.Module]) -> set[str]:
     types = {
         name: node
         for tree in trees.values()
