@@ -1,5 +1,6 @@
 import secrets
 from base64 import b64decode
+from collections import deque
 from collections.abc import Callable
 
 from voicewell.hosting.groups import AccountId, Group, Groups
@@ -14,7 +15,21 @@ from voicewell.hosting.page_asks import (
 )
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionKeys
 
-__all__ = ["let_in", "make_keys", "start_for"]
+__all__ = ["EndedBeforeStart", "let_in", "make_keys", "start_for"]
+
+_ENDED_KEPT = 10_000
+
+
+class EndedBeforeStart:
+    def __init__(self) -> None:
+        self._keys: deque[HostKey] = deque(maxlen=_ENDED_KEPT)
+
+    def add(self, host_key: HostKey) -> None:
+        if _is_a_key(host_key):
+            self._keys.append(host_key)
+
+    def __contains__(self, host_key: HostKey) -> bool:
+        return host_key in self._keys
 
 
 def start_for(

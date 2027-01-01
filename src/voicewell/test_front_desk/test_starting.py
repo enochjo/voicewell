@@ -463,6 +463,23 @@ async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothi
 
 
 @on_an_evening
+async def test_a_start_that_comes_after_its_own_end_begins_nothing(v: Voicewell) -> None:
+    host = await v.host()
+    await host.ends(FIRST)
+    await host.starts(FIRST)
+    assert await host.follows(FIRST) == SessionOver(was_live=False)
+    await v.until(1)
+    assert v.runpod.gpus == []
+
+    await host.starts(SECOND)
+    await v.until(3)
+    assert isinstance(await host.follows(SECOND), Ready)
+    await host.starts(FIRST)
+    assert await host.follows(FIRST) == SessionOver(was_live=False)
+    assert len(v.runpod.gpus) == 1
+
+
+@on_an_evening
 async def test_a_cancelled_start_costs_the_minutes_begun_though_its_gpu_takes_long_to_end(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = NEVER

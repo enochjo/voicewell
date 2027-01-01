@@ -245,14 +245,14 @@ export class PromisesKept {
       : null;
   }
 
-  brokenOnceAllWentWell({ page, shutBeforeAnEnd }: PhoneNow, sessions: SessionsHosted): Broken | null {
+  brokenOnceAllWentWell({ page }: PhoneNow, sessions: SessionsHosted): Broken | null {
     const waits = waitsFor(page);
     if (waits !== null) {
       return { promise: "Once all goes well, nothing is waited for", saw: `the page still waits for ${waits}` };
     }
-    return isAtStart(page) && !shutBeforeAnEnd && sessions.isHostedBy("this phone")
+    return isAtStart(page) && sessions.isHostedBy("this phone")
       ? {
-          promise: "Nobody pays for a session they left, unless they shut the page before it could say so",
+          promise: "Nobody pays for a session they left",
           saw: "Start, with their session going on",
         }
       : null;

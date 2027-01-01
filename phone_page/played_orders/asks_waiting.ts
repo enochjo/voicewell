@@ -22,7 +22,6 @@ const isAnEnd = ({ kind }: Asked) => kind === "end_or_cancel";
 
 export class AsksWaiting {
   now = 0;
-  shutBeforeAnEnd = false;
   readonly #desk: PlayedFrontDesk;
   readonly #happened: Happened;
   #waiting: readonly Waiting[] = [];
@@ -54,7 +53,6 @@ export class AsksWaiting {
         this.#desk.waysToAnswer(asked)[0]?.answer();
       }
     }
-    this.shutBeforeAnEnd ||= this.#dues.some(({ comes }) => comes.kind === "ask" && isAnEnd(comes.asked));
     this.#waiting = [];
     this.#dues = [];
   }

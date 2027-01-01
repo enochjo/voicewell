@@ -155,6 +155,10 @@ export class PlayedFrontDesk {
     if (group === undefined) {
       return only("not a Member", () => ({ kind: "not_a_member" }));
     }
+    const over = this.sessions.endedBeforeStart(group, host_key);
+    if (over !== null) {
+      return only("ended before it started", () => over);
+    }
     const on = this.sessions.alreadyOn(group, host_key);
     return on === null
       ? [

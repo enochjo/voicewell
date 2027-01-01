@@ -82,6 +82,18 @@ const buyingDuringARefund: Cast = {
   ],
   orders: 200,
 };
+const cancellingEarly: Cast = {
+  ...host,
+  who: "A Host whose Cancel overtakes their start",
+  begins: [
+    "see account: shown",
+    "they tap Start session",
+    "they tap Cancel",
+    "end or cancel: ended",
+    "they tap Start session",
+  ],
+  orders: 200,
+};
 const guestOfOwnMachine: Cast = {
   ...guest,
   who: "A Guest of someone's own machine, in a session",
@@ -105,6 +117,7 @@ export const CASTS = [
   atTheirAccount,
   amongThoseRemembered,
   buyingDuringARefund,
+  cancellingEarly,
   guest,
   guestWithAccount,
   hostOfOwnMachine,

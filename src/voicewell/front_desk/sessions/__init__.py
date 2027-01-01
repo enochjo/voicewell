@@ -15,7 +15,7 @@ from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings
 from voicewell.gpus import NO_GPU_AVAILABLE, Card, card_shown
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, Groups
-from voicewell.hosting.letting_in import let_in
+from voicewell.hosting.letting_in import EndedBeforeStart, let_in, make_keys
 from voicewell.hosting.page_asks import (
     AllRoomsBusy,
     CardOffered,
@@ -102,6 +102,7 @@ class Sessions:
         self._rentals = rentals
         self._clock = clock
         self._kept = KeptSessions(database, tabs, clock)
+        self._ended_before_start = EndedBeforeStart()
         self._alarms = Alarms()
         self._working = Working(self._kept, rentals, clock, alarms=self._alarms)
         self.calling_in = _CallingIn(self._kept, self._alarms, groups)
@@ -120,6 +121,8 @@ class Sessions:
             known = self._kept.with_key(host_key)
             if known is not None:
                 return _yours(known, host_key)
+            if host_key in self._ended_before_start:
+                return let_in(host_key, make_keys(host_key), group, costs_credits=True)
             on = self._kept.on_the_way_or_live()
             for session in on:
                 if session.group.id == group.id:
@@ -130,8 +133,8 @@ class Sessions:
             started = self._kept.add(host, group, host_key, speech_models=speech_models)
             if why is not None:
                 self._kept.change(started.number, life.NeverBegun(why))
-                return _yours(started, host_key)
-        self._working.begin(started)
+        if why is None:
+            self._working.begin(started)
         return _yours(started, host_key)
 
     async def speech_models_offered(self) -> SpeechModelsOffered:
@@ -168,7 +171,9 @@ class Sessions:
 
     def end(self, host_key: HostKey) -> None:
         session = self._kept.with_host_key(host_key)
-        if session is not None:
+        if session is None:
+            self._ended_before_start.add(host_key)
+        else:
             self._end(session.number)
 
     def group_open_to(self, guest_key: GuestKey) -> Group | None:

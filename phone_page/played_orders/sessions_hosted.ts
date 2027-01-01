@@ -29,19 +29,28 @@ const ELSEWHERE = [
   { by: "their other phone", hostKey: named<HostKey>("other-host-key"), guestKey: named<GuestKey>("other-guest-key") },
 ] as const;
 
+const guestOf = (hostKey: HostKey) => named<GuestKey>(`guest-of-${hostKey}`);
+
 const isOn = ({ stage }: Hosted) => stage === "renting" || stage === "setting_up" || stage === "live";
 
 export class SessionsHosted {
   readonly #given: SessionsGiven;
   #all: readonly Hosted[] = [];
+  #endedBeforeStart: readonly HostKey[] = [];
 
   constructor(given: SessionsGiven) {
     this.#given = given;
   }
 
   start(group: Group, hostKey: HostKey): YourSession {
-    const guestKey = named<GuestKey>(`guest-of-${hostKey}`);
+    const guestKey = guestOf(hostKey);
     return this.#yours(hostKey, this.#add({ by: "this phone", group, hostKey, guestKey }));
+  }
+
+  endedBeforeStart(group: Group, hostKey: HostKey): YourSession | null {
+    return this.#endedBeforeStart.includes(hostKey)
+      ? this.#yours(hostKey, { hostKey, guestKey: guestOf(hostKey), group })
+      : null;
   }
 
   alreadyOn(group: Group, hostKey: HostKey): YourSession | null {
@@ -76,7 +85,9 @@ export class SessionsHosted {
 
   end(hostKey: HostKey): void {
     const ending = this.#all.find((each) => each.hostKey === hostKey);
-    if (ending !== undefined && isOn(ending)) {
+    if (ending === undefined) {
+      this.#endedBeforeStart = [...this.#endedBeforeStart, hostKey];
+    } else if (isOn(ending)) {
       this.#change(ending, { stage: "leaving" });
       ending.talk.ends();
     }
@@ -165,7 +176,7 @@ export class SessionsHosted {
     return this.#all.find((each) => isOn(each) && each.group.id === id);
   }
 
-  #yours(key: SessionKey, { hostKey, guestKey, group }: Hosted): YourSession {
+  #yours(key: SessionKey, { hostKey, guestKey, group }: Pick<Hosted, "hostKey" | "guestKey" | "group">): YourSession {
     const its = { guest_key: guestKey, group_name: group.name } as const;
     return key === hostKey
       ? { kind: "hosting", host_key: hostKey, costs_credits: this.#given.costsCredits, ...its }
