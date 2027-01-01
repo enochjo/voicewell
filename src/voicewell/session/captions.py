@@ -110,44 +110,50 @@ class _Caption:
 _NOTHING_YET = _Caption(None, None, ())
 
 
+@dataclass(frozen=True)
+class _BubbleRead:
+    language: LanguageCode
+    is_awaited: bool
+    shown: Bubble | None
+
+
 class _BubblesRead:
     def __init__(self, reader: Reader, language: LanguageCode, turns: Iterable[TurnId]) -> None:
         self.language = language
         self._reader = reader
-        self._read_in = dict.fromkeys(turns, language)
-        self._awaited = set[TurnId]()
-        self._shown: dict[TurnId, Bubble] = {}
+        self._bubbles = {turn: _BubbleRead(language, is_awaited=False, shown=None) for turn in turns}
 
-    def move_to(self, language: LanguageCode, *, still_to_come: AbstractSet[TurnId]) -> AbstractSet[TurnId]:
-        unfinished = {turn for turn, bubble in self._shown.items() if bubble.progress != "written"}
-        not_yet_come = {turn for turn in self._awaited if self._read_in[turn] != self.language}
+    def move_to(self, language: LanguageCode, *, still_to_come: AbstractSet[TurnId]) -> Sequence[TurnId]:
+        for turn, bubble in self._bubbles.items():
+            unfinished = bubble.shown is not None and bubble.shown.progress != "written"
+            not_yet_come = bubble.is_awaited and bubble.language != self.language
+            self._bubbles[turn] = replace(bubble, is_awaited=unfinished or not_yet_come or turn in still_to_come)
         self.language = language
-        self._awaited = unfinished | not_yet_come | (still_to_come & self._read_in.keys())
-        return self._awaited
+        return [turn for turn, bubble in self._bubbles.items() if bubble.is_awaited]
 
     def waits_for(self, turn: TurnId, language: LanguageCode) -> bool:
-        return language == self.language and (turn in self._awaited or self._read_in.get(turn) == language)
+        bubble = self._bubbles.get(turn)
+        return bubble is not None and language == self.language and (bubble.is_awaited or bubble.language == language)
 
     def follow(self, turn: TurnId) -> None:
-        self._read_in.setdefault(turn, self.language)
-        self._awaited.add(turn)
+        bubble = self._bubbles.get(turn, _BubbleRead(self.language, is_awaited=True, shown=None))
+        self._bubbles[turn] = replace(bubble, is_awaited=True)
 
     def show(self, turn: TurnId, in_language: Callable[[LanguageCode], Bubble]) -> None:
-        if turn not in self._read_in:
+        was = self._bubbles.get(turn)
+        if was is None:
             return
-        bubble = in_language(self._read_in[turn])
-        if turn in self._awaited:
+        language, shown = was.language, in_language(was.language)
+        if was.is_awaited:
             awaited = in_language(self.language)
-            if _gives_way(bubble, to=awaited):
-                self._read_in[turn], bubble = self.language, awaited
-        if self._shown.get(turn) != bubble:
-            self._shown[turn] = bubble
-            self._reader.tell(bubble)
+            if _gives_way(shown, to=awaited):
+                language, shown = self.language, awaited
+        self._bubbles[turn] = replace(was, language=language, shown=shown)
+        if shown != was.shown:
+            self._reader.tell(shown)
 
     def drop(self, turn: TurnId) -> None:
-        if self._read_in.pop(turn, None) is not None:
-            self._awaited.discard(turn)
-            self._shown.pop(turn, None)
+        if self._bubbles.pop(turn, None) is not None:
             self._reader.tell(BubbleGone(turn))
 
 

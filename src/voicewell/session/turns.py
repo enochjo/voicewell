@@ -21,7 +21,7 @@ from voicewell.session.spoken_words import letters, shared_out
 from voicewell.session.turn_ends import End, ends_with_a_pause, longest_it_may_be
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import SpokenLanguage
 from voicewell.shared.voiceprints import direction
 
 __all__ = ["TURNS_BEFORE", "Settled", "TurnNow", "Turns"]
@@ -32,7 +32,7 @@ _A_READING_GAINS_PER_LETTER = 1.0
 
 @dataclass(frozen=True)
 class Settled:
-    language: LanguageCode
+    language: SpokenLanguage
     said: Said
     phrases: Mapping[PhraseId, str]
     or_perhaps: tuple[str, ...]
@@ -270,7 +270,7 @@ class Turns:
         earlier = {said.heard.id: said.chosen.words for said in self._settled_in(turn) if said.heard.id < what.id}
         self._ask_what_was_said(_Choice(what, heard_in(language, hearings), earlier), turn=turn, language=language)
 
-    def _ask_what_was_said(self, choice: _Choice, *, turn: TurnId, language: LanguageCode) -> None:
+    def _ask_what_was_said(self, choice: _Choice, *, turn: TurnId, language: SpokenLanguage) -> None:
         writer = self._asks.writer
         if writer is None:
             self._place_what_follows(choice.phrase.id)

@@ -9,3 +9,11 @@ invalid:
   - "match told:\n    case Bubble():\n        show(told)\n    case _:\n        show_other(told)"
   - "match told:\n    case Bubble() as bubble:\n        show(bubble)\n    case _:\n        pass"
   - "match told:\n    case Bubble() | Corrected():\n        show(told)\n    case BubbleGone(id):\n        drop(id)\n    case _:\n        return None"
+---
+id: cases.rest
+valid:
+  - "switch (told.kind) { case 'bubble': return show(told); case 'gone': return null; }"
+  - "switch (told.kind) { case 'bubble': return show(told); default: return toldElsewhere(told); }"
+invalid:
+  - "switch (told.kind) { case 'bubble': return show(told); default: return null; }"
+  - "switch (told.kind) { case 'bubble': show(told); break; default: break; }"

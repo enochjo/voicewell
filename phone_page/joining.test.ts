@@ -5,6 +5,7 @@ import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
 import { pageAfter } from "./page/src/core/whole_page";
 import {
+  answered,
   asking,
   askingForTheMic,
   bubbleOf,
@@ -40,7 +41,9 @@ import {
   putRight,
   readyToRecord,
   recording,
+  samsAccount,
   samsPage,
+  seeAccount,
   settingUpFor,
   something,
   start,
@@ -199,11 +202,13 @@ describe("Losing the connection", () => {
     expect(startUpShown(told(host, [letIn]).page, 0)).toMatchObject({ kind: "ready" });
   });
 
-  test("a session that ended while the phone was away says so, on Start for its Host", () => {
+  test("a session that ended while the phone was away says so, on Start for its Host, in a Group or not", () => {
     const hosts = progressed(dropped(hostRecording().page).page, isOver).page;
+    const inNoGroup = pageAfter(hosts, answered(seeAccount, samsAccount({ groups: [] }))).page;
     const guests = progressed(dropped(guestRecording()).page, isOver).page;
 
     expect(startShown(hosts).problem).toEqual(something);
+    expect(startShown(inNoGroup).problem).toBe(startShown(hosts).problem);
     expect(endOn(guests).line).toBe(endOn(told(guestRecording(), [{ kind: "session_ended" }]).page).line);
   });
 });

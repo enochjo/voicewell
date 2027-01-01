@@ -67,7 +67,7 @@ class TestAnOpenAiCompatibleServer:
 
             assert shown(host) == [caption]
 
-        assert any(f"Say the newest turn in {named.capitalize()}" in each.content.decode() for each in asked)
+        assert any(named.capitalize() in each.content.decode() for each in asked)
 
     @pytest.mark.parametrize(
         "wrapped",

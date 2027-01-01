@@ -40,10 +40,15 @@ interface Removal {
   readonly stage: "waiting" | "asking" | "unreached";
 }
 
+export type StartProblem =
+  | { readonly kind: "start_failed"; readonly why: string }
+  | { readonly kind: "not_a_member" }
+  | { readonly kind: "session_ended" };
+
 export interface AtStart {
   readonly kind: "start";
   readonly speaks: LanguageCode | null;
-  readonly problem: string | null;
+  readonly problem: StartProblem | null;
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
   readonly removal: Removal | null;

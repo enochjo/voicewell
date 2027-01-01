@@ -11,11 +11,12 @@ from lint.between_files import (
 )
 from lint.database_waits import waits
 from lint.decision_records import misdirections
+from lint.exact_wording import wordings_expected
 from lint.files import TOP, is_generated, is_shell, listed
 from lint.import_graph import misplaced
 from lint.one_place import kept_twice
 from lint.python_shapes import misshapes
-from lint.rules import comments_below_the_top, is_test, refusals
+from lint.rules import comments_below_the_top, is_test, refusals, stands_in
 from lint.waiting import decides_and_waits
 
 
@@ -43,6 +44,16 @@ def _breaches() -> Iterator[str]:
     yield from decides_and_waits(python)
     yield from misdirections(_read(guides), every)
     yield from misplaced(python)
+    yield from wordings_expected(
+        {path: body for path, body in written.items() if is_test(path) and path.name != "fake.py"},
+        source={path: body for path, body in written.items() if _says_something_to_people(path)},
+    )
+
+
+def _says_something_to_people(path: PurePath) -> bool:
+    if path.is_relative_to("phone_page/page"):
+        return path.suffix in {".ts", ".tsx", ".html"}
+    return path.suffix in {".py", ".html"} and not stands_in(path)
 
 
 def _read(paths: Sequence[PurePath]) -> dict[PurePath, str]:

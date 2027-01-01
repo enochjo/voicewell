@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from voicewell.benchmark import MicOff, RoomPhone, Stopped
-from voicewell.shared.languages import SPEAKABLE, LanguageCode
+from voicewell.shared.languages import SPEAKABLE, SpokenLanguage
 
 __all__ = ["Line", "Person", "Script", "read_script"]
 
@@ -11,7 +11,7 @@ __all__ = ["Line", "Person", "Script", "read_script"]
 @dataclass(frozen=True)
 class Person:
     name: str
-    language: LanguageCode
+    language: SpokenLanguage
     sounds_like: str
     by_phone: int
 

@@ -8,7 +8,7 @@ from voicewell.session.ids import PhraseId
 from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import LanguageCode, SpokenLanguage
 from voicewell.test_session.played_orders.events import (
     Forgetting,
     How,
@@ -70,7 +70,7 @@ class HeldAsks:
         _heard: Heard,
         readings: Sequence[str],
         *,
-        language: LanguageCode,
+        language: SpokenLanguage,
         then: Callable[[Sequence[HeardAs] | None], None],
     ) -> None:
         self._hold(

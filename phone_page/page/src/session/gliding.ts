@@ -2,7 +2,7 @@ import type { Timed } from "../look/hooks/looks";
 import { timed, timedAfter } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
-import { bubbleOf, isMarkedAs, partIn, partsIn, rowAround, rowsOf, type SlidingPart } from "./session_parts";
+import { isMarkedAs, partIn, partsIn, rowAround, rowsOf, type SlidingPart } from "./session_parts";
 
 export const GLIDES = timed("--motion-glide", "--ease-gliding");
 const CLOSES_THE_GAP = timedAfter({ waits: "--motion-gap-waits", lasts: "--motion-glide" }, "--ease-gliding");
@@ -75,19 +75,10 @@ export function laidFrom(from: number, rows: Rows): Laid {
   return { from, rows, insides: new Map(near.flatMap(([row]) => insideOf(row).map((inside) => [row, inside]))) };
 }
 
-export function movedDown(row: HTMLElement, { was, rows }: { readonly was: Laid; readonly rows: Rows }): number {
-  const [before, now] = [was.rows.get(row), rows.get(row)];
-  const [inside] = insideOf(row);
-  return before === undefined || now === undefined
-    ? 0
-    : now.top - before.top + cameAbove({ was: was.insides.get(row), now: inside });
-}
-
-export function foundAgain(laid: Laid, rows: Rows): Laid {
-  const now = new Map([...rows.keys()].map((row) => [bubbleOf(row) ?? row, row]));
-  const again = <Kept>(were: ReadonlyMap<HTMLElement, Kept>) =>
-    new Map([...were].map(([row, kept]) => [now.get(bubbleOf(row) ?? row) ?? row, kept]));
-  return { ...laid, rows: again(laid.rows), insides: again(laid.insides) };
+export function wordsDown(row: HTMLElement): number {
+  const bubble = partIn(row, "bubble");
+  const said = bubble === null ? null : partIn(bubble, "said");
+  return bubble === null || said === null ? 0 : said.getBoundingClientRect().top - bubble.getBoundingClientRect().top;
 }
 
 const cameAbove = ({ was, now }: { readonly was: Inside | undefined; readonly now: Inside | undefined }) =>
@@ -99,8 +90,7 @@ function insideOf(row: HTMLElement): readonly Inside[] {
     return [];
   }
   const { top, right, width } = bubble.getBoundingClientRect();
-  const said = partIn(bubble, "said");
-  const words = said === null ? 0 : said.getBoundingClientRect().top - top;
+  const words = wordsDown(row);
   const late = lateNow(row).parts;
   const parts = partsIn(bubble, SLIDING).map((part) => {
     const is = part.getBoundingClientRect();
