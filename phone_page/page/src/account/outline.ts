@@ -54,7 +54,11 @@ interface Corner {
 }
 
 function turn({ x, y, round, from, to }: Corner): string {
-  const along = ([right, down]: Corner["from"], by: number) => `${x + right * by} ${y + down * by}`;
-  const handle = round * (1 - QUARTER_CIRCLES_HANDLE);
-  return `L ${along(from, round)} C ${along(from, handle)} ${along(to, handle)} ${along(to, round)}`;
+  const at = ([right, down]: Corner["from"]) => `${x + right} ${y + down}`;
+  const reach = ([right, down]: Corner["from"]) => ({
+    edge: at([right * round, down * round]),
+    handle: at([right * round * (1 - QUARTER_CIRCLES_HANDLE), down * round * (1 - QUARTER_CIRCLES_HANDLE)]),
+  });
+  const [starts, ends] = [reach(from), reach(to)];
+  return `L ${starts.edge} C ${starts.handle} ${ends.handle} ${ends.edge}`;
 }

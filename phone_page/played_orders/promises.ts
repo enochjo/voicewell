@@ -6,7 +6,7 @@ import { menuShown } from "../page/src/core/menu";
 import type { MenuRow, StartOpen } from "../page/src/core/place";
 import { sessionShown } from "../page/src/core/session";
 import { speechModelsShown } from "../page/src/core/speech_models";
-import { groupsShown, openShown, startShown } from "../page/src/core/start";
+import { groupsShown, newGroupShown, openShown, startShown } from "../page/src/core/start";
 import type { TurnId } from "../page/src/wire/session_messages";
 import { answerTo, isAnswerTo, type OpensOrShuts, opensOrShuts } from "./happenings";
 import type { JustHappened, OpenedAgain, PhoneNow } from "./phone";
@@ -54,9 +54,9 @@ function isPanelThere(page: PageHeld, panel: StartOpen): boolean {
     case "groups":
       return leaf === "groups" || groupsShown(page).others !== null;
     case "new_group":
-      return leaf === panel;
+      return newGroupShown(page) !== null;
     case "account":
-      return startShown(page).heading === "account" && accountShown(page) !== null;
+      return accountShown(page) !== null && startShown(page).button === null;
   }
 }
 
@@ -67,7 +67,9 @@ function hasDone(
   switch (happening.kind) {
     case "panel_tapped": {
       const { panel } = openShown(now);
-      return openShown(before).panel === happening.opens || (panel === happening.opens && isPanelThere(now, panel));
+      return openShown(before).panel === happening.opens
+        ? panel === null
+        : panel === happening.opens && isPanelThere(now, panel);
     }
     case "account_row_tapped": {
       const { row } = openShown(now);

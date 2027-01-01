@@ -40,13 +40,13 @@ const whileHosting = { kind: "end_session_first" } as const;
 describe("The Account's card", () => {
   const accountTap = { kind: "panel_tapped", opens: "account" } as const;
 
-  test("while the Account is open, its heading stands in place of the Group's, and nothing starts a session", () => {
+  test("while the Account is open, nothing starts a session, and another tap brings Start back as it was", () => {
     const busy = startAnswered(hostStarting().page, everyRoomBusy).page;
     const open = pageAfter(busy, accountTap).page;
 
-    expect(startShown(open)).toMatchObject({ heading: "account", problem: null, button: null });
+    expect(startShown(open)).toMatchObject({ problem: null, button: null });
     expect(pageAfter(open, accountTap).page).toEqual(busy);
-    expect(startShown(busy)).toMatchObject({ heading: "group", problem: something, button: { ready: true } });
+    expect(startShown(busy)).toMatchObject({ problem: something, button: { ready: true } });
   });
 
   test("a last session still ending is told of while the Account is open", () => {

@@ -27,7 +27,6 @@ export function SentencePlace({
   const place = useRef<HTMLElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const says = useRef<HTMLParagraphElement>(null);
-  const [drawnButton] = useKeptUntilGone(button);
   const aboveTheEnd = () =>
     says.current === null || end.current === null
       ? 0
@@ -63,7 +62,7 @@ export function SentencePlace({
           </p>
         )}
         <GivesWay named="place-button" gone={button === null}>
-          {drawnButton}
+          {button}
         </GivesWay>
       </div>
     </main>
@@ -80,10 +79,11 @@ function GivesWay({
   readonly children: ReactNode;
 }) {
   const part = useRef<HTMLDivElement>(null);
+  const [drawn] = useKeptUntilGone(gone ? null : children);
   useChanged(part, { look: "opacity", ...(gone ? GIVES_WAY : TAKES_OVER), there: null }, gone);
   return (
     <div className={gone ? `${named} gone` : named} inert={gone} ref={part}>
-      {children}
+      {drawn}
     </div>
   );
 }

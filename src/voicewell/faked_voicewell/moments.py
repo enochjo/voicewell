@@ -213,6 +213,15 @@ async def _group_panel(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGen
 
 
 @asynccontextmanager
+async def _naming_a_group(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _start(voicewell, phone):
+        await phone.taps(GROUP)
+        await phone.taps("Create Group")
+        await phone.sees("Create a Group called")
+        yield
+
+
+@asynccontextmanager
 async def _groups_remember(voicewell: ServedVoicewell, phone: HeldPhone, *groups: str) -> AsyncGenerator[None, None]:
     for group in await _has_groups(voicewell, *groups):
         voicewell.remembers(group, _REMEMBERED[group.name])
@@ -324,6 +333,7 @@ MOMENTS: Mapping[str, _Opened] = {
     "Start failed": _on_the_website(_start_failed),
     "Group panel": _on_the_website(_group_panel),
     "More Groups than fit": _on_the_website(_many_groups),
+    "Naming a Group": _on_the_website(_naming_a_group),
     "Account": _on_the_website(_account),
     "Remembered people": _on_the_website(_remembered_people),
     "Which one is you": _on_the_website(_which_one_is_you),

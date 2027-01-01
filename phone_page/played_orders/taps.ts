@@ -14,7 +14,7 @@ import type { RemovalShown } from "../page/src/core/removal";
 import { sessionShown } from "../page/src/core/session";
 import type { GoogleButtonShown } from "../page/src/core/sign_in";
 import { speechModelsShown } from "../page/src/core/speech_models";
-import { groupsShown, openShown, startShown } from "../page/src/core/start";
+import { groupsShown, newGroupShown, openShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
 import type { HostKey } from "../page/src/wire/keys";
 import type { LanguageCode } from "../page/src/wire/session_messages";
@@ -75,17 +75,26 @@ function googleTaps({ stage }: GoogleButtonShown): readonly Tap[] {
 
 const panelTap = (opens: StartOpen, says: string) => tap(says, { kind: "panel_tapped", opens });
 
+const NEW_GROUP_TAPS: readonly Tap[] = [
+  panelTap("new_group", "Cancel"),
+  ...["Choir", " "].map((name) => tap(`Create, named “${name}”`, { kind: "group_named", name })),
+];
+
 function startTaps(on: TappedOn): readonly Tap[] {
   const standing = removalsOn(on.page).find(({ stage }) => stage !== "offered");
   const taps = [
     ...when(accountShown(on.page) !== null, panelTap("account", "the Account")),
-    ...UNDER_HEADING[startShown(on.page).heading](on),
+    ...(openShown(on.page).panel === "account" ? accountTaps(on) : groupTaps(on)),
   ];
   return standing === undefined ? taps : taps.map((each) => leaving(standing, each));
 }
 
 const groupTaps: TapsOn = (on) => {
   const { page } = on;
+  const newGroup = newGroupShown(page);
+  if (newGroup !== null) {
+    return when(!newGroup.making, ...NEW_GROUP_TAPS);
+  }
   const { group, button } = startShown(page);
   const { leaf } = openShown(page);
   const { others } = groupsShown(page);
@@ -160,11 +169,6 @@ function modelsTaps(page: PageHeld): readonly Tap[] {
 
 const IN_PANEL: Readonly<Record<NonNullable<ReturnType<typeof openShown>["leaf"]>, TapsOn>> = {
   groups: ({ page }) => removalTaps(memberRemovals(page)),
-  new_group: ({ page }) =>
-    when(
-      !groupsShown(page).making,
-      ...["Choir", " "].map((name) => tap(`Create, named “${name}”`, { kind: "group_named", name })),
-    ),
   rows: (on) => [...when(openShown(on.page).panel === "languages", ...languageTaps(on)), ...modelsTaps(on.page)],
 };
 
@@ -176,11 +180,6 @@ const accountTaps: TapsOn = ({ page }) => {
     ...rows.map(({ row }) => tap(`the row ${row.replaceAll("_", " ")}`, { kind: "account_row_tapped", row })),
     ...rows.filter(({ row }) => row === open).flatMap(({ holds }) => holds),
   ];
-};
-
-const UNDER_HEADING: Readonly<Record<ReturnType<typeof startShown>["heading"], TapsOn>> = {
-  group: groupTaps,
-  account: accountTaps,
 };
 
 interface RowPlayed {
