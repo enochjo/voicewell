@@ -7,7 +7,7 @@ from typing import Literal, override
 import numpy as np
 import pytest
 
-from voicewell.session.listener.fake import Said, sound_at
+from voicewell.session.listener.fake import Said, nth_recording, sound_at
 from voicewell.shared.clock.fake import SettlingLoop
 from voicewell.test_session.played_table import HeldPhone
 from voicewell.test_session.playing import EVERY_PHONE, a_guest, a_session, the_host, who_said
@@ -103,8 +103,7 @@ class _Recordings:
         match what:
             case "taps to record":
                 self._named[name] = self._named.get(name, 0) + 1
-                number = self._named[name]
-                await phone.tap(sound_at(self._script, name if number == 1 else f"{name} {number}"))
+                await phone.tap(sound_at(self._script, nth_recording(name, self._named[name])))
             case "stops recording":
                 await phone.stop_recording()
             case "loses its signal":
