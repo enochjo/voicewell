@@ -25,5 +25,4 @@ jobs:
         run: |
           export VOICEWELL_NIGHTLY=$((NIGHT * 100000))
           echo "To see a failure again: VOICEWELL_NIGHTLY=$VOICEWELL_NIGHTLY scripts/test <the file that failed>"
-          uv run --locked python scripts/running_tests/check_runs.py tests \
-            src/voicewell/test_session/test_any_timing.py src/voicewell/test_session/test_every_order.py
+          uv run --locked python scripts/running_tests/check_runs.py nightly

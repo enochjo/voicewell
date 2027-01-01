@@ -99,11 +99,13 @@ export interface Naming {
   readonly remember: boolean;
 }
 
-export type MenuRow = "language" | "mic" | "invite" | "credits" | "end" | "member";
+export type OpeningRow = "language" | "invite" | "credits" | "end" | "member";
+
+export type MenuRow = OpeningRow | "mic";
 
 export interface MenuPart {
   readonly out: boolean;
-  readonly row: Exclude<MenuRow, "mic"> | null;
+  readonly row: OpeningRow | null;
 }
 
 export type Membership =
@@ -139,7 +141,7 @@ interface Unseen {
   readonly notStarted: "ended" | "failed" | null;
 }
 
-export function rowTapped(menu: MenuPart, row: Exclude<MenuRow, "mic">): MenuPart {
+export function rowTapped(menu: MenuPart, row: OpeningRow): MenuPart {
   return { ...menu, row: menu.row === row ? null : row };
 }
 

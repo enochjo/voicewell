@@ -15,7 +15,7 @@ from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings
 from voicewell.gpus import NO_GPU_AVAILABLE, Card, card_shown
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, Groups
-from voicewell.hosting.letting_in import EndedKeys, let_in
+from voicewell.hosting.letting_in import SpentKeys, let_in
 from voicewell.hosting.page_asks import (
     AllRoomsBusy,
     CardOffered,
@@ -102,7 +102,7 @@ class Sessions:
         self._rentals = rentals
         self._clock = clock
         self._kept = KeptSessions(database, tabs, clock)
-        self._ended_keys = EndedKeys()
+        self._spent_keys = SpentKeys()
         self._alarms = Alarms()
         self._working = Working(self._kept, rentals, clock, alarms=self._alarms, tabs=tabs)
         self.calling_in = _CallingIn(self._kept, self._alarms, groups)
@@ -121,7 +121,7 @@ class Sessions:
             known = self._kept.with_key(host_key)
             if known is not None:
                 return _yours(known, host_key)
-            ended = self._ended_keys.let_in_to_the_ended(host_key, group, costs_credits=True)
+            ended = self._spent_keys.let_in_to_the_ended(host_key, group, costs_credits=True)
             if ended is not None:
                 return ended
             on = self._kept.on_the_way_or_live()
@@ -174,7 +174,7 @@ class Sessions:
     def end(self, host_key: HostKey) -> None:
         session = self._kept.with_host_key(host_key)
         if session is None:
-            self._ended_keys.add(host_key)
+            self._spent_keys.add(host_key)
         else:
             self._end(session.number)
 

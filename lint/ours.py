@@ -10,11 +10,12 @@ from lint.between_files import (
     same_names_in_a_folder,
 )
 from lint.database_waits import waits
+from lint.deciding import badly_decided
 from lint.decision_records import misdirections
 from lint.exact_wording import wordings_expected
 from lint.files import TOP, is_generated, is_shell, listed
 from lint.import_graph import misplaced
-from lint.one_place import kept_twice
+from lint.one_place import formats_written_twice, kept_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals, stands_in
 from lint.waiting import decides_and_waits
@@ -40,8 +41,10 @@ def _breaches() -> Iterator[str]:
     yield from lines_kept_twice(_read(shell))
     yield from misshapes(python, others=_read([*shell, *others]), tests=[path for path in python if is_test(path)])
     yield from kept_twice({path: body for path, body in python.items() if not is_test(path)})
+    yield from formats_written_twice(python)
     yield from waits(python)
     yield from decides_and_waits(python)
+    yield from badly_decided(python)
     yield from misdirections(_read(guides), every)
     yield from misplaced(python)
     yield from wordings_expected(

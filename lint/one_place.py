@@ -3,6 +3,7 @@ import builtins
 import re
 from collections.abc import Iterator, Mapping
 from pathlib import PurePath
+from typing import override
 
 from lint.python_shapes import saved_records
 from lint.rules import stands_in
@@ -198,3 +199,22 @@ def _had_a_sign(text: ast.expr) -> bool:
         and bool(node.args)
         for node in ast.walk(text)
     )
+
+
+def formats_written_twice(python: Mapping[PurePath, str]) -> Iterator[str]:
+    first: dict[str, tuple[PurePath, int]] = {}
+    for path, body in python.items():
+        for choice in (node for node in ast.walk(ast.parse(body)) if isinstance(node, ast.IfExp)):
+            if isinstance(choice.body, ast.JoinedStr) or isinstance(choice.orelse, ast.JoinedStr):
+                line = choice.lineno
+                kept_in, at = first.setdefault(ast.dump(_Nameless().visit(choice)), (path, line))
+                if kept_in != path:
+                    yield f"{path}:{line}: formats: {kept_in}:{at} writes the same text by the same condition. Write it in one function"
+
+
+class _Nameless(ast.NodeTransformer):
+    @override
+    def visit(self, node: ast.AST) -> ast.AST:
+        if isinstance(node, ast.Name | ast.Attribute | ast.Subscript):
+            return ast.Name("")
+        return self.generic_visit(node)

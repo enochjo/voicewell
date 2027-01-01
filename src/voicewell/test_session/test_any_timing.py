@@ -6,12 +6,12 @@ from typing import Literal, override
 
 import numpy as np
 import pytest
+from searched import seeds
 
 from voicewell.session.listener.fake import Said, nth_recording, sound_at
 from voicewell.shared.clock.fake import SettlingLoop
 from voicewell.test_session.played_table import HeldPhone
 from voicewell.test_session.playing import EVERY_PHONE, a_guest, a_session, the_host, who_said
-from voicewell.test_session.searched import seeds
 
 _WORDS = (
     "apple river candle monday window seven garden purple ladder winter pocket silver forest letter bridge cotton "

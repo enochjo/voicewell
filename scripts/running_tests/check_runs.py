@@ -15,6 +15,7 @@ from typing import IO
 from checkout import ROOT, SEAM_TEST, kept_files
 from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_find_unreliable, read
 from run_of_tests import a_run_of_tests, started_as
+from searched import seeds
 
 from voicewell.shared.clock.adapter import SystemClock
 
@@ -144,6 +145,20 @@ def _what_can_be_named(files: Sequence[str]) -> str:
     )
 
 
+def _searches_further(file: str) -> bool:
+    return any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == seeds.__module__
+        and seeds.__name__ in (each.name for each in node.names)
+        for node in ast.walk(ast.parse((ROOT / file).read_text(), filename=file))
+    )
+
+
+def _run_at_once(files: Sequence[str]) -> int:
+    with a_run_of_tests(started_as(), megabytes=0):
+        return _run({file: _WholeFile() for file in files}, at_once=os.cpu_count() or 1)
+
+
 def _run(picks: Mapping[str, _Picked], *, at_once: int) -> int:
     started = _seconds()
     stops_at = started + _HANG_STOP_SECONDS
@@ -269,9 +284,10 @@ if __name__ == "__main__":
             )
             sys.exit(2)
         case ["all"]:
-            with a_run_of_tests(started_as(), megabytes=0):
-                programs = [file for file in _test_files() if not file.startswith(_ON_THE_HELD_PHONE)]
-                sys.exit(_run({file: _WholeFile() for file in programs}, at_once=os.cpu_count() or 1))
+            sys.exit(_run_at_once([file for file in _test_files() if not file.startswith(_ON_THE_HELD_PHONE)]))
+        case ["nightly"]:
+            further = [file for file in _test_files() if file.endswith(".py") and _searches_further(file)]
+            sys.exit(_run_at_once(further) if further else "No test takes seeds from searched.py, so none ran.")
         case ["tests", *names]:
             with a_run_of_tests(started_as(), megabytes=0):
                 try:
@@ -281,4 +297,4 @@ if __name__ == "__main__":
                     sys.exit(2)
                 sys.exit(_run(picks, at_once=1))
         case _:
-            sys.exit("Usage: check_runs.py tests <name>... | all")
+            sys.exit("Usage: check_runs.py tests <name>... | all | nightly")

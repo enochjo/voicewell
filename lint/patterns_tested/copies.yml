@@ -1,0 +1,24 @@
+id: copies.key-chosen-late
+valid:
+  - "const next = { ...models, ctc: size };"
+  - "const look = { [name]: from };"
+  - "const next = { ...models, each: { [of]: size } };"
+  - "const next = { ...models, llm: sizes[of] };"
+invalid:
+  - "const next = { ...models, [of]: size };"
+  - "const next = { [of]: size, ...models };"
+  - "const next = { ...account, models: { ...chosenOf(account), [of]: size } };"
+---
+id: copies.worked-out-again
+valid:
+  - "const next = { ...place, menu: { ...place.menu, row: null } };"
+  - "const next = { ...place, speaks: language, open: null };"
+  - "const next = { ...signIn, account: { removals: putBack(signIn), deletion: null } };"
+  - "const next = { removals: putBack(signIn), deletion: signIn.deletion };"
+  - "const next = { ...place, here: told.place, menu: shut(other.place) };"
+invalid:
+  - "const next = { ...signIn, removals: putBack(signIn), deletion: isGoing(signIn) ? signIn.deletion : null };"
+  - "const next = { ...place, invited: chosenOn(place), speaks, menu: { ...place.menu, row: null } };"
+  - "const next = { ...place, ...menu, out: !menu.out, row: menu.row };"
+  - "const next = { ...place, was: place, here: place.here + 1 };"
+  - "const next = { ...place, ...chosenOn(place, language), menu: { ...place.menu, row: null } };"

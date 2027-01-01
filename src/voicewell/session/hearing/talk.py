@@ -1,5 +1,5 @@
 import itertools
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -86,18 +86,20 @@ class PhrasesInARecording:
         self._open[speaker] = Talk(speaker, at, talk.last, self._before.get(speaker), is_cut=False)
         return ended
 
-    def _ended(self, speaker: int, frames: Sequence[int], *, heard_to: int) -> Iterator[Talk]:
+    def _ended(self, speaker: int, frames: Sequence[int], *, heard_to: int) -> list[Talk]:
+        ended = list[Talk]()
         for frame in frames:
             talk = self._open.get(speaker)
             if talk is not None and (self._paused(talk, by=frame) or self._answered(talk, by=frame)):
-                yield from self._end(talk)
+                ended += self._end(talk)
             talk = replace(self._open.get(speaker) or self._begun(speaker, at=frame), last=frame + 1)
             self._open[speaker] = talk
             if self._lasts(talk) >= _LONGEST_SECONDS:
-                yield from self.cut(speaker, at=self._quietest_lately(talk))
+                ended += self.cut(speaker, at=self._quietest_lately(talk))
         talk = self._open.get(speaker)
         if talk is not None and self._paused(talk, by=heard_to):
-            yield from self._end(talk)
+            ended += self._end(talk)
+        return ended
 
     def _begun(self, speaker: int, *, at: int) -> Talk:
         before = self._before.get(speaker)

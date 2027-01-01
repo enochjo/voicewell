@@ -1,4 +1,14 @@
-import type { Bubble, SaidBy, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
+import type {
+  Bubble,
+  BubbleGone,
+  CaughtUp,
+  NotTranslated,
+  PeopleHere,
+  SaidBy,
+  TurnId,
+  VoiceNamed,
+  VoiceNumber,
+} from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import type { ConversationPart, Naming, Place, PlaceOf } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
@@ -60,19 +70,7 @@ function changed(place: Place, change: (conversation: ConversationPart) => Parti
   return unchanged(place);
 }
 
-type ConversationTold = Extract<
-  ToPhone,
-  {
-    readonly kind:
-      | "caught_up"
-      | "people_here"
-      | "said_by"
-      | "voice_named"
-      | "not_translated"
-      | "bubble"
-      | "bubble_gone";
-  }
->;
+type ConversationTold = CaughtUp | PeopleHere | SaidBy | VoiceNamed | NotTranslated | Bubble | BubbleGone;
 
 export function conversationTold(place: PlaceOf<"in_session">, message: ConversationTold): Step {
   switch (message.kind) {

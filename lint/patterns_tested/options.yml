@@ -1,0 +1,23 @@
+id: options.left-out
+valid:
+  - 'type OpeningRow = "language" | "end"; type MenuRow = OpeningRow | "mic";'
+  - "type Rest = Exclude<Answer, Handled>;"
+  - "type Given = Exclude<Answer, null | undefined>;"
+  - 'type Rest = Exclude<Answer, Handled["kind"]>;'
+  - 'type Rest = Omit<OfSession, "session">;'
+invalid:
+  - 'type OpeningRow = Exclude<MenuRow, "mic">;'
+  - 'type OpeningRow = Exclude<MenuRow, "mic" | "end">;'
+  - 'type Rest = Exclude<Answer, { readonly kind: "signed_out" }>;'
+---
+id: options.picked-out
+valid:
+  - 'type SignedIn = Extract<SignInState, { readonly kind: "signed_in" }>;'
+  - 'type ToldAloud = Extract<Effect, { readonly kind: "tell_session"; readonly connection: "audio" }>;'
+  - 'type Row = Extract<MenuRow, "mic" | null>;'
+  - "type PlaceOf<Kind> = Extract<Place, { readonly kind: Kind }>;"
+  - "type Told = Bubble | BubbleGone;"
+invalid:
+  - 'type LinkEffect = Extract<Effect, { readonly kind: "copy" | "share" }>;'
+  - 'type LinkEffect = Extract<Effect, { readonly kind: "copy" } | { readonly kind: "share" }>;'
+  - 'type Row = Extract<MenuRow, "mic" | "end" | "invite">;'

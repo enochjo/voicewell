@@ -14,19 +14,19 @@ _CHANGES = frozenset(
     }
 )
 _CONTAINERS = re.compile(
-    r"\b(set|dict|list|deque|defaultdict|OrderedDict|Counter|Mutable\w+)\b[\[(.]|(?:=|\bor|\belse) [\[{]"
+    r"\b(set|dict|list|deque|defaultdict|OrderedDict|Counter|Mutable\w+|Weak\w+)\b[\[(.]|(?:=|\bor|\belse) [\[{]"
 )
 _HANDLES = re.compile(
     r"[:=] (?:None \| )?(?:(?:set|list)\[)?asyncio\.(?:Condition|Event|Future|Lock|Queue|Semaphore|Task|TaskGroup)\b"
 )
 
+_KIND = re.compile(r"= (\w+)\(|\w: '?(\w+)")
+
 
 def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
     for path, body in python.items():
-        for keeper in ast.walk(ast.parse(body)) if _decides(path) else ():
-            if isinstance(keeper, ast.ClassDef) and any(
-                isinstance(node, ast.AsyncFunctionDef) for node in its_own(keeper)
-            ):
+        for keeper in ast.walk(ast.parse(body)) if decides(path) else ():
+            if isinstance(keeper, ast.ClassDef) and ever_waits(keeper):
                 for fact, line in _changing(keeper).items():
                     yield (
                         f"{path}:{line}: waiting: {keeper.name} waits, and changes {fact} meanwhile. Keep {fact} in a class "
@@ -34,23 +34,40 @@ def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
                     )
 
 
-def _decides(path: PurePath) -> bool:
+def decides(path: PurePath) -> bool:
     return not stands_in(path) and path.stem not in {"adapter", "faked"}
 
 
+def ever_waits(keeper: ast.ClassDef) -> bool:
+    return any(isinstance(node, ast.AsyncFunctionDef) for node in its_own(keeper))
+
+
 def _changing(keeper: ast.ClassDef) -> dict[str, int]:
-    begun, changed = _begun(keeper), dict[str, int]()
-    for method in keeper.body:
-        if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef) and method.name != "__init__":
-            called = dict(_other_names(method))
-            for target in (target for node in ast.walk(method) for target in _changed_by(node, begun, called=called)):
-                fact = _fact(target, called)
-                if fact is not None and _HANDLES.search(begun.get(fact, "")) is None:
-                    changed.setdefault(fact, target.lineno)
+    changed: dict[str, int] = {}
+    for facts in changes_by_method(keeper).values():
+        changed |= {fact: line for fact, line in facts.items() if fact not in changed}
     return changed
 
 
-def _other_names(method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[tuple[str, str]]:
+def changes_by_method(keeper: ast.ClassDef) -> dict[str, dict[str, int]]:
+    begun, changes = begun_as(keeper), dict[str, dict[str, int]]()
+    for method in keeper.body:
+        if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef) and method.name != "__init__":
+            called, changed = dict(other_names(method)), changes.setdefault(method.name, {})
+            changed |= changes_in(method, begun, called=called)
+    return changes
+
+
+def changes_in(part: ast.AST, begun: Mapping[str, str], *, called: Mapping[str, str]) -> dict[str, int]:
+    changed: dict[str, int] = {}
+    for target in (target for node in ast.walk(part) for target in _changed_by(node, begun, called=called)):
+        fact = _fact(target, called)
+        if fact is not None and _HANDLES.search(begun.get(fact, "")) is None:
+            changed.setdefault(fact, target.lineno)
+    return changed
+
+
+def other_names(method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[tuple[str, str]]:
     set_to: dict[str, list[ast.expr | None]] = {}
     for node in ast.walk(method):
         match node:
@@ -71,7 +88,12 @@ def _other_names(method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[tup
                 pass
 
 
-def _begun(keeper: ast.ClassDef) -> dict[str, str]:
+def kinds_held(keeper: ast.ClassDef) -> dict[str, str]:
+    kinds = {fact: _KIND.search(begun) for fact, begun in begun_as(keeper).items()}
+    return {fact: kind[1] or kind[2] for fact, kind in kinds.items() if kind is not None}
+
+
+def begun_as(keeper: ast.ClassDef) -> dict[str, str]:
     begun: dict[str, str] = {}
     for part in keeper.body:
         match part:
