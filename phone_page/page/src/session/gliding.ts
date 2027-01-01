@@ -2,7 +2,7 @@ import type { Timed } from "../look/hooks/looks";
 import { timed, timedAfter } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
-import { isMarkedAs, partIn, partsIn, rowAround, rowsOf, type SlidingPart } from "./session_parts";
+import { bubbleOf, isMarkedAs, partIn, partsIn, rowAround, rowsOf, type SlidingPart } from "./session_parts";
 
 export const GLIDES = timed("--motion-glide", "--ease-gliding");
 const CLOSES_THE_GAP = timedAfter({ waits: "--motion-gap-waits", lasts: "--motion-glide" }, "--ease-gliding");
@@ -81,6 +81,13 @@ export function movedDown(row: HTMLElement, { was, rows }: { readonly was: Laid;
   return before === undefined || now === undefined
     ? 0
     : now.top - before.top + cameAbove({ was: was.insides.get(row), now: inside });
+}
+
+export function foundAgain(laid: Laid, rows: Rows): Laid {
+  const now = new Map([...rows.keys()].map((row) => [bubbleOf(row) ?? row, row]));
+  const again = <Kept>(were: ReadonlyMap<HTMLElement, Kept>) =>
+    new Map([...were].map(([row, kept]) => [now.get(bubbleOf(row) ?? row) ?? row, kept]));
+  return { ...laid, rows: again(laid.rows), insides: again(laid.insides) };
 }
 
 const cameAbove = ({ was, now }: { readonly was: Inside | undefined; readonly now: Inside | undefined }) =>
