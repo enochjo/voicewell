@@ -5,6 +5,18 @@
   gap: var(--sizes-apart);
   padding: var(--sizes-in);
 }
+.cards-row .row-head {
+  justify-content: space-between;
+  padding: var(--cards-row-in);
+}
+.cards-row .row-label {
+  color: var(--dim);
+  font-size: var(--text-subheadline);
+}
+.cards-row .row-end {
+  flex: none;
+  white-space: nowrap;
+}
 .cards {
   margin: 0;
   padding: 0;
@@ -25,7 +37,6 @@
 }
 .card-price {
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-strong);
   text-align: end;
 }
 .said-aloud {

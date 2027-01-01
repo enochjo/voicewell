@@ -2,15 +2,8 @@
 
 .size-switch-words {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-s);
+  justify-content: space-between;
   margin: 0 0 var(--size-words-gap);
-}
-.size-switch-name {
-  font-weight: var(--weight-strong);
-}
-.size-switch-counts {
-  margin-left: auto;
 }
 .size-track {
   position: relative;

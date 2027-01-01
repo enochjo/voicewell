@@ -1,7 +1,7 @@
 import type { CardsShown, SpeechModelsShown } from "../core/speech_models";
 import { FOLDS } from "../look/motion";
 import { SpeechModelsIcon } from "../parts/icons";
-import { Rows, type TappableRow } from "../parts/rows";
+import { Rows, type TappableRow, UnderWords } from "../parts/rows";
 import "./models.css";
 import { SizeSwitch } from "./size_switch";
 
@@ -13,14 +13,14 @@ export function modelsRow({ kinds, cards }: SpeechModelsShown, listed: boolean):
     danger: false,
     end: "Meta Omnilingual",
     opens: (
-      <>
+      <UnderWords>
         <div className="sizes">
           {kinds.map((of) => (
             <SizeSwitch key={of.kind} of={of} />
           ))}
         </div>
         {cards === null ? null : <Cards shown={cards} listed={listed} />}
-      </>
+      </UnderWords>
     ),
     tapped: { kind: "panel_tapped", opens: "models" },
   };
@@ -28,8 +28,7 @@ export function modelsRow({ kinds, cards }: SpeechModelsShown, listed: boolean):
 
 function Cards({ shown: { counted, from, each }, listed }: { readonly shown: CardsShown; readonly listed: boolean }) {
   return (
-    <>
-      <hr className="hairline" />
+    <div className="cards-row">
       <Rows
         open={listed ? "cards" : null}
         folds={FOLDS}
@@ -60,7 +59,6 @@ function Cards({ shown: { counted, from, each }, listed }: { readonly shown: Car
       <p className="said-aloud" role="status">
         {counted}, {from}
       </p>
-      <p className="quiet-line">The cheapest available card is used.</p>
-    </>
+    </div>
   );
 }

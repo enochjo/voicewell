@@ -136,10 +136,11 @@
   --swiped-end: 44px;
   --swiped-fades: linear-gradient(90deg, transparent, #000 var(--page-left), #000 calc(100% - 56px), transparent);
   --choice-in: 4px;
-  --sizes-in: 10px 0;
-  --sizes-apart: 28px;
+  --sizes-in: 8px 0 14px;
+  --sizes-apart: 19px;
   --size-words-gap: 4px;
   --size-track-in: 3px;
+  --cards-row-in: 6px 0;
   --card-memory: 3em;
   --card-price: 3.4em;
   --row-under-in: 2px 0 22px;
@@ -374,7 +375,7 @@
   --head: 34px;
   --row: 40px;
   --choice: 34px;
-  --sizes-apart: 20px;
+  --sizes-apart: 16px;
   --size-track: 40px;
   --panel-in-end: 4px;
   --card-gap: 16px;

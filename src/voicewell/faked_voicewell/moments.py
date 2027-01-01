@@ -98,14 +98,14 @@ async def _start(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator
 async def _models(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _start(voicewell, phone):
         await phone.taps("Models Meta Omnilingual")
-        await phone.sees("The cheapest available card is used.")
+        await phone.sees("Cheapest of 15 cards")
         yield
 
 
 @asynccontextmanager
 async def _models_with_cards(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _models(voicewell, phone):
-        await phone.taps("15 graphics cards from $0.24")
+        await phone.taps("Cheapest of 15 cards from $0.24/hr")
         await phone.sees("RTX PRO 5000")
         yield
 
