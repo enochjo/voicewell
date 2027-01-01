@@ -76,7 +76,8 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
       members === null
         ? null
         : {
-            ...deletingDoes(money?.refundable ?? null),
+            line: deletingDoes(money?.refundable ?? null),
+            refundable: money?.refundable ?? null,
             note: deletionSays(signIn),
             ready: !isGoing(signIn),
             whichIsYou: whichIsYou(signIn),
@@ -102,12 +103,9 @@ function deletionSays({ asks: { deletion } }: Account): string | null {
   }
 }
 
-function deletingDoes(refundable: string | null): Pick<DeletionShown, "line" | "refundable"> {
+function deletingDoes(refundable: string | null): string {
   const refunds = refundable === null ? "" : ` Your remaining ${refundable} will be refunded to your card.`;
-  return {
-    line: `Your account and personal information will be deleted.${refunds} This can't be undone.`,
-    refundable,
-  };
+  return `Your account and personal information will be deleted.${refunds} This can't be undone.`;
 }
 
 const buyForm = (mark: SignInMark): BuyFormShown => ({

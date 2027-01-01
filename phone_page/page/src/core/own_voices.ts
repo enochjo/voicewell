@@ -36,7 +36,7 @@ function keepingTaps(account: SignedIn): SignInStep {
   }
   const { refundable } = deletion;
   return {
-    signIn: asksChanged(account, { deletion: { stage: "asking", refundable } }),
+    signIn: asksChanged(account, { deletion: { stage: "asking" } }),
     effects: [asking({ kind: "delete_account", sign_in, refundable })],
   };
 }

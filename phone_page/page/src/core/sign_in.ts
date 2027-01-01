@@ -56,7 +56,8 @@ export interface AccountAsks {
 }
 
 type DeletionAsked =
-  | { readonly stage: "keeping_taps" | "asking"; readonly refundable: string | null }
+  | { readonly stage: "keeping_taps"; readonly refundable: string | null }
+  | { readonly stage: "asking" }
   | { readonly stage: "offered"; readonly failed: RefundFailed | "not_yours" };
 
 export type RefundFailed = AskFailed | "changed";

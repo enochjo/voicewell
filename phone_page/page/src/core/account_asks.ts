@@ -1,4 +1,4 @@
-import type { AccountShown, SignInMark } from "../wire/front_desk_asks";
+import type { AccountShown, EndSessionFirst, RefundableChanged, SignInMark } from "../wire/front_desk_asks";
 import { type AnsweredTo, ASKED_AGAIN_AFTER_SECONDS, type AskEffect, asking, askingLater } from "./front_desk";
 import type { AccountAskHappening } from "./happening";
 import { keeping } from "./kept";
@@ -12,7 +12,7 @@ import {
   tapUnanswered,
 } from "./own_voices";
 import { allPutBack, refundStillMeant, removalAnswered, removalTapped, stillAsked } from "./removal";
-import { type AccountAsks, asksChanged, type SignedIn, type SignInState } from "./sign_in";
+import { type AccountAsks, asksChanged, type RefundFailed, type SignedIn, type SignInState } from "./sign_in";
 import { askingForSpeechModels } from "./speech_models";
 import { type SignInAnswers, type SignInHandlers, type SignInStep, signedIn } from "./step";
 
@@ -138,36 +138,14 @@ export const askAnswers: SignInAnswers<
           effects: [askingAccount(account.sign_in)],
         },
   ),
-  refund: signedIn((account, answer, to) => {
-    switch (answer?.kind) {
-      case undefined:
-        return unreached(asksChanged(account, { refund: { stage: "offered", failed: "unreached" } }));
-      case "end_session_first":
-        return { signIn: asksChanged(account, { refund: { stage: "offered", failed: "hosting" } }), effects: [] };
-      case "account_shown":
-        return accountTold(asksChanged(account, { refund: null }), answer, to);
-      case "refundable_changed":
-        return accountTold(
-          asksChanged(account, { refund: { stage: "offered", failed: "changed" } }),
-          answer.account,
-          to,
-        );
-    }
-  }),
-  delete_account: signedIn((account, answer, to) => {
-    switch (answer?.kind) {
-      case undefined:
-        return unreached(asksChanged(account, { deletion: { stage: "offered", failed: "unreached" } }));
-      case "end_session_first":
-        return { signIn: asksChanged(account, { deletion: { stage: "offered", failed: "hosting" } }), effects: [] };
-      case "refundable_changed":
-        return accountTold(
-          asksChanged(account, { deletion: { stage: "offered", failed: "changed" } }),
-          answer.account,
-          to,
-        );
-    }
-  }),
+  refund: signedIn((account, answer, to) =>
+    answer?.kind === "account_shown"
+      ? accountTold(asksChanged(account, { refund: null }), answer, to)
+      : notRefunded(answer, to, (failed) => asksChanged(account, { refund: { stage: "offered", failed } })),
+  ),
+  delete_account: signedIn((account, answer, to) =>
+    notRefunded(answer, to, (failed) => asksChanged(account, { deletion: { stage: "offered", failed } })),
+  ),
   remove_member: signedIn(hasRemoved),
   delete_voice: signedIn(hasRemoved),
   say_whose_voice: signedIn((account, answer, to) => {
@@ -179,6 +157,21 @@ export const askAnswers: SignInAnswers<
     return { signIn: next.signIn, effects: [...told.effects, ...next.effects] };
   }),
 };
+
+function notRefunded(
+  answer: RefundableChanged | EndSessionFirst | null,
+  to: AnsweredTo<"refund" | "delete_account">,
+  offeredAgain: (failed: RefundFailed) => SignedIn,
+): SignInStep {
+  switch (answer?.kind) {
+    case undefined:
+      return unreached(offeredAgain("unreached"));
+    case "end_session_first":
+      return { signIn: offeredAgain("hosting"), effects: [] };
+    case "refundable_changed":
+      return accountTold(offeredAgain("changed"), answer.account, to);
+  }
+}
 
 function hasRemoved(
   account: SignedIn,
