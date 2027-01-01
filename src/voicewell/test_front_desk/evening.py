@@ -167,8 +167,10 @@ class Page:
         assert isinstance(opened, asks.CheckoutOpened)
         return opened.address
 
-    async def refunds(self) -> page_asks.AccountShown | asks.EndSessionFirst | page_asks.SignedOut:
-        return await self.ask(asks.REFUND, asks.Refund(self.sign_in))
+    async def refunds(
+        self, amount: str
+    ) -> page_asks.AccountShown | asks.RefundableChanged | asks.EndSessionFirst | page_asks.SignedOut:
+        return await self.ask(asks.REFUND, asks.Refund(self.sign_in, amount))
 
     async def deletes_the_account(self) -> asks.EndSessionFirst | page_asks.SignedOut:
         return await self.ask(asks.DELETE_ACCOUNT, asks.DeleteAccount(self.sign_in))

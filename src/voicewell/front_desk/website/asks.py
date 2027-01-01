@@ -53,7 +53,12 @@ class CheckoutOpened:
 
 @dataclass(frozen=True)
 class Refund(BySomeoneSignedIn):
-    pass
+    amount: str
+
+
+@dataclass(frozen=True)
+class RefundableChanged:
+    account: AccountShown
 
 
 @dataclass(frozen=True)
@@ -81,7 +86,7 @@ BECOME_A_MEMBER = Ask("/groups/join", BecomeAMember, BecameAMember | MembershipR
 SAY_WHOSE_VOICE = Ask("/voices/whose", SayWhoseVoice, AccountShown | SignedOut)
 REMOVE_MEMBER = Ask("/groups/remove", RemoveMember, AccountShown | SignedOut)
 BUY = Ask("/buy", Buy, CheckoutOpened | SignedOut)
-REFUND = Ask("/refund", Refund, AccountShown | EndSessionFirst | SignedOut)
+REFUND = Ask("/refund", Refund, AccountShown | RefundableChanged | EndSessionFirst | SignedOut)
 DELETE_ACCOUNT = Ask("/account/delete", DeleteAccount, EndSessionFirst | SignedOut)
 SEE_RECEIPT = Ask("/sessions/receipt", SeeReceipt, Receipt | NoReceiptYet)
 

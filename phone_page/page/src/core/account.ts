@@ -54,9 +54,12 @@ export const accountAnswers: SignInAnswers<
       ? { signIn: { ...account, buyNote: "Buying couldn't start. Try again." }, effects: [{ kind: "close_checkout" }] }
       : { signIn: account, effects: [{ kind: "open_checkout", address: answer.address }] },
   ),
-  refund: signedIn((account, answer, { asked }) =>
-    rowAnswered(removalAnswered(account, asked, null), "refund", answer),
-  ),
+  refund: signedIn((before, answer, { asked }) => {
+    const account = removalAnswered(before, asked, null);
+    return answer?.kind === "refundable_changed"
+      ? accountTold({ ...account, refund: "changed" }, answer.account)
+      : rowAnswered(account, "refund", answer);
+  }),
   delete_account: signedIn((account, answer) => rowAnswered(account, "deletion", answer)),
   remove_member: signedIn(hasRemoved),
   delete_voice: signedIn(hasRemoved),
@@ -160,10 +163,11 @@ export function askingAccount(mark: SignInMark | null): AskEffect {
 }
 
 function refundSays(refund: Account["refund"], { refundable, refunded, refund_days }: Money): string | null {
-  const wasMade = refund === null || (refund === "unreached" && refundable === null);
-  return refunded !== null && wasMade
-    ? `${refunded} refunded. It can take up to ${refund_days} days.`
-    : rowSays(refund);
+  const wasMade = refund === null || (refund !== "hosting" && refundable === null);
+  if (refunded !== null && wasMade) {
+    return `${refunded} refunded. It can take up to ${refund_days} days.`;
+  }
+  return refund === "changed" ? "The amount has changed, so this refund wasn't made." : rowSays(refund);
 }
 
 function rowSays(ask: RowAsk): string | null {
@@ -263,7 +267,7 @@ export function moneyShown(signIn: SignInState): MoneyShown | null {
     credits,
     buying: offers.length > 0 ? { offers, terms, note: buyNote } : null,
     refund:
-      refundable === null && refunded === null
+      refundable === null && refunded === null && refund !== "changed"
         ? null
         : {
             says: refundSays(refund, money),

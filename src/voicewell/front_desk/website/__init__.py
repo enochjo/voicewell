@@ -23,6 +23,7 @@ from voicewell.front_desk.website.asks import (
     MembershipRefused,
     NoReceiptYet,
     Refund,
+    RefundableChanged,
     RemoveMember,
     SayWhoseVoice,
     SeeReceipt,
@@ -162,8 +163,14 @@ class Website:
         address = await self._credits.buy(account.id, asked.offer)
         return None if address is None else CheckoutOpened(address)
 
-    async def _refund(self, asked: Refund, account: Account) -> AccountShown | EndSessionFirst:
-        return self._shown(asked.sign_in, account) if self._credits.refund(account.id) else EndSessionFirst()
+    async def _refund(self, asked: Refund, account: Account) -> AccountShown | RefundableChanged | EndSessionFirst:
+        match self._credits.refund(account.id, asked.amount):
+            case "refunded":
+                return self._shown(asked.sign_in, account)
+            case "still_hosting":
+                return EndSessionFirst()
+            case "refundable_changed":
+                return RefundableChanged(self._shown(asked.sign_in, account))
 
     async def _delete_account(self, _asked: DeleteAccount, account: Account) -> EndSessionFirst | SignedOut:
         with self._database.changing():

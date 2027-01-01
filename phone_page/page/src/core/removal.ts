@@ -57,7 +57,7 @@ type RemovalAsk = Asked<"remove_member" | "delete_voice" | "refund">;
 function askedFor(of: Removable, { sign_in }: Pick<Account, "sign_in">): RemovalAsk {
   switch (of.kind) {
     case "refund":
-      return { kind: "refund", sign_in };
+      return { kind: "refund", sign_in, amount: of.amount };
     case "delete_voice":
       return { kind: "delete_voice", sign_in, ...idOf(of.voice) };
     case "remove_member":

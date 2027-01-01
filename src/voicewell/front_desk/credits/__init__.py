@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
+from typing import Literal
 
 from voicewell.front_desk.credits.cents import NOTHING, Cents
 from voicewell.front_desk.credits.ledger import Ledger, RefundTaken
@@ -121,17 +122,20 @@ class Credits:
             if payment.account in self.closed():
                 self._take_to_refund(payment.account)
 
-    def refund(self, account: AccountId) -> bool:
+    def refund(self, account: AccountId, amount: str) -> Literal["refunded", "still_hosting", "refundable_changed"]:
         with self._database.changing():
             if self._tabs.any_open(account):
-                return False
+                return "still_hosting"
+            if str(self._ledger.refundable(account)) != amount:
+                return "refundable_changed"
             self._take_to_refund(account)
-            return True
+            return "refunded"
 
     def close(self, account: AccountId) -> bool:
         with self._database.changing() as tables:
-            if not self.refund(account):
+            if self._tabs.any_open(account):
                 return False
+            self._take_to_refund(account)
             tables.execute("INSERT INTO closed_accounts VALUES (?) ON CONFLICT DO NOTHING", account)
             return True
 

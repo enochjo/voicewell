@@ -40,7 +40,8 @@ function onAccount(...happenings: readonly Happening[]): PageStep {
   );
 }
 
-const refund = { kind: "refund", sign_in: SAMS_SIGN_IN } as const;
+const refundOf = (amount: string) => ({ kind: "refund", sign_in: SAMS_SIGN_IN, amount }) as const;
+const refund = refundOf("$8.47");
 const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
 const whileHosting = { kind: "end_session_first" } as const;
 
@@ -215,12 +216,27 @@ describe("What a refund says", () => {
     expect(refundOn(then(refused, { kind: "panel_tapped", opens: "account" }))).toEqual(refundOn(before));
   });
 
+  test("a refund of an amount that has changed says it wasn't made, and takes two taps on the new amount", () => {
+    const changed = (standing: Partial<Standing>) =>
+      then(asked.page, answered(refund, { kind: "refundable_changed", account: samsAccount(standing) }));
+    const more = changed({ refundable: "$12.57" });
+
+    expect(refundOn(more)).toMatchObject({
+      says: something,
+      button: { says: expect.stringContaining("$12.57"), stage: "offered" },
+    });
+    expect(refundTapped(more).effects).toEqual([]);
+    expect(refundTapped(refundTapped(more).page).effects).toEqual([asking(refundOf("$12.57"))]);
+    expect(refundOn(changed({ refundable: null }))).toEqual({ says: refundOn(more)?.says, button: null });
+    expect(refundOn(changed({ refundable: null, refunded: "$8.47" }))).toEqual(refundAfter(refunded));
+  });
+
   test("a refund with no answer says so and takes two taps again, unless the Account says it was made", () => {
     const lost = pageAfter(asked.page, answered(refund, null));
     const another = accountOfSam({ refundable: "$4.10", refunded: "$8.47" });
     const anotherLost = then(
       refundTapped(refundTapped(then(before, another)).page).page,
-      answered(refund, null),
+      answered(refundOf("$4.10"), null),
       another,
     );
 

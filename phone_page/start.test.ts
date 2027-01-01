@@ -288,7 +288,7 @@ describe("Signing out", () => {
         onceTapped({ kind: "group_named", name: "Choir" }),
         { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
       ],
-      [pageAfter(onceTapped(refundTap).page, refundTap), { kind: "refund", sign_in: SAMS_SIGN_IN }],
+      [pageAfter(onceTapped(refundTap).page, refundTap), { kind: "refund", sign_in: SAMS_SIGN_IN, amount: "$8.47" }],
       [onceTapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 0 }],
       [hostStarting(), start],
     ] as const;

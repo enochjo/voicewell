@@ -93,13 +93,18 @@ export class PlayedFrontDesk {
       { says: "a checkout", answer: () => ({ kind: "checkout_opened", address: "https://stripe.test" }) },
       { says: "Stripe is down", answer: () => null },
     ],
-    refund: ({ sign_in }) =>
-      this.#isHosting()
-        ? only("end the session first", () => ({ kind: "end_session_first" }))
-        : this.#shownAfter(sign_in, () => {
-            this.#refunded += this.#refundable;
-            this.#refundable = 0;
-          }),
+    refund: ({ sign_in, amount }) => {
+      if (this.#isHosting()) {
+        return only("end the session first", () => ({ kind: "end_session_first" }));
+      }
+      if (amount !== dollars(this.#refundable)) {
+        return only("the amount has changed", () => ({ kind: "refundable_changed", account: this.#shown(sign_in) }));
+      }
+      return this.#shownAfter(sign_in, () => {
+        this.#refunded += this.#refundable;
+        this.#refundable = 0;
+      });
+    },
     delete_account: () =>
       this.#isHosting()
         ? only("end the session first", () => ({ kind: "end_session_first" }))
