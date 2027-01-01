@@ -163,7 +163,7 @@ function modelsTaps(page: PageHeld): readonly Tap[] {
         .filter((size) => size !== chosen)
         .map((size) => tap(`${name} ${size}`, { kind: "model_size_chosen", of: kind, size })),
     ),
-    ...when(shown.cards !== null, tap("the graphics cards", { kind: "cards_tapped" })),
+    ...when(shown.cards !== null, tap("the row of Cards", { kind: "cards_tapped" })),
   ];
 }
 

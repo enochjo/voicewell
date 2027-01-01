@@ -63,18 +63,21 @@ describe("Choosing the speech models", () => {
     expect(open.effects).toEqual([asking(seeSpeechModels)]);
     expect(chosenOn(open.page)).toEqual(["3B", "1B"]);
     expect(speechModelsShown(open.page)?.cards).toMatchObject({
-      counted: expect.stringMatching(/^3 /),
-      from: expect.stringContaining("$0.24"),
+      counted: expect.stringContaining("3 cards"),
+      from: expect.stringContaining("$0.24/hr"),
       each: [ada, rtx3090, a40],
     });
     expect(openShown(bigger).panel).toBe("models");
     expect(chosenOn(bigger)).toEqual(["3B", "7B"]);
     expect(speechModelsShown(bigger)?.cards).toMatchObject({
-      counted: expect.stringMatching(/^2 /),
-      from: expect.stringContaining("$0.50"),
+      counted: expect.stringContaining("2 cards"),
+      from: expect.stringContaining("$0.50/hr"),
       each: [rtx3090, a40],
     });
-    expect(speechModelsShown(biggestTapped(bigger, "ctc"))?.cards?.each).toEqual([a40]);
+    expect(speechModelsShown(biggestTapped(bigger, "ctc"))?.cards).toMatchObject({
+      counted: expect.stringMatching(/ 1 card$/),
+      each: [a40],
+    });
   });
 
   test("the list of Cards is closed until its row is tapped, and a second tap closes it", () => {
