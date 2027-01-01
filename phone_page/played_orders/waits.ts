@@ -9,7 +9,7 @@ import { newGroupShown, openShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
 import { pageAfter } from "../page/src/core/whole_page";
 import { inSeoul } from "../played_page";
-import { languageShownOn, removalsOn } from "./taps";
+import { hasGroup, languageShownOn, removalsOn } from "./taps";
 
 export function waitsFor(page: PageHeld): string | null {
   const shown = pageShown(page);
@@ -29,11 +29,10 @@ function startWaitsFor(page: PageHeld): string | null {
   const { panel } = openShown(page);
   const withAllShut = panel === null ? page : pageAfter(page, { kind: "panel_tapped", opens: panel }).page;
   const naming = pageAfter(withAllShut, { kind: "panel_tapped", opens: "new_group" }).page;
-  const { button, group } = startShown(withAllShut);
-  const hasGroup = group?.opens === "groups";
-  const mayStart = hasGroup && languageShownOn(page) !== null;
+  const { button } = startShown(withAllShut);
+  const mayStart = hasGroup(page) && languageShownOn(page) !== null;
   const account = accountShown(page);
-  const mayChooseModels = account?.money && hasGroup;
+  const mayChooseModels = account?.money && hasGroup(page);
   const waits = [
     [button?.kind === "start" && !button.ready && (mayStart || account === null), "Start session"],
     [newGroupShown(naming)?.making === true, "a new Group"],

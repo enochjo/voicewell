@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
 import type { StartOpen } from "./page/src/core/place";
-import { groupsShown, newGroupShown, openShown, startShown } from "./page/src/core/start";
+import { newGroupShown, openShown, otherGroupsShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
@@ -57,7 +57,7 @@ describe("Making a Group", () => {
       expect(newGroupShown(page)).toEqual({ making: false, note: null });
       expect(startShown(page)).toMatchObject({ button: null, problem: null });
       expect(openShown(page).leaf).toBeNull();
-      expect(groupsShown(page).others).toBeNull();
+      expect(otherGroupsShown(page)).toBeNull();
     }
   });
 

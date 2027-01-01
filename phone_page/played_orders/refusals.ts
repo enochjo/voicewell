@@ -5,7 +5,7 @@ import type { PageHeld } from "../page/src/core/held";
 import { startShown } from "../page/src/core/start";
 import { isAnswerTo, isTheirs } from "./happenings";
 import type { JustHappened } from "./phone";
-import { isAtStart } from "./taps";
+import { hasGroup, isAtStart } from "./taps";
 
 interface Refusal {
   readonly says: string;
@@ -30,7 +30,7 @@ function refusalIn({ before, happening, phone: { page } }: JustHappened): Refusa
       return { says: "Member", matters: () => true };
     case "all_rooms_busy":
     case "start_failed":
-      return { says: answer.why, matters: (now) => startShown(now).group?.opens === "groups" };
+      return { says: answer.why, matters: hasGroup };
     case undefined:
     case "hosting":
     case "visiting":

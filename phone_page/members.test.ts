@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
 import { type MembersShown, membersShown } from "./page/src/core/members";
-import { groupsShown, openShown, startShown } from "./page/src/core/start";
+import { openShown, otherGroupsShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
 import type { Member, SignInMark } from "./page/src/wire/front_desk_asks";
 import { named } from "./page/src/wire/read";
@@ -85,7 +85,7 @@ describe("A Group's Members", () => {
     expect(made.effects).toEqual([asking(seeAccount)]);
     expect(openShown(pageAfter(made.page, tapGroup).page)).toMatchObject({ panel: "groups", leaf: null });
     expect(startShown(made.page)).toMatchObject({ group: { name: "Choir" }, button: { ready: true } });
-    expect(groupsShown(pageAfter(known, tapGroup).page).others).toEqual([trial, bookClub]);
+    expect(otherGroupsShown(pageAfter(known, tapGroup).page)).toEqual([trial, bookClub]);
     expect(panelOn(pageAfter(known, tapGroup).page)).toMatchObject({
       others: [],
       own: { of: { kind: "delete_group" } },

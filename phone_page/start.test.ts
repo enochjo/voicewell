@@ -5,7 +5,7 @@ import type { PageHeld } from "./page/src/core/held";
 import { forgetting, keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
 import type { AccountRow, StartOpen } from "./page/src/core/place";
-import { groupsShown, openShown, startShown } from "./page/src/core/start";
+import { openShown, otherGroupsShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
@@ -72,8 +72,8 @@ describe("Starting a session", () => {
     const chosen = pageAfter(open.page, { kind: "group_chosen", group: trial }).page;
 
     expect(open.effects).toEqual([asking(seeAccount)]);
-    expect(groupsShown(open.page).others).toEqual([trial]);
-    expect(groupsShown(tapped(chosen, "groups").page).others).toEqual([bookClub]);
+    expect(otherGroupsShown(open.page)).toEqual([trial]);
+    expect(otherGroupsShown(tapped(chosen, "groups").page)).toEqual([bookClub]);
     expect(openShown(chosen).panel).toBeNull();
     expect(startedOn(chosen)).toEqual(startingWith(1));
   });

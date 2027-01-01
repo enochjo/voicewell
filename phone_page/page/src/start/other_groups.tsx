@@ -1,5 +1,5 @@
 import { type ReactNode, useRef } from "react";
-import { type GroupsShown, groupsShown } from "../core/start";
+import { otherGroupsShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import type { Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
@@ -12,7 +12,7 @@ export function BelowOtherGroups({ folds, children }: { readonly folds: Timed; r
   const { page } = usePage();
   const below = useRef<HTMLDivElement>(null);
   useSent(() => [{ part: below.current, line: below.current?.offsetTop ?? 0, cuts: null }], folds, null);
-  const { others: now } = groupsShown(page);
+  const now = otherGroupsShown(page);
   const open = now !== null;
   const [others, foldedAway] = useKeptUntilGone(now);
   return (
@@ -29,7 +29,7 @@ export function BelowOtherGroups({ folds, children }: { readonly folds: Timed; r
   );
 }
 
-function OtherGroups({ others }: { readonly others: NonNullable<GroupsShown["others"]> }) {
+function OtherGroups({ others }: { readonly others: NonNullable<ReturnType<typeof otherGroupsShown>> }) {
   const { happened } = usePage();
   return (
     <>

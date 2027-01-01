@@ -14,7 +14,7 @@ import type { RemovalShown } from "../page/src/core/removal";
 import { sessionShown } from "../page/src/core/session";
 import type { GoogleButtonShown } from "../page/src/core/sign_in";
 import { speechModelsShown } from "../page/src/core/speech_models";
-import { groupsShown, newGroupShown, openShown, startShown } from "../page/src/core/start";
+import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
 import type { HostKey } from "../page/src/wire/keys";
 import type { LanguageCode } from "../page/src/wire/session_messages";
@@ -36,6 +36,8 @@ type TapsOn = (on: TappedOn) => readonly Tap[];
 
 const tap = (says: string, happening: Happening): Tap => ({ says, happenings: [happening] });
 const when = (offered: boolean, ...taps: readonly Tap[]): readonly Tap[] => (offered ? taps : []);
+
+export const hasGroup = (page: PageHeld): boolean => startShown(page).group?.opens === "groups";
 
 export const isAtStart = (page: PageHeld): boolean => pageShown(page).kind === "start";
 
@@ -97,7 +99,7 @@ const groupTaps: TapsOn = (on) => {
   }
   const { group, button } = startShown(page);
   const { leaf } = openShown(page);
-  const { others } = groupsShown(page);
+  const others = otherGroupsShown(page);
   return [
     ...(group === null || group.opens === null ? [] : [panelTap(group.opens, "the Group")]),
     panelTap("languages", "the language"),

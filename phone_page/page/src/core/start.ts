@@ -201,16 +201,11 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
   }
 }
 
-export interface GroupsShown {
-  readonly others: readonly Group[] | null;
-}
-
-export function groupsShown(page: PageHeld): GroupsShown {
+export function otherGroupsShown(page: PageHeld): readonly Group[] | null {
   const { signIn } = pageIn(page);
-  if (signIn.kind !== "signed_in" || placeIn(page, "start").open !== "groups") {
-    return { others: null };
-  }
-  return { others: signIn.groups.filter(({ id }) => id !== signIn.group?.id) };
+  return signIn.kind === "signed_in" && placeIn(page, "start").open === "groups"
+    ? signIn.groups.filter(({ id }) => id !== signIn.group?.id)
+    : null;
 }
 
 export interface NewGroupShown {

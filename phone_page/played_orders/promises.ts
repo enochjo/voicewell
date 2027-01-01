@@ -8,7 +8,7 @@ import type { MenuRow, StartOpen } from "../page/src/core/place";
 import { sessionShown } from "../page/src/core/session";
 import type { Removable } from "../page/src/core/sign_in";
 import { speechModelsShown } from "../page/src/core/speech_models";
-import { groupsShown, newGroupShown, openShown, startShown } from "../page/src/core/start";
+import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/src/core/start";
 import type { TurnId } from "../page/src/wire/session_messages";
 import { answerTo, isAnswerTo, isTheirs, type OpensOrShuts, opensOrShuts } from "./happenings";
 import type { JustHappened, OpenedAgain, PhoneNow } from "./phone";
@@ -54,7 +54,7 @@ function isPanelThere(page: PageHeld, panel: StartOpen): boolean {
     case "models":
       return leaf === "rows" && speechModelsShown(page) !== null;
     case "groups":
-      return leaf === "groups" || groupsShown(page).others !== null;
+      return leaf === "groups" || otherGroupsShown(page) !== null;
     case "new_group":
       return newGroupShown(page) !== null;
     case "account":
