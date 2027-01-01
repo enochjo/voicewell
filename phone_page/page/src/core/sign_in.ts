@@ -7,7 +7,7 @@ import type {
   SpeechModelsOffered,
   VoiceInGroup,
 } from "../wire/front_desk_asks";
-import type { AnsweredTo, AskFailed } from "./front_desk";
+import type { AskFailed } from "./front_desk";
 
 export type SignInState =
   | {
@@ -102,8 +102,3 @@ export interface GoogleButtonShown {
 export function asksChanged(account: SignedIn, change: Partial<AccountAsks>): SignedIn {
   return { ...account, asks: { ...account.asks, ...change } };
 }
-
-export const isAskAnew = (
-  { askedAnewAt }: Account,
-  { asked, askedAt }: Pick<AnsweredTo, "asked" | "askedAt">,
-): boolean => asked.kind === "see_account" && askedAnewAt !== null && askedAt >= askedAnewAt;

@@ -1,7 +1,7 @@
 import type { AccountShown, Group, Member } from "../wire/front_desk_asks";
 import type { AnsweredTo, Asked } from "./front_desk";
 import { isVoice } from "./own_voices";
-import { type Account, isAskAnew } from "./sign_in";
+import type { Account } from "./sign_in";
 
 type Told = Pick<Account, "toldAt" | "askedAnewAt">;
 
@@ -24,7 +24,8 @@ interface News {
 }
 
 export function newsIn(before: Account | null, answer: AccountShown, { asked, askedAt, at }: AccountAnswered): News {
-  const waitsSince = before === null || isAskAnew(before, { asked, askedAt }) ? null : before.askedAnewAt;
+  const isSettled = before === null || (asked.kind === "see_account" && !isNewerAskOut(before, { askedAt }));
+  const waitsSince = isSettled ? null : before.askedAnewAt;
   if (before === null || askedAt >= before.toldAt) {
     return { facts: { ...factsIn(answer), toldAt: at, askedAnewAt: waitsSince }, asksAnew: false };
   }
@@ -38,6 +39,9 @@ export function newsIn(before: Account | null, answer: AccountShown, { asked, as
     asksAnew: waitsSince === null,
   };
 }
+
+export const isNewerAskOut = ({ askedAnewAt }: Account, { askedAt }: Pick<AnsweredTo, "askedAt">): boolean =>
+  askedAnewAt !== null && askedAnewAt > askedAt;
 
 export function newsOfGroupMade({ groups }: Account, made: Group, at: number): Pick<Account, "groups"> & Told {
   return { groups: [...groups.filter(({ id }) => id !== made.id), made], toldAt: at, askedAnewAt: at };

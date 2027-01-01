@@ -326,7 +326,7 @@ describe("Back at Start", () => {
     expect(pageAfter(guests, another).effects).toEqual([{ kind: "leave_link" }]);
     expect(cancelled.effects).toEqual([asking(endIt)]);
     expect(confirmed.effects).toEqual([asking(seeAccount)]);
-    expect(pageAfter(confirmed.page, answered(seeAccount, null))).toEqual({ page: confirmed.page, effects: [] });
+    expect(pageAfter(confirmed.page, answered(seeAccount, null)).effects).toEqual([asking(seeAccount, 2)]);
   });
 });
 

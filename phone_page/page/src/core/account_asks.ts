@@ -1,8 +1,8 @@
 import type { AccountShown, SignInMark } from "../wire/front_desk_asks";
-import { type AnsweredTo, type AskEffect, asking } from "./front_desk";
+import { type AnsweredTo, ASKED_AGAIN_AFTER_SECONDS, type AskEffect, asking, askingLater } from "./front_desk";
 import type { AccountAskHappening } from "./happening";
 import { keeping } from "./kept";
-import { type AccountAnswered, newsIn, newsOfGroupMade } from "./overtaken";
+import { type AccountAnswered, isNewerAskOut, newsIn, newsOfGroupMade } from "./overtaken";
 import {
   deletingOnceTapsAreKept,
   isGoing,
@@ -49,6 +49,21 @@ export function accountTold(
       ...(asksAnew ? [askingAccount(answer.sign_in)] : []),
     ],
   };
+}
+
+export function accountSeen(
+  signIn: SignInState,
+  answer: AccountShown | null,
+  to: AnsweredTo<"see_account">,
+): SignInStep {
+  if (answer !== null) {
+    return accountTold(signIn, answer, to);
+  }
+  const effects = [askingLater(to.asked, ASKED_AGAIN_AFTER_SECONDS)];
+  if (signIn.kind !== "signed_in") {
+    return { signIn, effects };
+  }
+  return isNewerAskOut(signIn, to) ? { signIn, effects: [] } : { signIn: { ...signIn, askedAnewAt: to.at }, effects };
 }
 
 function asksOnceTold(asks: AccountAsks, { money, voices }: Pick<AccountShown, "money" | "voices">): AccountAsks {

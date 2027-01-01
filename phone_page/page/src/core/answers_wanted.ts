@@ -14,7 +14,7 @@ import {
 } from "./front_desk";
 import type { WholePage } from "./held";
 import { keyOf } from "./place";
-import { isAskAnew, type SignInState } from "./sign_in";
+import type { SignInState } from "./sign_in";
 
 interface BelongsTo<Ask> {
   readonly isWanted: (page: WholePage, asked: Ask) => boolean;
@@ -28,7 +28,7 @@ interface Rule<Name extends AskName> {
 
 interface AskedAgain {
   readonly kind: "asked_again";
-  readonly while: (page: WholePage, answered: AnsweredTo) => boolean;
+  readonly while: (page: WholePage) => boolean;
 }
 
 const IS_TOLD = { kind: "is_told" } as const;
@@ -94,13 +94,7 @@ const nobody: BelongsTo<unknown> = { isWanted: () => false, cleansUp: nothing };
 const anyone: BelongsTo<unknown> = { isWanted: () => true, cleansUp: nothing };
 
 const RULES = {
-  see_account: {
-    of: theSignIn,
-    unanswered: askedAgainWhile(
-      ({ signIn }, answered) =>
-        signIn.kind === "checking" || (signIn.kind === "signed_in" && isAskAnew(signIn, answered)),
-    ),
-  },
+  see_account: { of: theSignIn, unanswered: IS_TOLD },
   see_speech_models: {
     of: theSignIn,
     unanswered: askedAgainWhile(({ signIn }) => signIn.kind === "signed_in" && signIn.offered === null),
@@ -141,7 +135,7 @@ export function judged<Name extends AskName>(page: WholePage, answered: Answered
   }
   const answer = answerIn(name, text);
   if (answer === null && unanswered.kind === "asked_again") {
-    const again = unanswered.while(page, answered) ? [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] : [];
+    const again = unanswered.while(page) ? [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] : [];
     return { kind: "done_instead", effects: again };
   }
   return { kind: "wanted", answered: { asked, askedAt, at, answer } };

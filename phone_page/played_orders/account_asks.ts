@@ -29,6 +29,24 @@ function newsIn({ happening }: JustHappened): News | null {
 
 const CHANGES_NOTHING: ReadonlySet<AskName> = new Set(["see_account", "delete_account"]);
 
+const SEEN_AFTER_NO_ANSWER: ReadonlySet<AskName> = new Set([
+  "refund",
+  "delete_account",
+  "delete_voice",
+  "remove_member",
+]);
+
+function toBeSeenSince({ happening }: JustHappened, mark: SignInMark | null): number {
+  if (happening.kind !== "front_desk_answered" || answerTo(happening) !== null) {
+    return 0;
+  }
+  const { asked, askedAt, at } = happening;
+  if (!("sign_in" in asked) || asked.sign_in !== mark) {
+    return 0;
+  }
+  return asked.kind === "see_account" ? askedAt : SEEN_AFTER_NO_ANSWER.has(asked.kind) ? at : 0;
+}
+
 const creditsOn = (page: PageHeld) => accountShown(page)?.money?.credits ?? null;
 
 export function asksAnewOnce(): (just: JustHappened) => string | null {
@@ -58,6 +76,7 @@ export class AccountTold {
   sees(just: JustHappened): void {
     const news = newsIn(just);
     if (news === null) {
+      this.#toldSince = Math.max(this.#toldSince, toBeSeenSince(just, this.#of));
       return;
     }
     const { of, credits, askedAt, at } = news;
