@@ -100,7 +100,7 @@ async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first
     await host.starts(FIRST)
     await v.until(20)
     assert await host.refunds("$15.00") == asks.EndSessionFirst()
-    assert await host.deletes_the_account() == asks.EndSessionFirst()
+    assert await host.deletes_the_account("$15.00") == asks.EndSessionFirst()
     await v.until(30)
     v.sessions[0].ends()
     await v.passes(minutes=1)
@@ -242,7 +242,7 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
         assert isinstance(account, page_asks.AccountShown)
         assert (money_in(account).credits, money_in(account).refunded) == ("$0.00", "$10.00")
     else:
-        assert await page.deletes_the_account() == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
+        assert await page.deletes_the_account("$10.00") == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
     await v.passes(seconds=1)
     whose, waits = v.owner_runs("accounts").splitlines()
     assert ("sam@voicewell.test" in whose) == (asked == "a refund")
@@ -264,10 +264,32 @@ async def test_deleting_an_account_refunds_it_and_what_was_still_being_paid(v: V
     await buys(v, host, 1)
     paid_late = await host.opens_checkout(0)
 
-    assert await host.deletes_the_account() == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
+    assert await host.deletes_the_account("$10.00") == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
     await v.told_by_stripe(v.stripe.pay(paid_late))
     await v.passes(minutes=1)
     assert v.stripe.refunds == {"pi_1": [1000], "pi_2": [500]}
+
+
+@on_an_evening
+@pytest.mark.parametrize("shown", ["$10.00", None], ids=["another amount was shown", "none was shown"])
+async def test_an_account_is_deleted_for_the_refund_it_was_shown_or_not_at_all(v: Voicewell, shown: str | None) -> None:
+    host = await v.host()
+    if shown is not None:
+        await buys(v, host, 1)
+    assert money_in(await host.account()).refundable == shown
+    await buys(v, host, 0)
+    before = await host.account()
+
+    assert await host.deletes_the_account(shown) == asks.RefundableChanged(before)
+    await v.passes(minutes=61)
+    assert v.stripe.refunds == {}
+    assert await host.account() == before
+
+    now = money_in(before).refundable
+    assert now == ("$5.00" if shown is None else "$15.00")
+    assert await host.deletes_the_account(now) == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
+    await v.passes(minutes=1)
+    assert v.stripe.refunds == ({"pi_1": [500]} if shown is None else {"pi_2": [500], "pi_1": [1000]})
 
 
 @on_an_evening
@@ -287,7 +309,7 @@ async def test_deleting_an_account_leaves_nothing_of_it_to_whoever_signs_in_next
     v.sessions[1].ends()
     await v.passes(seconds=1)
 
-    assert await host.deletes_the_account() == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
+    assert await host.deletes_the_account(None) == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
     assert await host.ask(page_asks.SEE_ACCOUNT, page_asks.SeeAccount(host.sign_in)) == page_asks.SignedOut(
         page_asks.ByGoogle("voicewell-client")
     )

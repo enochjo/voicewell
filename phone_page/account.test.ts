@@ -43,7 +43,9 @@ function onAccount(...happenings: readonly Happening[]): PageStep {
 
 const refundOf = (amount: string) => ({ kind: "refund", sign_in: SAMS_SIGN_IN, amount }) as const;
 const refund = refundOf("$10.00");
-const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
+const deletionOf = (refundable: string | null) =>
+  ({ kind: "delete_account", sign_in: SAMS_SIGN_IN, refundable }) as const;
+const deletion = deletionOf("$10.00");
 const whileHosting = { kind: "end_session_first" } as const;
 
 describe("The Account's card", () => {
@@ -302,7 +304,8 @@ describe("The Credits row", () => {
 });
 
 describe("Deleting an Account", () => {
-  const tap = { kind: "delete_account_tapped" } as const;
+  const tapOn = (refundable: string | null) => ({ kind: "delete_account_tapped", refundable }) as const;
+  const tap = tapOn("$10.00");
   const deletionAfter = (...happenings: readonly Happening[]) => accountShown(onAccount(...happenings).page)?.deletion;
 
   test("deleting the Account forgets the sign-in and offers Google's button again", () => {
@@ -333,4 +336,20 @@ describe("Deleting an Account", () => {
     ]);
     expect(refused?.note).not.toBe(unreached?.note);
   });
+
+  test.each(["$10.00", null])(
+    "deleting with %s shown, once it has changed, shows the new amount to tap again",
+    (shown) => {
+      const changed = { kind: "refundable_changed", account: samsAccount({ refundable: "$15.00" }) } as const;
+      const refused = [accountOfSam({ refundable: shown }), tapOn(shown), answered(deletionOf(shown), changed)];
+
+      expect(deletionAfter(...refused)).toMatchObject({
+        line: expect.stringContaining("$15.00"),
+        refundable: "$15.00",
+        note: something,
+        ready: true,
+      });
+      expect(onAccount(...refused, tapOn("$15.00")).effects).toEqual([asking(deletionOf("$15.00"))]);
+    },
+  );
 });

@@ -81,6 +81,12 @@ const buyingDuringARefund: Cast = {
   ],
   orders: 200,
 };
+const buyingDuringADeletion: Cast = {
+  ...atTheirAccount,
+  who: "Someone who buys Credits while the deletion of their Account waits for a tap to be kept",
+  begins: [...atTheirAccount.begins, "they tap the red Delete Account", "Stripe says they paid for $10 of Credits"],
+  orders: 200,
+};
 const cancellingEarly: Cast = {
   ...host,
   who: "A Host whose Cancel overtakes their start",
@@ -159,6 +165,7 @@ export const CASTS = [
   atTheirAccount,
   amongThoseRemembered,
   buyingDuringARefund,
+  buyingDuringADeletion,
   cancellingEarly,
   makingAGroup,
   guest,

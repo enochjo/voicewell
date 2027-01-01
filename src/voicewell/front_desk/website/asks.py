@@ -58,7 +58,7 @@ class RefundableChanged:
 
 @dataclass(frozen=True)
 class DeleteAccount(BySomeoneSignedIn):
-    pass
+    refundable: str | None
 
 
 @dataclass(frozen=True)
@@ -81,7 +81,7 @@ BECOME_A_MEMBER = Ask("/groups/join", BecomeAMember, BecameAMember | MembershipR
 SAY_WHOSE_VOICE = Ask("/voices/whose", SayWhoseVoice, AccountShown | SignedOut)
 REMOVE_MEMBER = Ask("/groups/remove", RemoveMember, AccountShown | SignedOut)
 REFUND = Ask("/refund", Refund, AccountShown | RefundableChanged | EndSessionFirst | SignedOut)
-DELETE_ACCOUNT = Ask("/account/delete", DeleteAccount, EndSessionFirst | SignedOut)
+DELETE_ACCOUNT = Ask("/account/delete", DeleteAccount, RefundableChanged | EndSessionFirst | SignedOut)
 SEE_RECEIPT = Ask("/sessions/receipt", SeeReceipt, Receipt | NoReceiptYet)
 
 BUY_PATH = "/buy"

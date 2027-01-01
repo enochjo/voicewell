@@ -95,7 +95,7 @@ export const askHandlers: SignInHandlers<AccountAskHappening> = {
     signIn: signIn.kind === "signed_in" ? asksChanged(signIn, allPutBack(signIn.asks)) : signIn,
     effects: [],
   }),
-  delete_account_tapped: signedIn(deletingOnceTapsAreKept),
+  delete_account_tapped: signedIn((account, { refundable }) => deletingOnceTapsAreKept(account, refundable)),
   own_voice_tapped: signedIn((account, { voice }) => ownVoiceTapped(account, voice)),
   group_named: signedIn((account, { name }) => {
     if (name.trim() === "" || account.asks.newGroup === "asking") {
@@ -139,11 +139,20 @@ export const askAnswers: SignInAnswers<
         );
     }
   }),
-  delete_account: signedIn((account, answer) =>
-    answer === null
-      ? unreached(asksChanged(account, { deletion: "unreached" }))
-      : { signIn: asksChanged(account, { deletion: "hosting" }), effects: [] },
-  ),
+  delete_account: signedIn((account, answer, to) => {
+    switch (answer?.kind) {
+      case undefined:
+        return unreached(asksChanged(account, { deletion: { stage: "offered", failed: "unreached" } }));
+      case "end_session_first":
+        return { signIn: asksChanged(account, { deletion: { stage: "offered", failed: "hosting" } }), effects: [] };
+      case "refundable_changed":
+        return accountTold(
+          asksChanged(account, { deletion: { stage: "offered", failed: "changed" } }),
+          answer.account,
+          to,
+        );
+    }
+  }),
   remove_member: signedIn(hasRemoved),
   delete_voice: signedIn(hasRemoved),
   say_whose_voice: signedIn((account, answer, to) => {

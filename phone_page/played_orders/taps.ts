@@ -210,10 +210,10 @@ function rowPlayed(shown: AccountRowShown): readonly RowPlayed[] {
   }
 }
 
-const deletionTaps = ({ ready, whichIsYou }: DeletionShown): readonly Tap[] =>
+const deletionTaps = ({ refundable, ready, whichIsYou }: DeletionShown): readonly Tap[] =>
   ready
     ? [
-        tap("the red Delete Account", { kind: "delete_account_tapped" }),
+        tap("the red Delete Account", { kind: "delete_account_tapped", refundable }),
         ...whichIsYou.flatMap(({ people }) =>
           people.map(({ voice, isYou }) =>
             tap(isYou ? `${voice.name}, who isn't them` : `${voice.name}, who is them`, {

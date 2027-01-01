@@ -174,8 +174,10 @@ class Page:
     ) -> page_asks.AccountShown | asks.RefundableChanged | asks.EndSessionFirst | page_asks.SignedOut:
         return await self.ask(asks.REFUND, asks.Refund(self.sign_in, amount))
 
-    async def deletes_the_account(self) -> asks.EndSessionFirst | page_asks.SignedOut:
-        return await self.ask(asks.DELETE_ACCOUNT, asks.DeleteAccount(self.sign_in))
+    async def deletes_the_account(
+        self, refundable: str | None
+    ) -> asks.RefundableChanged | asks.EndSessionFirst | page_asks.SignedOut:
+        return await self.ask(asks.DELETE_ACCOUNT, asks.DeleteAccount(self.sign_in, refundable))
 
 
 class OnItsGpu:

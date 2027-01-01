@@ -49,11 +49,15 @@ export interface Account extends Omit<AccountShown, "kind"> {
 export interface AccountAsks {
   readonly refund: RefundAsked | null;
   readonly removals: readonly Removal[];
-  readonly deletion: "keeping_taps" | "asking" | "not_yours" | AskFailed | null;
+  readonly deletion: DeletionAsked | null;
   readonly ownTaps: readonly OwnTap[];
   readonly keepsTap: boolean;
   readonly newGroup: "asking" | "unreached" | null;
 }
+
+type DeletionAsked =
+  | { readonly stage: "keeping_taps" | "asking"; readonly refundable: string | null }
+  | { readonly stage: "offered"; readonly failed: RefundFailed | "not_yours" };
 
 export type RefundFailed = AskFailed | "changed";
 

@@ -189,13 +189,19 @@ class Website:
             case "refundable_changed":
                 return RefundableChanged(self._shown(asked.sign_in, account))
 
-    async def _delete_account(self, _asked: DeleteAccount, account: Account) -> EndSessionFirst | SignedOut:
+    async def _delete_account(
+        self, asked: DeleteAccount, account: Account
+    ) -> RefundableChanged | EndSessionFirst | SignedOut:
         with self._database.changing():
-            if not self._credits.close(account.id):
-                return EndSessionFirst()
-            self._groups.leave(account.id)
-            self._accounts.delete(account.id)
-        return self._signed_out()
+            match self._credits.close(account.id, asked.refundable):
+                case "refunded":
+                    self._groups.leave(account.id)
+                    self._accounts.delete(account.id)
+                    return self._signed_out()
+                case "still_hosting":
+                    return EndSessionFirst()
+                case "refundable_changed":
+                    return RefundableChanged(self._shown(asked.sign_in, account))
 
     async def _see_speech_models(self, _asked: SeeSpeechModels, _account: Account) -> SpeechModelsOffered:
         return await self._sessions.speech_models_offered()

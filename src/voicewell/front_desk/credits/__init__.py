@@ -23,6 +23,8 @@ _CUT_SHARE = Decimal("0.20")
 _REFUND_AGAIN_EVERY = timedelta(hours=1)
 _REFUND_REACHES_THE_CARD_IN = timedelta(days=10)
 
+type RefundOutcome = Literal["refunded", "still_hosting", "refundable_changed"]
+
 
 @dataclass(frozen=True)
 class RefundWaiting:
@@ -119,22 +121,21 @@ class Credits:
             if payment.account in self.closed():
                 self._take_to_refund(payment.account)
 
-    def refund(self, account: AccountId, amount: str) -> Literal["refunded", "still_hosting", "refundable_changed"]:
+    def refund(self, account: AccountId, shown: str | None) -> RefundOutcome:
         with self._database.changing():
             if self._tabs.any_open(account):
                 return "still_hosting"
-            if self._ledger.refundable(account) != Cents.typed(amount):
+            if self._ledger.refundable(account) != (NOTHING if shown is None else Cents.typed(shown)):
                 return "refundable_changed"
             self._take_to_refund(account)
             return "refunded"
 
-    def close(self, account: AccountId) -> bool:
+    def close(self, account: AccountId, shown: str | None) -> RefundOutcome:
         with self._database.changing() as tables:
-            if self._tabs.any_open(account):
-                return False
-            self._take_to_refund(account)
-            tables.execute("INSERT INTO closed_accounts VALUES (?) ON CONFLICT DO NOTHING", account)
-            return True
+            outcome = self.refund(account, shown)
+            if outcome == "refunded":
+                tables.execute("INSERT INTO closed_accounts VALUES (?) ON CONFLICT DO NOTHING", account)
+            return outcome
 
     def closed(self) -> tuple[AccountId, ...]:
         return tuple(self._database.read("SELECT account FROM closed_accounts", AccountId))
