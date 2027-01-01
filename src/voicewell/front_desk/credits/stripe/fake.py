@@ -34,6 +34,7 @@ class _Paid:
 class FakeStripe:
     def __init__(self, *, test_mode: bool) -> None:
         self.test_mode = test_mode
+        self.checkout_pages = "https://checkout.stripe.test"
         self._trouble: Literal["out of reach", "answers lost"] | None = None
         self._numbers = itertools.count(1)
         self.checkouts: dict[str, tuple[AccountId, int]] = {}
@@ -51,8 +52,10 @@ class FakeStripe:
         self._trouble = None
 
     async def checkout(self, account: AccountId, amount: Cents) -> str:
-        address = f"https://checkout.stripe.test/{next(self._numbers)}"
+        self._is_reached()
+        address = f"{self.checkout_pages}/{next(self._numbers)}"
         self.checkouts[address] = (account, amount.count)
+        self._answers()
         return address
 
     def pay(self, checkout: str, fee_cents: int) -> StripesCall:
@@ -69,14 +72,20 @@ class FakeStripe:
         return Payment(said.payment, said.account, paid=Cents(said.paid), fee=Cents(said.fee))
 
     async def refund(self, payment: PaymentId, amount: Cents, *, key: RefundKey) -> None:
-        if self._trouble == "out of reach":
-            raise httpx2.ConnectError("Stripe can't be reached")
+        self._is_reached()
         if key in self._keys:
             return
         made = self.refunds.setdefault(payment, [])
         assert 0 < amount.count <= self._paid[payment] - sum(made), "Stripe refunds no more than is left of a payment"
         self._keys.add(key)
         made.append(amount.count)
+        self._answers()
+
+    def _is_reached(self) -> None:
+        if self._trouble == "out of reach":
+            raise httpx2.ConnectError("Stripe can't be reached")
+
+    def _answers(self) -> None:
         if self._trouble == "answers lost":
             raise httpx2.ReadTimeout("Stripe's answer never arrived")
 

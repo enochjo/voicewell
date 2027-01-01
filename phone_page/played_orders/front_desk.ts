@@ -90,10 +90,6 @@ export class PlayedFrontDesk {
         return { kind: "became_a_member", group };
       });
     },
-    buy: () => [
-      { says: "a checkout", answer: () => ({ kind: "checkout_opened", address: "https://stripe.test" }) },
-      { says: "Stripe is down", answer: () => null },
-    ],
     refund: ({ sign_in, amount }) => {
       if (this.#owesForASession()) {
         return only("end the session first", () => ({ kind: "end_session_first" }));

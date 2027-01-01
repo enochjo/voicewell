@@ -9,7 +9,7 @@ import type { OpenShown, StartShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
 import { CreditsIcon, GetsIcon, PersonIcon, ReceiptIcon, RememberedIcon, SignOutIcon, TrashIcon } from "../parts/icons";
-import { DangerButton, QuietButton } from "../parts/parts";
+import { DangerButton, QuietSubmit } from "../parts/parts";
 import { NamesWithX, RemoveButton } from "../parts/removal";
 import { RowLine, RowSays, type RowShown, Rows, type TappableRow, UnderWords } from "../parts/rows";
 import { usePage } from "../world/page_given";
@@ -228,20 +228,20 @@ function RefundButton({ button }: { readonly button: RemovalShown }) {
   );
 }
 
-function BuyCredits({ buying: { offers, terms, note } }: { readonly buying: BuyingShown }) {
-  const { happened } = usePage();
+function BuyCredits({ buying: { offers, terms, form } }: { readonly buying: BuyingShown }) {
   return (
     <>
-      <div className="buys">
+      <form className="buys" method="post" action={form.to} target="_blank" rel="noopener">
+        <input type="hidden" {...form.signIn} />
         {offers.map(({ pays, gets }, offer) => (
-          <QuietButton key={pays} onClick={() => happened({ kind: "buy_tapped", offer })}>
+          <QuietSubmit key={pays} {...form.offer} value={offer}>
             <span className="buy">
               <span className="buy-pays">{pays}</span> <GetsIcon /> <span className="buy-gets">{gets}</span>
             </span>
-          </QuietButton>
+          </QuietSubmit>
         ))}
-      </div>
-      <RowLine line={terms} note={note} />
+      </form>
+      <RowLine line={terms} note={null} />
     </>
   );
 }

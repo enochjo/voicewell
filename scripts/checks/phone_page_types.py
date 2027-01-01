@@ -1,12 +1,12 @@
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, fields
 
 from checkout import ROOT
 from generated import keep_generated, typescript_file
 from typing_extensions import TypeForm
 
 from voicewell.front_desk.sessions import FIRST_START_SECONDS
-from voicewell.front_desk.website.asks import ASKS
+from voicewell.front_desk.website.asks import ASKS, BUY_PATH, Buy
 from voicewell.hosting.page_asks import HOST_LINK_MARK, KEY_BYTES
 from voicewell.session.messages import AUDIO_PATH, TEXT_PATH, FromPhone, TappedToRecord, ToPhone
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey
@@ -34,6 +34,7 @@ if __name__ == "__main__":
                 typescript(
                     {
                         "asks": asks,
+                        "BUY_FORM": {"path": BUY_PATH} | {field.name: field.name for field in fields(Buy)},
                         "KEY_BYTES": KEY_BYTES,
                         "HOST_LINK_MARK": HOST_LINK_MARK,
                         "FIRST_START_SECONDS": FIRST_START_SECONDS,

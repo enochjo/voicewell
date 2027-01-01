@@ -276,17 +276,6 @@ export interface RemoveMember {
   readonly group_may_go: boolean;
 }
 
-export interface Buy {
-  readonly kind: "buy";
-  readonly sign_in: SignInMark;
-  readonly offer: number;
-}
-
-export interface CheckoutOpened {
-  readonly kind: "checkout_opened";
-  readonly address: string;
-}
-
 export interface Refund {
   readonly kind: "refund";
   readonly sign_in: SignInMark;
@@ -356,8 +345,6 @@ const records: Records = {
   membership_refused: {"why": "text"},
   say_whose_voice: {"sign_in": "text", "group": "whole number", "voice": "text", "mine": "yes or no"},
   remove_member: {"sign_in": "text", "group": "whole number", "account": "whole number", "group_may_go": "yes or no"},
-  buy: {"sign_in": "text", "offer": "whole number"},
-  checkout_opened: {"address": "text"},
   refund: {"sign_in": "text", "amount": "text"},
   refundable_changed: {"account": {"records": ["account_shown"]}},
   end_session_first: {},
@@ -427,11 +414,6 @@ export const asks = {
     "asked": oneOf<RemoveMember>(records, ["remove_member"]),
     "answers": oneOf<AccountShown | SignedOut>(records, ["account_shown", "signed_out"]),
   },
-  "buy": {
-    "path": "/buy",
-    "asked": oneOf<Buy>(records, ["buy"]),
-    "answers": oneOf<CheckoutOpened | SignedOut>(records, ["checkout_opened", "signed_out"]),
-  },
   "refund": {
     "path": "/refund",
     "asked": oneOf<Refund>(records, ["refund"]),
@@ -447,6 +429,12 @@ export const asks = {
     "asked": oneOf<SeeReceipt>(records, ["see_receipt"]),
     "answers": oneOf<Receipt | NoReceiptYet>(records, ["receipt", "no_receipt_yet"]),
   },
+} as const;
+
+export const BUY_FORM = {
+  "path": "/buy",
+  "sign_in": "sign_in",
+  "offer": "offer",
 } as const;
 
 export const KEY_BYTES = 32;

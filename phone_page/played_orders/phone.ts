@@ -19,7 +19,6 @@ export interface PhoneNow {
   readonly sessionReadsIn: LanguageCode | null;
   readonly toldBySession: readonly BubbleRead[] | null;
   readonly namesHeard: number;
-  readonly checkoutIsBlank: boolean;
   readonly refundsAsked: number;
 }
 
@@ -62,7 +61,6 @@ export class PlayedPhone {
   #address: string;
   #kept: string;
   #starts = 0;
-  #checkoutIsBlank = false;
   #refundsAsked = 0;
   #links: readonly Extract<Effect, { readonly kind: "copy" | "share" }>[] = [];
 
@@ -87,7 +85,6 @@ export class PlayedPhone {
       sessionReadsIn,
       toldBySession,
       namesHeard,
-      checkoutIsBlank: this.#checkoutIsBlank,
       refundsAsked: this.#refundsAsked,
     };
   }
@@ -99,6 +96,11 @@ export class PlayedPhone {
       ...this.#asks.mayHappen(),
       ...this.#connections.mayHappen(),
       ...this.#links.flatMap((each) => this.#linkMayGo(each)),
+      seldom(
+        may({ sort: "the page is seen again", says: "they come back to the page" }, () =>
+          this.#happened({ kind: "page_seen_again" }),
+        ),
+      ),
       seldom(may({ sort: "the page opens again", says: "they open the page again" }, () => this.#opensAgain())),
     ];
   }
@@ -125,7 +127,6 @@ export class PlayedPhone {
     this.#connections.letGo("audio");
     this.#connections.letGo("text");
     this.#links = [];
-    this.#checkoutIsBlank = false;
     this.#refundsAsked = 0;
     this.#take(this.#opened());
     this.#watched.seesOpenedAgain({ before, now: this.#page });
@@ -141,7 +142,6 @@ export class PlayedPhone {
   #carryOut(effect: Effect): void {
     switch (effect.kind) {
       case "ask_front_desk":
-        this.#checkoutIsBlank ||= effect.asked.kind === "buy";
         this.#refundsAsked += effect.asked.kind === "refund" ? 1 : 0;
         this.#asks.ask(effect);
         return;
@@ -154,10 +154,6 @@ export class PlayedPhone {
         return;
       case "leave_link":
         this.#address = new URL("/", this.#address).href;
-        return;
-      case "open_checkout":
-      case "close_checkout":
-        this.#checkoutIsBlank = false;
         return;
       case "connect":
         this.#connections.connect(effect);

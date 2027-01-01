@@ -78,31 +78,26 @@ describe("Buying Credits", () => {
   ] as const;
   const buy_terms = "After Stripe's fee and Voicewell's 10%";
   const buying = signedInAsSam({ buy_offers, buy_terms }).page;
-  const buy = (offer: number) => ({ kind: "buy", sign_in: SAMS_SIGN_IN, offer }) as const;
-  const tapped = pageAfter(buying, { kind: "buy_tapped", offer: 1 });
 
-  test("each amount shows what it gets and what is taken from it, and opens Stripe's Checkout page", () => {
-    const address = "https://checkout.stripe.test/1";
-    const checkout = pageAfter(tapped.page, answered(buy(1), { kind: "checkout_opened", address }));
-
-    expect(accountShown(buying)?.money?.buying).toEqual({
+  test("each amount shows what it gets and what is taken from it, and is bought by whoever is signed in", () => {
+    expect(accountShown(buying)?.money?.buying).toMatchObject({
       offers: [
         { kind: "buy_offer", pays: "$5", gets: "$4.10" },
         { kind: "buy_offer", pays: "$10", gets: "$8.47" },
       ],
       terms: buy_terms,
-      note: null,
+      form: { signIn: { value: SAMS_SIGN_IN } },
     });
-    expect(tapped.effects).toEqual([asking(buy(1))]);
-    expect(checkout.effects).toEqual([{ kind: "open_checkout", address }]);
   });
 
-  test("when Buy gets no answer it says so, and Buy can be tapped again", () => {
-    const unreached = pageAfter(tapped.page, answered(buy(1), null));
+  test("coming back to the page shows Credits bought in another tab, and asks nothing for someone signed out", () => {
+    const back = pageAfter(buying, { kind: "page_seen_again" });
+    const shown = pageAfter(back.page, answered(seeAccount, samsAccount({ credits: "$13.72" }))).page;
+    const out = pageAfter(buying, answered(seeAccount, signedOut)).page;
 
-    expect(unreached.effects).toEqual([{ kind: "close_checkout" }]);
-    expect(accountShown(unreached.page)?.money?.buying).toMatchObject({ terms: buy_terms, note: something });
-    expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
+    expect(back.effects).toEqual([asking(seeAccount)]);
+    expect(accountShown(shown)?.money?.credits).toBe("$13.72");
+    expect(pageAfter(out, { kind: "page_seen_again" }).effects).toEqual([]);
   });
 
   test("someone who may not buy yet sees their Credits with nothing to open", () => {
@@ -188,7 +183,7 @@ describe("Asking for a refund", () => {
   });
 });
 
-describe("What a refund says", () => {
+describe("A refund overtaken by other news of the Account", () => {
   test("a refund already made isn't offered again by an older answer, and the Account is asked for anew", () => {
     const made = then(asked.page, answered(refund, once));
     const late = pageAfter(made, askedEarlier(accountOfSam({})));
@@ -205,6 +200,15 @@ describe("What a refund says", () => {
     expect(made.effects).toContainEqual(asking(seeAccount));
   });
 
+  test("a refund made stays made when an answer comes that was asked for before that was known", () => {
+    const told = { ...accountOfSam({}), askedAt: 2, at: 3 };
+    const made = then(asked.page, told, { ...answered(refund, once), askedAt: 1, at: 5 });
+    const late = pageAfter(made, { ...told, askedAt: 4, at: 6 });
+
+    expect(refundOn(late.page)).toEqual(refundAfter(refunded));
+    expect(late.effects).toContainEqual(asking(seeAccount));
+  });
+
   test("a refund of an amount that has changed says so after newer news too, and the Account is asked for anew", () => {
     const changed = answered(refund, { kind: "refundable_changed", account: samsAccount({ refundable: "$12.57" }) });
     const late = pageAfter(then(asked.page, accountOfSam({})), askedEarlier(changed));
@@ -212,7 +216,9 @@ describe("What a refund says", () => {
     expect(refundOn(late.page)).toEqual(refundOn(then(asked.page, changed)));
     expect(late.effects).toContainEqual(asking(seeAccount));
   });
+});
 
+describe("What a refund says", () => {
   test("once made, it says how much was refunded and how long it can take", () => {
     expect(accountShown(then(asked.page, answered(refund, once)))?.money).toMatchObject({
       credits: "$5.00",

@@ -108,9 +108,7 @@ class Credits:
             real_money=not self._stripe.test_mode,
         )
 
-    async def buy(self, account: AccountId, offer: int) -> str | None:
-        if offer not in range(len(_BUY_AMOUNTS)):
-            return None
+    async def buy(self, account: AccountId, offer: int) -> str:
         return await self._stripe.checkout(account, _BUY_AMOUNTS[offer])
 
     async def told_by_stripe(self, body: bytes, headers: Mapping[str, str]) -> None:

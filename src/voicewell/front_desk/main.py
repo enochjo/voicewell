@@ -26,6 +26,7 @@ from voicewell.front_desk.sessions import Rentals, Sessions
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.cloudflare.adapter import CloudflareAdapter
 from voicewell.front_desk.website import Website
+from voicewell.front_desk.website.asks import NOT_PAID, PAID
 from voicewell.gpus import Gpus, packed_code
 from voicewell.gpus.runpod import RunPod
 from voicewell.gpus.runpod.adapter import RunPodAdapter
@@ -68,6 +69,7 @@ class FrontDesk:
     website: Website
     phone_page: Path
     any_session_address: str
+    checkout_pages: str
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[None, None]:
@@ -90,7 +92,7 @@ class FrontDesk:
             lifespan=lambda _app: self.running(),
             max_body_size=MOST_BYTES_ASKED,
         )
-        return guarded_beside_google(app, self.any_session_address)
+        return guarded_beside_google(app, self.any_session_address, checkout_pages=self.checkout_pages)
 
 
 def assembled(outside: Outside) -> FrontDesk:
@@ -105,7 +107,17 @@ def assembled(outside: Outside) -> FrontDesk:
     sessions = Sessions(database, groups, tabs, rentals=rentals, clock=outside.clock)
     website = Website(database, accounts, groups, hosts_credits=hosts_credits, sessions=sessions)
     any_session_address = outside.cloudflare.address("*")
-    return FrontDesk(copy, accounts, groups, hosts_credits, sessions, website, outside.phone_page, any_session_address)
+    return FrontDesk(
+        copy,
+        accounts,
+        groups,
+        hosts_credits,
+        sessions,
+        website,
+        outside.phone_page,
+        any_session_address,
+        outside.stripe.checkout_pages,
+    )
 
 
 @dataclass(frozen=True)
@@ -133,7 +145,8 @@ def real_outside(made: Callable[[], httpx2.AsyncBaseTransport]) -> Outside:
             settings.stripe_secret_key,
             made,
             webhook_secret=settings.stripe_webhook_secret,
-            phone_page_address=_ADDRESS,
+            paid_address=_ADDRESS + PAID,
+            not_paid_address=_ADDRESS + NOT_PAID,
         ),
         shelf=TigrisHomeShelf(
             settings.tigris_home_bucket,

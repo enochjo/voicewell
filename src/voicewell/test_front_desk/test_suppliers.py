@@ -325,6 +325,10 @@ async def test_a_purchase_is_asked_of_stripe_in_its_own_words(v: Voicewell, supp
     assert checkout["line_items[0][price_data][currency]"] == "usd"
     assert (checkout["line_items[0][quantity]"], checkout["mode"]) == ("1", "payment")
     assert checkout["client_reference_id"] == "1"
+    assert (checkout["success_url"], checkout["cancel_url"]) == (
+        "https://voicewell.stream/buying/#paid",
+        "https://voicewell.stream/buying/#not-paid",
+    )
 
 
 @on_an_evening
@@ -561,5 +565,6 @@ def test_every_answer_tells_the_browser_what_the_page_may_reach_and_that_no_site
         assert policy["default-src"] == policy["frame-ancestors"] == "'none'"
         assert "wss://*.voicewell.stream" in policy["connect-src"].split()
         assert "https://accounts.google.com/gsi/client" in policy["script-src"].split()
+        assert policy["form-action"] == "'self' https://checkout.stripe.com"
         assert answer.headers["Strict-Transport-Security"] == "max-age=31536000"
         assert answer.headers["X-Frame-Options"] == "DENY"

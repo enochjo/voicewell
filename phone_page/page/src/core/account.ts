@@ -1,4 +1,4 @@
-import type { Money } from "../wire/front_desk_asks";
+import { BUY_FORM, type Money, type SignInMark } from "../wire/front_desk_asks";
 import { whyFailed } from "./front_desk";
 import type { AccountChoiceHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -43,7 +43,13 @@ export interface MoneyShown {
 export interface BuyingShown {
   readonly offers: Money["buy_offers"];
   readonly terms: string;
-  readonly note: string | null;
+  readonly form: BuyFormShown;
+}
+
+interface BuyFormShown {
+  readonly to: string;
+  readonly signIn: { readonly name: string; readonly value: SignInMark };
+  readonly offer: { readonly name: string };
 }
 
 export interface RefundShown {
@@ -97,17 +103,21 @@ function deletingDoes(money: Money | null): string {
   return `Your account and personal information will be deleted.${refunds} This can't be undone.`;
 }
 
-const BUYING_FAILED = "Buying couldn't start. Try again.";
+const buyForm = (mark: SignInMark): BuyFormShown => ({
+  to: BUY_FORM.path,
+  signIn: { name: BUY_FORM.sign_in, value: mark },
+  offer: { name: BUY_FORM.offer },
+});
 
 export function moneyShown(signIn: SignInState): MoneyShown | null {
   if (signIn.kind !== "signed_in" || signIn.money === null) {
     return null;
   }
-  const { money, asks } = signIn;
+  const { money, sign_in } = signIn;
   const { credits, buy_offers: offers, buy_terms: terms } = money;
   return {
     credits,
-    buying: offers.length > 0 ? { offers, terms, note: asks.buying === null ? null : BUYING_FAILED } : null,
+    buying: offers.length > 0 ? { offers, terms, form: buyForm(sign_in) } : null,
     refund: refundRowShown(signIn, money),
   };
 }

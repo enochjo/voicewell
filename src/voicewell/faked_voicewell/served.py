@@ -16,6 +16,7 @@ from voicewell.faked_voicewell.someone import ID_TOKEN_PATH
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.main import assembled
+from voicewell.front_desk.website.asks import NOT_PAID, PAID
 from voicewell.gpus import Card
 from voicewell.hosting.groups import Group
 from voicewell.hosting.phone_page import PHONE_PAGE
@@ -30,9 +31,18 @@ from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.settings import log_to_output, read_settings
 
 GIFT = Decimal("5.00")
-PAID_PATH = "/faked/paid"
+_CHECKOUTS = "/faked/checkout"
+_CHECKOUT_PAGE = """<!doctype html>
+<html lang="en">
+  <head><meta name="viewport" content="width=device-width, initial-scale=1" /><title>A fake Stripe</title></head>
+  <body>
+    <h1>A fake Stripe</h1>
+    <form method="post"><button>Pay</button></form>
+    <p><a href="{not_paid}">Back</a></p>
+  </body>
+</html>
+"""
 _STRIPES_FEE_CENTS = 59
-_LOOKS_AGAIN_AFTER_SECONDS = 0.1
 _CARDS = (
     Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
     Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
@@ -68,22 +78,26 @@ class ServedVoicewell(OnPhones, FakedVoicewell):
         self.runpod.offers(*_CARDS)
         self.owner_runs("cap", "1")
         self.stripe.test_mode = True
+        self.stripe.checkout_pages = address.replace("localhost", "127.0.0.1") + _CHECKOUTS
 
     @override
     async def _voicewell_answers(self, phone: str, request: Request) -> httpx2.Response:
         if request.url.path == ID_TOKEN_PATH:
             return httpx2.Response(200, text=await self._signed_in_as(phone))
-        if request.url.path == PAID_PATH:
-            while not self.stripe.checkouts:
-                await self._clock.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
-            await self.is_paid_at([*self.stripe.checkouts][-1])
-            return httpx2.Response(200, text="Paid")
+        if str(request.url) in self.stripe.checkouts:
+            return await self._stripe_answers(request)
         answer = await Line(self).asks(request.method, path=request.url.path, body=await request.body(), headers={})
         return httpx2.Response(
             answer.status_code,
             headers=answer.headers,
             content=answer.content.replace(GOOGLES_SCRIPT, b"/faked/google.js"),
         )
+
+    async def _stripe_answers(self, request: Request) -> httpx2.Response:
+        if request.method == "GET":
+            return httpx2.Response(200, html=_CHECKOUT_PAGE.replace("{not_paid}", self.address + NOT_PAID))
+        await self.is_paid_at(str(request.url))
+        return httpx2.Response(httpx2.codes.SEE_OTHER, headers={"location": self.address + PAID}, text="Paid")
 
     async def is_paid_at(self, checkout: str) -> None:
         await self.told_by_stripe(self.stripe.pay(checkout, _STRIPES_FEE_CENTS))
