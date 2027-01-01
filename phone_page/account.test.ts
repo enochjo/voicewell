@@ -183,7 +183,7 @@ describe("Asking for a refund", () => {
   });
 });
 
-describe("What a refund says", () => {
+describe("A refund overtaken by other news of the Account", () => {
   test("a refund already made isn't offered again by an older answer, and the Account is asked for anew", () => {
     const made = then(asked.page, answered(refund, once));
     const late = pageAfter(made, askedEarlier(accountOfSam({})));
@@ -200,6 +200,15 @@ describe("What a refund says", () => {
     expect(made.effects).toContainEqual(asking(seeAccount));
   });
 
+  test("a refund made stays made when an answer comes that was asked for before that was known", () => {
+    const told = { ...accountOfSam({}), askedAt: 2, at: 3 };
+    const made = then(asked.page, told, { ...answered(refund, once), askedAt: 1, at: 5 });
+    const late = pageAfter(made, { ...told, askedAt: 4, at: 6 });
+
+    expect(refundOn(late.page)).toEqual(refundAfter(refunded));
+    expect(late.effects).toContainEqual(asking(seeAccount));
+  });
+
   test("a refund of an amount that has changed says so after newer news too, and the Account is asked for anew", () => {
     const changed = answered(refund, { kind: "refundable_changed", account: samsAccount({ refundable: "$12.57" }) });
     const late = pageAfter(then(asked.page, accountOfSam({})), askedEarlier(changed));
@@ -207,7 +216,9 @@ describe("What a refund says", () => {
     expect(refundOn(late.page)).toEqual(refundOn(then(asked.page, changed)));
     expect(late.effects).toContainEqual(asking(seeAccount));
   });
+});
 
+describe("What a refund says", () => {
   test("once made, it says how much was refunded and how long it can take", () => {
     expect(accountShown(then(asked.page, answered(refund, once)))?.money).toMatchObject({
       credits: "$5.00",
