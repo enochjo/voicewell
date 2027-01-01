@@ -4,7 +4,7 @@ People who meet together share a Group. Someone signed in makes one, and a Guest
 
 ## Sub-features
 
-- `groups.make`: a Group made on Start is chosen at once.
+- `groups.make`: a Group made on Start is chosen at once, and Cancel makes none.
 - `groups.choose`: another of their Groups, tapped on Start, is the one the next session is with.
 - `groups.join`: a Guest becomes a Member from the Menu, and has the Group on their Start.
 - `groups.remove`: a Member removed no longer has it.
@@ -12,7 +12,7 @@ People who meet together share a Group. Someone signed in makes one, and a Guest
 
 ## How to get to it (user POV)
 
-- Start, signed in, with no Group: a new Group. With one: its name, then the + at the start of the row beneath it, under "Switch to", named `Create Group`. Their other Groups follow it there, each a tap to choose.
+- Start, signed in, with no Group: a new Group. With one: its name, then the + at the start of the row beneath it, under "Switch to", named `Create Group`. Their other Groups follow it there, each a tap to choose. While a Group is named, only its name, Cancel and Create are there.
 - In a session, as a Guest: the Menu, Become a Member. It asks them to sign in if they haven't.
 - Start: the Group's name. The other Members stand below, each with an X, and Leave Group under them. The last Member sees Delete Group.
 
@@ -22,7 +22,7 @@ Preconditions: the baseline.
 
 `$verify drive <run> groups < .claude/skills/verify-voicewell/features/groups.steps`
 
-- **Make (`groups.make`).** `hal taps Create`, and Start session can be tapped.
+- **Make (`groups.make`).** `hal taps Create`, and Start session can be tapped. After `hal taps Cancel`, Chess is still in the heading to tap, and there is no Bridge.
 - **Choose (`groups.choose`).** Hal makes Darts too. `hal taps Chess` puts Chess in the heading and shuts the panel, in `2-chosen`.
 - **Join (`groups.join`).** `ida confirms Become a Member`, and `5-on-her-start` offers a session with Chess.
 - **Remove (`groups.remove`).** `hal taps Remove ida`, twice. `9-removing` still has ida, on a red button, `10-removed` has only Delete Group, and `11-gone-from-her-start` no Chess.

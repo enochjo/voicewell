@@ -15,7 +15,7 @@ import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
 import { membersShown } from "./members";
 import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
-import type { SignedIn, SignInState, SignInWay } from "./sign_in";
+import type { SignInState, SignInWay } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
@@ -77,7 +77,7 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
   },
 };
 
-export type LeafShown = Exclude<StartOpen, "languages" | "models"> | "rows";
+type LeafShown = Exclude<StartOpen, "languages" | "models" | "new_group"> | "rows";
 
 export interface OpenShown {
   readonly panel: StartOpen | null;
@@ -100,6 +100,7 @@ function leafOpen(page: PageHeld, open: StartOpen | null): LeafShown | null {
     case "groups":
       return membersShown(page) === null ? null : "groups";
     case "new_group":
+      return null;
     case "account":
       return open;
   }
@@ -109,7 +110,7 @@ export interface StartShown {
   readonly group: { readonly name: string; readonly opens: StartOpen | null; readonly open: boolean } | null;
   readonly speaks: string;
   readonly problem: string | null;
-  readonly button: SignInWay | { readonly kind: "start"; readonly ready: boolean };
+  readonly button: SignInWay | { readonly kind: "start"; readonly ready: boolean } | null;
 }
 
 export function startShown(page: PageHeld): StartShown {
@@ -134,13 +135,18 @@ function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShow
       if (signIn.group === null) {
         return { name: "a new Group", opens: "new_group", open: open === "new_group" };
       }
-      const opens = open === "new_group" ? open : "groups";
-      return { name: signIn.group.name, opens, open: open === opens };
+      return { name: signIn.group.name, opens: "groups", open: open === "groups" };
     }
   }
 }
 
-function buttonOffered({ speaks, cancelling: ending }: PlaceOf<"start">, signIn: SignInState): StartShown["button"] {
+function buttonOffered(
+  { open, speaks, cancelling: ending }: PlaceOf<"start">,
+  signIn: SignInState,
+): StartShown["button"] {
+  if (open === "new_group") {
+    return null;
+  }
   switch (signIn.kind) {
     case "checking":
     case "signing_in":
@@ -156,14 +162,17 @@ const OPEN_THE_HOST_LINK =
   "To start a session, open the Host link shown on the computer that runs Voicewell. To join one, open its Invite link.";
 
 function problemShown(place: PlaceOf<"start">, signIn: SignInState): string | null {
+  if (place.cancelling !== null) {
+    return "Ending your last session. Keep this page open.";
+  }
+  if (place.open === "new_group") {
+    return null;
+  }
   const needsGroup = signIn.kind === "signed_in" && signIn.group === null;
   return inTheWay(place, signIn) ?? (needsGroup ? null : place.problem);
 }
 
 function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
-  if (place.cancelling !== null) {
-    return "Ending your last session. Keep this page open.";
-  }
   switch (signIn.kind) {
     case "checking":
     case "signing_in":
@@ -171,33 +180,31 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
     case "signed_out":
       return signIn.signsIn.kind === "host_link" ? OPEN_THE_HOST_LINK : null;
     case "signed_in":
-      return missingToStart(place, signIn);
+      return signIn.group !== null && place.speaks === null ? CHOOSE_FIRST : null;
   }
-}
-
-function missingToStart({ speaks }: PlaceOf<"start">, { newGroup, group }: SignedIn): string | null {
-  if (newGroup === "unreached") {
-    return UNREACHED;
-  }
-  return group !== null && speaks === null ? CHOOSE_FIRST : null;
 }
 
 export interface GroupsShown {
   readonly others: readonly Group[] | null;
-  readonly chosen: number | null;
-  readonly making: boolean;
 }
 
 export function groupsShown(page: PageHeld): GroupsShown {
   const { signIn } = pageIn(page);
-  if (signIn.kind !== "signed_in") {
-    return { others: null, chosen: null, making: false };
+  if (signIn.kind !== "signed_in" || placeIn(page, "start").open !== "groups") {
+    return { others: null };
   }
-  const chosen = signIn.group?.id ?? null;
-  const isOpen = placeIn(page, "start").open === "groups";
-  return {
-    others: isOpen ? signIn.groups.filter(({ id }) => id !== chosen) : null,
-    chosen,
-    making: signIn.newGroup === "asking",
-  };
+  return { others: signIn.groups.filter(({ id }) => id !== signIn.group?.id) };
+}
+
+export interface NewGroupShown {
+  readonly making: boolean;
+  readonly note: string | null;
+}
+
+export function newGroupShown(page: PageHeld): NewGroupShown | null {
+  const { signIn } = pageIn(page);
+  if (signIn.kind !== "signed_in" || placeIn(page, "start").open !== "new_group") {
+    return null;
+  }
+  return { making: signIn.newGroup === "asking", note: signIn.newGroup === "unreached" ? UNREACHED : null };
 }
