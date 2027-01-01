@@ -25,7 +25,7 @@ from voicewell.hosting.groups import Group, Groups
 from voicewell.played_phone import Phone
 from voicewell.session.ids import AudioKey
 from voicewell.session.listener import RATE
-from voicewell.session.listener.fake import Said
+from voicewell.session.listener.fake import Said, nth_recording
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, VoiceId
 
@@ -121,7 +121,7 @@ class Script:
 
     def records_on(self, phone: AudioKey) -> str:
         self._recorded[phone] += 1
-        return phone if self._recorded[phone] == 1 else f"{phone} {self._recorded[phone]}"
+        return nth_recording(phone, self._recorded[phone])
 
     def says(self, speaker: str, *, words: str, heard_by: Mapping[str, float] | float) -> float:
         now = (self._clock.now() - self._began).total_seconds()

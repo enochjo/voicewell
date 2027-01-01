@@ -18,7 +18,7 @@ from voicewell.session.listener import DiarizerStep, Heard, HeardLive, Recording
 _HEARD_ALREADY = 0.2
 _WORTH_HEARING_SECONDS = 0.4
 _MOST_RECORDINGS = 3
-_BEGINS_A_TURN_SECONDS = 0.8
+_SHOWN_AFTER_SECONDS = 0.8
 
 
 @dataclass(frozen=True)
@@ -144,11 +144,18 @@ class Recordings:
             held.clear()
 
     def to_ask(self) -> Sequence[Ask]:
-        following = None if self._is_following else self._next_to_follow()
-        self._is_following = self._is_following or following is not None
-        settling = None if self._is_settling else self._next_to_settle()
-        self._is_settling = self._is_settling or settling is not None
-        return [ask for ask in (following, settling) if ask is not None]
+        asks = list[Ask]()
+        if not self._is_following:
+            if (following := self._next_to_follow()) is not None:
+                self._is_following = True
+                asks.append(following)
+            else:
+                self._end_what_left()
+                self._forget_what_every_recording_is_past()
+        if not self._is_settling and self._to_settle:
+            self._is_settling = True
+            asks.append(self._next_to_settle())
+        return asks
 
     def _next_to_follow(self) -> WhoTalks | WhatIsBeingSaid | None:
         if talking := self._talking:
@@ -160,13 +167,9 @@ class Recordings:
         steps = [step for recording in self._going.values() if (step := recording.next_step()) is not None]
         if steps:
             return WhoTalks(steps, partial(self._told_who_talks, steps))
-        self._end_what_left()
-        self._forget_what_every_recording_is_past()
         return None
 
-    def _next_to_settle(self) -> WhatWasSaid | None:
-        if not self._to_settle:
-            return None
+    def _next_to_settle(self) -> WhatWasSaid:
         ended = self._to_settle[0]
         return WhatWasSaid(ended.clearest_first, partial(self._told_what_was_said, ended))
 
@@ -211,7 +214,7 @@ class Recordings:
         return {
             phrase: _Talking(self._carries_on(said), said.recording.stretch(said))
             for phrase, said in numbered
-            if said.seconds >= (_BEGINS_A_TURN_SECONDS if said.after is None else SHORTEST_SECONDS)
+            if said.seconds >= (_SHOWN_AFTER_SECONDS if said.after is None else SHORTEST_SECONDS)
             and all(self._is_shown(each.phrase) for each in self._to_settle if each.phrase < phrase)
         }
 

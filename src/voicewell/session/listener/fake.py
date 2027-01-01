@@ -64,6 +64,10 @@ class Said:
         return self.heard_by.get(recording, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
 
 
+def nth_recording(phone: str, number: int) -> str:
+    return phone if number == 1 else f"{phone} {number}"
+
+
 def sound_at(
     script: Sequence[Said], recording: str, background: float = 0.0
 ) -> Callable[[npt.NDArray[np.float64]], npt.NDArray[np.int16]]:
@@ -171,7 +175,7 @@ class FakeListener:
 
     def _heard_as(self, recording: RecordingId) -> str:
         phone = self._phones.get(recording.audio_key, recording.audio_key)
-        return phone if recording.number == 1 else f"{phone} {recording.number}"
+        return nth_recording(phone, recording.number)
 
     def _lines(self, recording: RecordingId) -> list[Said]:
         phone = self._heard_as(recording)

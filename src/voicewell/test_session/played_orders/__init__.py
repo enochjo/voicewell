@@ -28,6 +28,7 @@ from voicewell.test_session.played_orders.events import (
     TranslationOf,
 )
 from voicewell.test_session.played_orders.held_asks import NAME_ELSEWHERE, Asked, phrases_in, read_as, translated
+from voicewell.test_session.played_orders.noisy_evening import NoisyEvening
 from voicewell.test_session.played_orders.play import SPOKEN, Cast, Moment, Play, PlayedPhone
 from voicewell.test_session.played_orders.shape import shape_of
 
@@ -52,6 +53,7 @@ __all__ = [
     "Leaves",
     "Moment",
     "Names",
+    "NoisyEvening",
     "PlayedPhone",
     "Question",
     "ReadingOf",
