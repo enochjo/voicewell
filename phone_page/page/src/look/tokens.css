@@ -78,12 +78,9 @@
   --over-dim: 0.35;
 
   --text-root: 106.25%;
-  --text-caption: 0.75em;
-  --text-small: 0.824em;
-  --text-name: 0.882em;
-  --text-control: 0.882em;
-  --text-value: 0.882em;
-  --text-start-up: 0.882em;
+  --text-footnote: 0.765em;
+  --text-subheadline: 0.882em;
+  --text-large-title: min(2.235em, 9.7vw);
   --text-title: 1.176em;
   --text-about-title: min(1.706em, 7.9vw);
   --text-receipt: round(0.706em, 1px);
@@ -92,7 +89,6 @@
   --font-page: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-receipt: ui-monospace, "SF Mono", Menlo, monospace;
   --line-receipt: round(1.5em, 1px);
-  --text-sentence: min(2.235em, 9.7vw);
   --text-input: max(16px, 1em);
   --line: 1.35;
   --line-small: 1.43;
@@ -101,7 +97,6 @@
   --line-value: 1.15;
   --sentence-letter-spacing: -0.02em;
   --receipt-letter-spacing: 4px;
-  --weight-sentence: 700;
   --weight-strong: 600;
   --weight-plain: 400;
 
@@ -196,7 +191,7 @@
   --menu-least: calc(
     2 *
     var(--menu-in-top) +
-    (var(--text-title) + var(--text-small)) *
+    (var(--text-title) + var(--text-subheadline)) *
     var(--line) +
     var(--menu-title-after) +
     3 *
@@ -298,7 +293,7 @@
   --corner-cut: transparent calc(var(--button-r) - 0.5px), var(--bubble) calc(var(--button-r) + 0.5px);
   --circle-ratio: 2.134;
   --circle: calc(var(--circle-ratio) * 1em);
-  --circle-column: calc(var(--circle-ratio) * var(--text-name));
+  --circle-column: calc(var(--circle-ratio) * var(--text-subheadline));
 
   --safe-area-top: env(safe-area-inset-top);
   --safe-area-right: env(safe-area-inset-right);
@@ -372,7 +367,7 @@
 }
 
 :root.tight {
-  --text-sentence: min(1.765em, 9.7vw);
+  --text-large-title: min(1.765em, 9.7vw);
   --place-gap: 14px;
   --sentence-gap: 12px;
   --head: 34px;

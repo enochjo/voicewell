@@ -41,7 +41,7 @@
   color: var(--dim);
 }
 .start-up-words > [role="status"] {
-  font-size: var(--text-start-up);
+  font-size: var(--text-subheadline);
 }
 .start-up-words.over {
   opacity: 0;
@@ -52,7 +52,7 @@
 }
 .start-up-cancel {
   position: relative;
-  font-size: var(--text-control);
+  font-size: var(--text-subheadline);
   font-weight: var(--weight-strong);
   color: var(--accent);
 }

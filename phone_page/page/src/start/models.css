@@ -20,7 +20,7 @@
 }
 .card-memory {
   color: var(--dim);
-  font-size: var(--text-small);
+  font-size: var(--text-subheadline);
   text-align: end;
 }
 .card-price {

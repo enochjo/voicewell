@@ -52,8 +52,8 @@
 }
 .sentence-named {
   display: block;
-  font-size: var(--text-sentence);
-  font-weight: var(--weight-sentence);
+  font-size: var(--text-large-title);
+  font-weight: var(--weight-strong);
   line-height: var(--line-sentence);
   letter-spacing: var(--sentence-letter-spacing);
   overflow-wrap: anywhere;

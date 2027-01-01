@@ -67,7 +67,7 @@
   align-self: stretch;
   width: var(--value-least);
   color: var(--dim);
-  font-size: var(--text-value);
+  font-size: var(--text-subheadline);
   line-height: var(--line-value);
   text-align: end;
   white-space: normal;
@@ -122,6 +122,6 @@ div.row-head > .row-end {
   grid-area: 1 / 1;
   margin: 0;
   color: var(--dim);
-  font-size: var(--text-small);
+  font-size: var(--text-subheadline);
   line-height: var(--line-small);
 }
