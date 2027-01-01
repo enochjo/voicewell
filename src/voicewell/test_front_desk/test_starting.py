@@ -9,8 +9,7 @@ from pathlib import Path
 import pytest
 
 from voicewell.front_desk.faked import money_in
-from voicewell.gpus import Card
-from voicewell.gpus.runpod.fake import FakeGpu, Trouble
+from voicewell.gpus.runpod.fake import CardWithoutDisk, FakeGpu, Trouble
 from voicewell.hosting import page_asks
 from voicewell.hosting.page_asks import (
     AllRoomsBusy,
@@ -44,19 +43,19 @@ from voicewell.test_front_desk.evening import (
 
 @on_an_evening
 async def test_a_session_gets_the_cheapest_card_of_nvidias_that_is_big_enough_and_free(v: Voicewell) -> None:
-    cheapest = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
+    cheapest = CardWithoutDisk("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
     v.runpod.offers(
         A5000,
-        Card("NVIDIA RTX 2000 Ada", Decimal("0.24"), 16, "NVIDIA"),
+        CardWithoutDisk("NVIDIA RTX 2000 Ada", Decimal("0.24"), 16, "NVIDIA"),
         cheapest,
-        Card("NVIDIA RTX A2000", Decimal("0.12"), 12, "NVIDIA"),
-        Card("AMD Radeon PRO W7800", Decimal("0.20"), 32, "AMD"),
+        CardWithoutDisk("NVIDIA RTX A2000", Decimal("0.12"), 12, "NVIDIA"),
+        CardWithoutDisk("AMD Radeon PRO W7800", Decimal("0.20"), 32, "AMD"),
     )
     v.runpod.has_free(lambda card: card.name != "NVIDIA RTX 2000 Ada")
     await (await v.host()).starts(FIRST)
     await v.passes(seconds=1)
 
-    assert [gpu.card for gpu in v.runpod.gpus] == [cheapest]
+    assert [gpu.card.name for gpu in v.runpod.gpus] == [cheapest.name]
 
 
 BIGGEST = SpeechModels("7B", "7B")
@@ -66,14 +65,14 @@ BIGGEST = SpeechModels("7B", "7B")
 async def test_the_sizes_a_host_chose_are_loaded_on_a_card_with_room_for_them_and_named_on_the_receipt(
     v: Voicewell,
 ) -> None:
-    a40 = Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA")
-    v.runpod.offers(Card("NVIDIA RTX PRO 4500", Decimal("0.65"), 32, "NVIDIA"), a40, A5000)
+    a40 = CardWithoutDisk("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA")
+    v.runpod.offers(CardWithoutDisk("NVIDIA RTX PRO 4500", Decimal("0.65"), 32, "NVIDIA"), a40, A5000)
     host = await v.host()
     await host.starts(FIRST, BIGGEST)
     await v.until(3)
 
     (gpu,) = v.runpod.gpus
-    assert gpu.card == a40
+    assert gpu.card == a40.with_disk(86)
     assert read_settings(gpu.settings, SpeechModels) == BIGGEST
     v.sessions[0].ends()
     await v.until(4)
@@ -87,39 +86,41 @@ async def test_the_sizes_a_host_chose_are_loaded_on_a_card_with_room_for_them_an
 async def test_each_pair_of_sizes_is_offered_with_the_cards_that_can_run_it_cheapest_first(v: Voicewell) -> None:
     host = await v.host()
     v.runpod.offers(
-        Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"),
-        Card("NVIDIA GeForce RTX 3090", Decimal("0.50"), 24, "NVIDIA"),
-        Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
-        Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA"),
-        Card("NVIDIA RTX A2000", Decimal("0.12"), 6, "NVIDIA"),
-        Card("AMD Radeon PRO W7800", Decimal("0.20"), 32, "AMD"),
+        CardWithoutDisk("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"),
+        CardWithoutDisk("NVIDIA GeForce RTX 3090", Decimal("0.50"), 24, "NVIDIA"),
+        CardWithoutDisk("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
+        CardWithoutDisk("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.9901"), 48, "NVIDIA"),
+        CardWithoutDisk("NVIDIA RTX A2000", Decimal("0.12"), 6, "NVIDIA"),
+        CardWithoutDisk("AMD Radeon PRO W7800", Decimal("0.20"), 32, "AMD"),
     )
     offered = await speech_models_offered_to(host)
     cards = {(pair.speech_models.ctc, pair.speech_models.llm): pair.cards for pair in offered.pairs}
     ada, rtx_3090, a40 = (
-        CardOffered("RTX 2000 Ada", 16, "$0.24"),
-        CardOffered("RTX 3090", 24, "$0.50"),
-        CardOffered("A40", 48, "$0.70"),
+        CardOffered("RTX 2000 Ada", 16, "$0.25"),
+        CardOffered("RTX 3090", 24, "$0.51"),
+        CardOffered("A40", 48, "$0.71"),
     )
     assert offered.usual == SpeechModels("3B", "1B")
     assert len(cards) == 4 * 4
     assert cards["3B", "1B"] == (ada, rtx_3090, a40)
     assert cards["3B", "3B"] == (rtx_3090, a40)
-    assert cards["7B", "7B"] == (a40,)
+    assert cards["7B", "7B"] == (CardOffered("A40", 48, "$0.72"),)
 
 
 @on_an_evening
 async def test_cards_that_look_the_same_to_a_host_are_listed_once(v: Voicewell) -> None:
     host = await v.host()
     v.runpod.offers(
-        Card("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb", Decimal("0.690"), 24, "NVIDIA"),
-        Card("NVIDIA RTX PRO 6000 Blackwell Workstation Edition MIG 1g.24gb", Decimal("0.691"), 24, "NVIDIA"),
-        Card("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb", Decimal("0.90"), 48, "NVIDIA"),
+        CardWithoutDisk("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb", Decimal("0.690"), 24, "NVIDIA"),
+        CardWithoutDisk(
+            "NVIDIA RTX PRO 6000 Blackwell Workstation Edition MIG 1g.24gb", Decimal("0.691"), 24, "NVIDIA"
+        ),
+        CardWithoutDisk("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb", Decimal("0.90"), 48, "NVIDIA"),
     )
     offered = await speech_models_offered_to(host)
     assert offered.pairs[0].cards == (
-        CardOffered("RTX PRO 6000 MIG", 24, "$0.69"),
-        CardOffered("RTX PRO 6000 MIG", 48, "$0.90"),
+        CardOffered("RTX PRO 6000 MIG", 24, "$0.70"),
+        CardOffered("RTX PRO 6000 MIG", 48, "$0.91"),
     )
 
 
@@ -143,7 +144,7 @@ async def test_sizes_can_be_chosen_and_started_though_runpod_gives_no_catalog(v:
 
 @on_an_evening
 async def test_bigger_models_have_longer_to_download_before_a_start_fails(v: Voicewell) -> None:
-    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    v.runpod.offers(CardWithoutDisk("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
     host = await v.host()
     v.ready_in = NEVER
     await host.starts(FIRST, BIGGEST)
@@ -199,7 +200,7 @@ async def test_a_start_is_expected_to_take_as_long_as_the_last_one_with_the_same
 
 @on_an_evening
 async def test_the_first_start_of_bigger_models_is_expected_to_take_longer_as_they_download_more(v: Voicewell) -> None:
-    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    v.runpod.offers(CardWithoutDisk("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
     host = await v.host()
     hosts = await host.starts(FIRST, BIGGEST)
 
@@ -268,12 +269,12 @@ async def test_a_session_that_ends_before_its_gpu_is_listed_costs_nothing_past_i
 @pytest.mark.parametrize("why", ["none free", "refused", "RunPod out of reach", "no tunnel"])
 @on_an_evening
 async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v: Voicewell, why: str) -> None:
-    too_dear = Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA")
+    too_dear = CardWithoutDisk("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.9901"), 48, "NVIDIA")
     v.runpod.offers(too_dear, A5000)
     host = await v.host()
     match why:
         case "none free":
-            v.runpod.has_free(lambda card: card == too_dear)
+            v.runpod.has_free(lambda card: card.name == too_dear.name)
         case "refused":
             v.runpod.meets(lambda ask: Trouble.REFUSED if ask == "rent" else None)
         case "RunPod out of reach":
@@ -320,10 +321,10 @@ async def test_no_card_free_and_no_place_left_say_the_same(v: Voicewell) -> None
 
 @on_an_evening
 async def test_a_start_needs_credits_for_10_minutes_on_the_cheapest_card_with_a_gpu_free(v: Voicewell) -> None:
-    ada = Card("NVIDIA RTX 2000 Ada", Decimal("0.24"), 16, "NVIDIA")
-    a4000 = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
+    ada = CardWithoutDisk("NVIDIA RTX 2000 Ada", Decimal("0.24"), 16, "NVIDIA")
+    a4000 = CardWithoutDisk("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
     v.runpod.offers(A5000, a4000, ada)
-    v.runpod.has_free(lambda card: card != ada)
+    v.runpod.has_free(lambda card: card.name != ada.name)
     host = await v.host(gift="0.14")
     hosts = await host.starts(FIRST)
     await v.passes(seconds=1)
@@ -340,13 +341,13 @@ async def test_a_start_needs_credits_for_10_minutes_on_the_cheapest_card_with_a_
     v.owner_runs("gift", "enoch@voicewell.test", "0.01", "the cent short")
     await host.starts(SECOND)
     await v.passes(seconds=1)
-    assert [gpu.card for gpu in v.runpod.gpus] == [a4000]
+    assert [gpu.card.name for gpu in v.runpod.gpus] == [a4000.name]
 
 
 @on_an_evening
 async def test_a_start_of_bigger_models_needs_credits_for_all_the_minutes_it_may_take(v: Voicewell) -> None:
-    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
-    host, broke = await v.host(gift="0.35"), await v.host("Sam", gift="0.10")
+    v.runpod.offers(CardWithoutDisk("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    host, broke = await v.host(gift="0.36"), await v.host("Sam", gift="0.10")
     await host.starts(FIRST, BIGGEST)
     await broke.starts(a_key("third"), BIGGEST)
     await v.passes(seconds=1)
@@ -354,7 +355,7 @@ async def test_a_start_of_bigger_models_needs_credits_for_all_the_minutes_it_may
     refused, unaffordable = await host.follows(FIRST), await broke.follows(a_key("third"))
     assert isinstance(refused, StartFailed)
     assert isinstance(unaffordable, StartFailed)
-    assert amounts(refused.why) == ["$0.36", "$0.35"]
+    assert amounts(refused.why) == ["$0.37", "$0.36"]
     assert "22 minutes" in refused.why
     assert "22 minutes" in unaffordable.why
     assert v.runpod.gpus == []

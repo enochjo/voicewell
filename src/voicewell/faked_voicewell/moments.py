@@ -13,7 +13,7 @@ from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, email_of, se
 from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
 from voicewell.faked_voicewell.what_is_said import SAID, SAID_AT_LENGTH, THEN_SAID
 from voicewell.front_desk.website.asks import PAID, STRIPE_UNREACHED
-from voicewell.gpus import Card
+from voicewell.gpus.runpod.fake import CardWithoutDisk
 from voicewell.hosting.groups import Group
 from voicewell.shared.desk_link import GuestKey
 from voicewell.shared.languages import LanguageCode
@@ -21,7 +21,7 @@ from voicewell.shared.languages import LanguageCode
 ANN = "ann"
 KOREAN: LanguageCode = "kor_Hang"
 _ENGLISH: LanguageCode = "eng_Latn"
-_CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
+_CARD = CardWithoutDisk("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
 _BOUGHT = Decimal("8.47")
 
@@ -62,7 +62,7 @@ async def _models(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerato
 @asynccontextmanager
 async def _models_with_cards(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _models(voicewell, phone):
-        await phone.taps("Cheapest of 15 cards from $0.24/hr")
+        await phone.taps("Cheapest of 15 cards from $0.25/hr")
         await phone.sees("RTX PRO 5000")
         yield
 

@@ -15,7 +15,7 @@ from voicewell.front_desk.trials.luck import Luck
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSessions
 from voicewell.front_desk.trials.owner import Owner
 from voicewell.front_desk.trials.story import Story
-from voicewell.gpus import Card
+from voicewell.gpus.runpod.fake import CardWithoutDisk
 from voicewell.hosting import page_asks
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.wire import read_others
@@ -23,9 +23,9 @@ from voicewell.shared.wire import read_others
 log = logging.getLogger(__name__)
 
 _CARDS = (
-    Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
-    Card("NVIDIA RTX A5000", Decimal("0.5774404761904761904761904762"), 24, "NVIDIA"),
-    Card("NVIDIA L4", Decimal("0.98"), 24, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX A5000", Decimal("0.5674404761904761904761904762"), 24, "NVIDIA"),
+    CardWithoutDisk("NVIDIA L4", Decimal("0.98"), 24, "NVIDIA"),
 )
 
 

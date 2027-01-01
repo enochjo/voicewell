@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import os
-from collections.abc import Callable, Generator, Mapping, MutableSequence
+from collections.abc import Callable, Collection, Generator, Mapping, MutableSequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,6 +26,7 @@ _STATES: Mapping[str, GpuState] = {
 }
 _ENDED = "TERMINATED"
 _NONE_FREE = "no longer any instances available"
+_DISK_DOLLARS_PER_GB_HOUR = Decimal("0.10") / (28 * 24)
 _WAIT_SECONDS = 40
 _RUNPOD_LOG_LINES = 5000
 _RUNPOD_LOG_QUIET_SECONDS = 0.5
@@ -88,8 +89,6 @@ def runpod_with_the_clouds_key() -> "RunPodAdapter":
 
 
 class RunPodAdapter:
-    disk_dollars_per_gb_hour = Decimal("0.10") / (28 * 24)
-
     def __init__(self, api_key: str | None, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
         self._made = made
         self._headers = {} if api_key is None else {"Authorization": f"Bearer {api_key}"}
@@ -97,20 +96,17 @@ class RunPodAdapter:
     def _client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(base_url=_API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
 
-    async def cards(self) -> list[Card]:
+    async def cards(self, disks_gb: Collection[int]) -> Mapping[int, list[Card]]:
         with _failing_as_the_port_says():
             async with self._client() as client:
                 response = await _accepted(await client.get("/catalog/gpus"))
-            return [
-                Card(
-                    gpu.id,
-                    Decimal(str(gpu.price.secure)),
-                    gpu.memory,
-                    gpu.manufacturer,
-                )
-                for gpu in read_others(response.text, _Catalog).gpus
-                if gpu.secure
-            ]
+            offered = [gpu for gpu in read_others(response.text, _Catalog).gpus if gpu.secure]
+            return {
+                disk_gb: [
+                    Card(gpu.id, _with_disk(gpu.price.secure, disk_gb), gpu.memory, gpu.manufacturer) for gpu in offered
+                ]
+                for disk_gb in disks_gb
+            }
 
     async def rent(
         self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
@@ -138,13 +134,7 @@ class RunPodAdapter:
         with _failing_as_the_port_says():
             async with self._client() as client:
                 pods = read_others((await _accepted(await client.get("/pods"))).text, _Pods).pods
-            return [self._as_rented(pod, pod.gpu) for pod in pods if pod.status != _ENDED and pod.gpu is not None]
-
-    def _as_rented(self, pod: _Pod, gpu: _PodsGpu) -> RentedGpu:
-        if pod.disk is None:
-            raise ValueError(f"{pod.name} has no disk")
-        dollars_per_hour = Decimal(str(pod.cost)) + self.disk_dollars_per_gb_hour * pod.disk
-        return RentedGpu(pod.id, pod.name, _STATES[pod.status], gpu.id, dollars_per_hour, pod.created_at)
+            return [_as_rented(pod, pod.gpu) for pod in pods if pod.status != _ENDED and pod.gpu is not None]
 
     async def log(self, gpu: GpuId) -> str | None:
         lines: list[str] = []
@@ -170,6 +160,17 @@ class RunPodAdapter:
                 response = await client.delete(f"/pods/{gpu}")
             if response.status_code != httpx2.codes.NOT_FOUND:
                 await _accepted(response)
+
+
+def _as_rented(pod: _Pod, gpu: _PodsGpu) -> RentedGpu:
+    if pod.disk is None:
+        raise ValueError(f"{pod.name} has no disk")
+    dollars_per_hour = _with_disk(pod.cost, pod.disk)
+    return RentedGpu(pod.id, pod.name, _STATES[pod.status], gpu.id, dollars_per_hour, pod.created_at)
+
+
+def _with_disk(dollars_per_hour: float, disk_gb: int) -> Decimal:
+    return Decimal(str(dollars_per_hour)) + _DISK_DOLLARS_PER_GB_HOUR * disk_gb
 
 
 @contextmanager

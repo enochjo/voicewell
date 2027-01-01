@@ -15,17 +15,17 @@ import pytest
 from voicewell.benchmark import MicOff, Room, RoomPhone, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, Renting, bench_command
 from voicewell.benchmark.rooms.cloner.fake import FakeCloner
-from voicewell.gpus import Card, Gpus
+from voicewell.gpus import Gpus
 from voicewell.gpus.runpod import Machine
-from voicewell.gpus.runpod.fake import A_CARD, FakeRunPod, Trouble
+from voicewell.gpus.runpod.fake import A_CARD, CardWithoutDisk, FakeRunPod, Trouble
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.home_shelf.fake import FakeHomeShelf
 from voicewell.shared.tasks import started
 from voicewell.test_benchmark import never_asked
 
-A5000 = Card("NVIDIA RTX A5000", Decimal("0.30"), 24, "NVIDIA")
-A6000 = Card("NVIDIA RTX A6000", Decimal("0.90"), 48, "NVIDIA")
-L4 = Card("NVIDIA L4", Decimal("0.40"), 24, "NVIDIA")
+A5000 = CardWithoutDisk("NVIDIA RTX A5000", Decimal("0.30"), 24, "NVIDIA")
+A6000 = CardWithoutDisk("NVIDIA RTX A6000", Decimal("0.90"), 48, "NVIDIA")
+L4 = CardWithoutDisk("NVIDIA L4", Decimal("0.40"), 24, "NVIDIA")
 TIME_TO_WORK = timedelta(hours=1)
 
 TEA = """\
@@ -64,7 +64,7 @@ class Bench:
         self.shelf = FakeHomeShelf(self.clock)
         self.runpod = FakeRunPod(self.clock, program=self._works)
         self.gpu: Callable[[Mapping[str, str]], Coroutine[object, object, None]] = self.runs_the_start_script
-        self.broken: tuple[Card, ...] = ()
+        self.broken: tuple[str, ...] = ()
         self.play_goes = "true"
         self.left_to_work = TIME_TO_WORK
         self.job: asyncio.Task[None] | None = None
@@ -115,7 +115,7 @@ class Bench:
             "date": f'echo "$((ENDS_AT - {int(self.left_to_work.total_seconds())}))"',
             "timeout": """exec perl -e 'alarm shift; exec @ARGV' "$@" """,
             "python3": f"""case "$*" in
-              *cuInit*) exit {int(self.runpod.gpus[-1].card in self.broken)} ;;
+              *cuInit*) exit {int(self.runpod.gpus[-1].card.name in self.broken)} ;;
               *"main() make given/tea.txt") mkdir -p "$ROOMS"; head -c 9 given/tea.txt > "$ROOMS/tea.flac"; echo '{{}}' > "$ROOMS/tea.json" ;;
               *"main() play benchmark-data/rooms/tea") {self.play_goes} && cat "$ROOMS/tea.flac" "$ROOMS/tea.json" && echo "$HAIKU_API_KEY" > "$ROOMS/tea.played" ;;
             esac""",
@@ -227,12 +227,12 @@ class TestRentingAGpu:
 
     def test_a_card_whose_cuda_is_broken_is_deleted_before_another_is_rented(self, bench: Bench) -> None:
         bench.runpod.offers(A_CARD, A5000)
-        bench.broken = (A_CARD,)
+        bench.broken = (A_CARD.name,)
 
         bench.runs("make-on-gpu", bench.script())
 
         broken, works = bench.runpod.gpus
-        assert (broken.card, works.card) == (A_CARD, A5000)
+        assert (broken.card.name, works.card.name) == (A_CARD.name, A5000.name)
         assert broken.ended_at is not None
         assert broken.ended_at <= works.rented_at
         assert (bench.rooms / "tea.flac").exists()
@@ -262,13 +262,13 @@ class TestRentingAGpu:
 
     def test_no_fourth_gpu_is_rented_once_cuda_starts_on_none_of_three_cards(self, bench: Bench) -> None:
         bench.runpod.offers(A_CARD, A5000, L4, A6000)
-        bench.broken = (A_CARD, A5000, L4)
+        bench.broken = (A_CARD.name, A5000.name, L4.name)
 
         with pytest.raises(Stopped) as stopped:
             bench.runs("make-on-gpu", bench.script())
 
-        assert [gpu.card for gpu in bench.runpod.gpus] == [A_CARD, A5000, L4]
-        assert all(card.name in str(stopped.value) for card in (A_CARD, A5000, L4))
+        assert [gpu.card.name for gpu in bench.runpod.gpus] == [*bench.broken]
+        assert all(name in str(stopped.value) for name in bench.broken)
         assert bench.runpod.still_rented == []
 
     def test_the_owner_is_told_the_most_a_gpu_can_cost_and_then_what_it_did(
@@ -284,7 +284,7 @@ class TestRentingAGpu:
         bench.runs("make-on-gpu", bench.script())
 
         said = capsys.readouterr().out
-        assert re.findall(r"\$\d+\.\d\d", said) == ["$0.90", "$0.42", "$0.30"]
+        assert re.findall(r"\$\d+\.\d\d", said) == ["$0.91", "$0.42", "$0.30"]
 
     @pytest.mark.parametrize("trouble", ["hangs", "vanishes", "the owner stops it", "RunPod's answer is lost"])
     def test_the_gpu_is_deleted_whatever_goes_wrong(self, bench: Bench, trouble: str) -> None:
@@ -326,7 +326,9 @@ class TestRentingAGpu:
     def test_while_a_gpu_is_at_work_no_second_one_is_rented(self, bench: Bench) -> None:
         name = "voicewell-benchmark-2026-01-01-1"
         stop_at = bench.clock.now() + timedelta(hours=2)
-        asyncio.run(bench.runpod.rent(name, Machine(A_CARD, 50), start_script="", settings={}, stop_at=stop_at))
+        asyncio.run(
+            bench.runpod.rent(name, Machine(A_CARD.with_disk(50), 50), start_script="", settings={}, stop_at=stop_at)
+        )
 
         with pytest.raises(Stopped, match=name):
             bench.runs("make-on-gpu", bench.script())

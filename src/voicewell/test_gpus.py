@@ -27,7 +27,7 @@ def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
         awaited(
             runpod.rent(
                 name,
-                Machine(A_CARD, 50),
+                Machine(A_CARD.with_disk(50), 50),
                 start_script="",
                 settings={},
                 stop_at=clock.now() + timedelta(minutes=stops_at),
@@ -37,7 +37,7 @@ def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
 
     live, stopped, benchmark = run("list").splitlines()
     assert f"{SESSIONS}1: running" in live
-    assert "$0.25" in live
+    assert "$0.26" in live
     assert "1 h 30 min" in live
     assert "stopped" in stopped
     assert "running" in benchmark

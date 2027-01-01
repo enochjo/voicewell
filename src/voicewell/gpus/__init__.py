@@ -1,7 +1,7 @@
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -99,13 +99,13 @@ class Gpus:
 
     async def rent(self, job: GpuJob, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
         cards = await _answered(
-            self._runpod.cards(),
+            self._runpod.cards({job.needs.disk_gb}),
             if_not=f"RunPod didn't say which Cards it offers, so no GPU was rented for {job.name}",
         )
         if isinstance(cards, _Unanswered):
             return NoGpu("No GPU could be rented right now.")
         refused: str | None = None
-        for card in self._fitting(job.needs, cards):
+        for card in _fitting(job.needs, cards[job.needs.disk_gb]):
             if (why := why_not(card)) is not None:
                 refused = refused or why
                 continue
@@ -138,24 +138,14 @@ class Gpus:
                 return RentedGpu(gpu, job.name, GpuState.WAITING, card.name, card.dollars_per_hour, now)
 
     async def cards_for(self, needs: Sequence[GpuNeeds]) -> list[list[Card]]:
-        asking = started(_answered(self._runpod.cards(), if_not="RunPod didn't say which Cards it offers now"))
+        asked = self._runpod.cards({each.disk_gb for each in needs})
+        asking = started(_answered(asked, if_not="RunPod didn't say which Cards it offers now"))
         await first_done(asking, self._clock.sleep(_LISTED_WITHIN.total_seconds()))
-        cards = asking.result() if asking.done() else ()
+        cards = asking.result() if asking.done() else None
         asking.cancel()
-        offered = () if isinstance(cards, _Unanswered) else cards
-        return [self._fitting(each, offered) for each in needs]
-
-    def _fitting(self, needs: GpuNeeds, cards: Sequence[Card]) -> list[Card]:
-        disk = self._runpod.disk_dollars_per_gb_hour * needs.disk_gb
-        whole = (replace(card, dollars_per_hour=card.dollars_per_hour + disk) for card in cards)
-        allowed = (
-            card
-            for card in whole
-            if card.dollars_per_hour <= _HIGHEST_DOLLARS_PER_HOUR
-            and card.memory_gb >= needs.memory_gb
-            and card.maker == _MAKER
-        )
-        return sorted(allowed, key=lambda card: card.dollars_per_hour)
+        if cards is None or isinstance(cards, _Unanswered):
+            return [[] for _ in needs]
+        return [_fitting(each, cards[each.disk_gb]) for each in needs]
 
     async def found(self, name: str) -> RentedGpu | NoGpu:
         until = self._clock.now() + LEFT_OUT_FOR
@@ -199,6 +189,17 @@ class Gpus:
         for gpu in found:
             await self._runpod.end(gpu.gpu)
         return len(found)
+
+
+def _fitting(needs: GpuNeeds, cards: Sequence[Card]) -> list[Card]:
+    allowed = (
+        card
+        for card in cards
+        if card.dollars_per_hour <= _HIGHEST_DOLLARS_PER_HOUR
+        and card.memory_gb >= needs.memory_gb
+        and card.maker == _MAKER
+    )
+    return sorted(allowed, key=lambda card: card.dollars_per_hour)
 
 
 def card_shown(name: str) -> str:
