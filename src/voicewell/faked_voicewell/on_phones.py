@@ -5,6 +5,7 @@ import json
 import subprocess
 from abc import ABC, abstractmethod
 from array import array
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -22,6 +23,7 @@ from voicewell.faked_voicewell.held_phone import CLOCK_HIGH, SHOWS_WITHIN_SECOND
 from voicewell.faked_voicewell.someone import PHONE_COOKIE, Someone
 from voicewell.hosting.groups import Group, Groups
 from voicewell.played_phone import Phone
+from voicewell.session.ids import AudioKey
 from voicewell.session.listener import RATE
 from voicewell.session.listener.fake import Said
 from voicewell.shared.clock import Clock
@@ -111,15 +113,20 @@ class Script:
         self._clock = clock
         self._began = clock.now()
         self.said: list[Said] = []
+        self._recorded = Counter[AudioKey]()
 
     def begins_again(self) -> None:
         self._began = self._clock.now()
         self.said.clear()
 
-    def says(self, speaker: str, *, words: str) -> float:
+    def records_on(self, phone: AudioKey) -> str:
+        self._recorded[phone] += 1
+        return phone if self._recorded[phone] == 1 else f"{phone} {self._recorded[phone]}"
+
+    def says(self, speaker: str, *, words: str, heard_by: Mapping[str, float] | float) -> float:
         now = (self._clock.now() - self._began).total_seconds()
         at = max(now, self.said[-1].end if self.said else 0) + _SPEAKS_AFTER_SECONDS
-        self.said.append(Said(speaker, at, words, _LOUDNESS))
+        self.said.append(Said(speaker, at, words, heard_by))
         return self.said[-1].end - now
 
 
@@ -202,11 +209,13 @@ class OnPhones(ABC):
 
     def says(self, speaker: str, *, words: str) -> None:
         assert self._room is not None, "there is no session to speak in"
-        self._room.script.says(speaker, words=words)
+        self._room.script.says(speaker, words=words, heard_by=_LOUDNESS)
 
     async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: Phone) -> None:
         assert self._room is not None, "there is no session to speak in"
-        lasts = max(self._room.script.says(speaker, words=words) for speaker, words in conversation)
+        script = self._room.script
+        only = {script.records_on(heard_by.screen.audio_key): _LOUDNESS}
+        lasts = max(script.says(speaker, words=words, heard_by=only) for speaker, words in conversation)
         self._room.clock.skips(lasts + _SPEAKS_AFTER_SECONDS)
         async with heard_by.records(rate=RATE, at=0.0) as hears:
             await hears(array("h", [_STEADY_SOUND]) * round((lasts + _SPEAKS_AFTER_SECONDS) * RATE))
@@ -246,7 +255,7 @@ class OnPhones(ABC):
 
     async def talk(self, room: Room) -> None:
         for speaker, words in itertools.cycle(self._conversation):
-            await self._clock.sleep(room.script.says(speaker, words=words))
+            await self._clock.sleep(room.script.says(speaker, words=words, heard_by=_LOUDNESS))
 
 
 def remember(groups: Groups, group: Group, people: Sequence[str]) -> None:

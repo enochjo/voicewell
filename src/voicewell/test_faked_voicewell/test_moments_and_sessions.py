@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 
 import pytest
 from results import COULDNT_RUN
@@ -7,7 +7,33 @@ from results import COULDNT_RUN
 from voicewell.faked_voicewell.browser import BrowserPhone, Engine, browser_phone
 from voicewell.faked_voicewell.held_phone import NoPhone, NotOnTheScreen
 from voicewell.faked_voicewell.moments import MOMENTS, pictured
-from voicewell.faked_voicewell.sessions import played
+from voicewell.faked_voicewell.sessions import Played, played
+
+_HELD_IN: Mapping[str, Engine] = {"A whole session as its Host": "webkit", "A whole session as a Guest": "chromium"}
+
+type _WholeSessions = Mapping[str, Played | BaseException]
+
+
+@pytest.fixture(scope="module")
+def whole_sessions() -> _WholeSessions:
+    async def on(engine: Engine, whole: str) -> Played:
+        async with browser_phone(engine, dots_per_px=3) as phone:
+            return await played(whole, phone)
+
+    async def side_by_side() -> list[Played | BaseException]:
+        return await asyncio.gather(*(on(engine, whole) for whole, engine in _HELD_IN.items()), return_exceptions=True)
+
+    return dict(zip(_HELD_IN, asyncio.run(side_by_side()), strict=True))
+
+
+def went_well(session: Played | BaseException) -> Played:
+    match session:
+        case NoPhone() as told:
+            pytest.exit(str(told), returncode=COULDNT_RUN)
+        case BaseException() as failed:
+            raise failed
+        case Played():
+            return session
 
 
 def shown_on[Done](engine: Engine, does: Callable[[BrowserPhone], Awaitable[Done]]) -> Done:
@@ -47,9 +73,8 @@ def test_words_folded_away_in_a_shut_panel_are_not_seen(engine: Engine) -> None:
     shown_on(engine, shuts_the_panel)
 
 
-@pytest.mark.parametrize("engine", ["webkit"], indirect=True)
-def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(engine: Engine) -> None:
-    session = shown_on(engine, lambda phone: played("A whole session as its Host", phone))
+def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(whole_sessions: _WholeSessions) -> None:
+    session = went_well(whole_sessions["A whole session as its Host"])
 
     signed_in, naming, inviting, talking, menu, receipt, reading_back = session.screens.values()
     assert "Start a session" in signed_in
@@ -64,9 +89,8 @@ def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(e
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
 
-@pytest.mark.parametrize("engine", ["chromium"], indirect=True)
-def test_a_guest_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google(engine: Engine) -> None:
-    session = shown_on(engine, lambda phone: played("A whole session as a Guest", phone))
+def test_a_guest_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google(whole_sessions: _WholeSessions) -> None:
+    session = went_well(whole_sessions["A whole session as a Guest"])
 
     invited, mic_refused, talking, connection_lost, ended, google_blocked, start = session.screens.values()
     assert "Book club" in invited
