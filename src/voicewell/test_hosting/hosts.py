@@ -10,6 +10,7 @@ from voicewell.front_desk.main import assembled
 from voicewell.front_desk.website import asks
 from voicewell.hosting.groups import AccountId, Group, Groups
 from voicewell.hosting.page_asks import START_SESSION, StartSession
+from voicewell.session.messages import EndSession
 from voicewell.shared.desk_link import KeepVoice
 from voicewell.shared.wire import written
 from voicewell.test_front_desk.evening import ANN, BOB, Voicewell, a_key, buys, google_account
@@ -85,8 +86,16 @@ def someones_own_machine(voicewell: ServedAtHome, web: httpx2.AsyncClient) -> Ho
         start = StartSession(machine.secret, trial.id, a_key("their other phone's"), None)
         await answer(START_SESSION.path, body=written(start))
 
+    async def is_ended_in_the_room() -> None:
+        async with voicewell.someone("this phone").joins(a_key("<their key>"), language="eng_Latn") as phone:
+            await phone.says(EndSession())
+            await phone.sees_it_end()
+
     return Host(
         {"<Sam's sign-in>": machine.secret, **_with_their_voices(machine.groups, trial=trial, book_club=book_club)},
-        {"their other phone starts a session with Trial": other_phone_starts},
+        {
+            "their other phone starts a session with Trial": other_phone_starts,
+            "the session of this phone is ended elsewhere": is_ended_in_the_room,
+        },
         answer,
     )

@@ -222,6 +222,125 @@
     ]
   },
   {
+    "promise": "A key whose session has ended begins no other, and ends none",
+    "hosts": ["voicewell.stream", "a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>" }
+      },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "kind": "session_over" } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their next key>", "guest_key": "<their next Guests' key>" }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>" }
+      },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "kind": "session_over" } },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      { "asks": { "kind": "follow_start", "key": "<their next key>" }, "answer": { "session": { "kind": "hosting" } } }
+    ]
+  },
+  {
+    "promise": "A start that comes after its own end joins no session that is on",
+    "hosts": ["voicewell.stream", "a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their next key>" }, "answer": { "kind": "billing_stopped" } },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "session": { "kind": "hosting" } } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their next key>" }
+      },
+      { "asks": { "kind": "follow_start", "key": "<their next key>" }, "answer": { "kind": "session_over" } },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "session": { "kind": "hosting" } } }
+    ]
+  },
+  {
+    "promise": "A Local session ended in its room leaves a key that begins no other",
+    "hosts": ["a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      { "happens": "the session of this phone is ended elsewhere" },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>" }
+      },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "kind": "session_over" } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their next key>", "guest_key": "<their next Guests' key>" }
+      }
+    ]
+  },
+  {
     "promise": "A Group's session started on their other phone is joined as a Guest",
     "hosts": ["voicewell.stream"],
     "steps": [
