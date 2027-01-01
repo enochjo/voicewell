@@ -108,6 +108,15 @@ def test_voicewell_stops_and_says_what_to_correct_if_nothing_would_be_translated
     assert "a-key" not in said
 
 
+def test_what_ollama_said_stays_inside_its_sentence_though_it_ends_with_a_new_line() -> None:
+    refusal = '{"error":{"message":"model not found"}}'
+    with pytest.raises(SystemExit) as stopped_with:
+        _started_with(_OLLAMA, _refusing(404, f"{refusal}\n"))
+
+    (line,) = [line for line in str(stopped_with.value).splitlines() if refusal in line]
+    assert not line.endswith(refusal)
+
+
 def test_a_key_is_asked_for_before_the_speech_models_load_and_tried_only_once_they_have() -> None:
     terminal, tries = FakeTerminal(["a-key"]), list[httpx2.Request]()
     keys = FakeKeyStore()
