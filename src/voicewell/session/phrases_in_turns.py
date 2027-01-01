@@ -120,10 +120,12 @@ class PhrasesInTurns:
 
     def _put(self, phrase: PhraseId, said: _Live | Phrase) -> None:
         was = self._phrases.get(phrase)
-        turns = {said.turn} if was is None else {was.turn, said.turn}
-        self._changed |= turns
-        if was is None or (was.turn, was.heard) != (said.turn, said.heard):
-            self._unheard |= turns
+        left = set[TurnId]() if was is None or was.turn == said.turn else {was.turn}
+        self._changed |= {said.turn, *left}
+        self._unheard |= left
+        sounds_new = was is None or was.turn != said.turn or was.heard != said.heard
+        if sounds_new and (isinstance(said, Phrase) or not self.settled_in(said.turn)):
+            self._unheard.add(said.turn)
         self._phrases[phrase] = said
 
     def _what_changed(self) -> AbstractSet[TurnId]:
