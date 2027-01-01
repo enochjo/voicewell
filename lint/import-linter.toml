@@ -36,9 +36,9 @@ exhaustive = true
 layers = [
     "start",
     "main | command",
-    "translator_key",
-    "host_link | settings | translator_ready | website",
-    "reached | sessions | where_sound_goes",
+    "translator",
+    "host_link | settings | website",
+    "reached | sessions",
     "certificates",
     "hardware | key_store | network | private_files | terminal",
 ]

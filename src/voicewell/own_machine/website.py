@@ -68,13 +68,13 @@ _SIGNED_OUT = SignedOut(ByHostLink())
 @dataclass(frozen=True)
 class Pages:
     phone_page: Path
-    sound_goes: str
+    words_go: str
 
     def about(self) -> str:
         shipped = (self.phone_page / "about/index.html").read_text()
         return (
             _ABOUT.replace("{styles}", "\n    ".join(_STYLES.findall(shipped)))
-            .replace("{sound_goes}", html.escape(self.sound_goes, quote=False))
+            .replace("{words_go}", html.escape(self.words_go, quote=False))
             .replace("{trust}", _TRUST.replace("{certificate}", _CERTIFICATE_PATH))
         )
 
