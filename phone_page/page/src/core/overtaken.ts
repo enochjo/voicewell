@@ -27,6 +27,10 @@ export function newsIn(before: Account | null, answer: AccountShown, { asked, as
     : { facts: { ...factsIn(answer), toldAt: at }, isOvertaken: false };
 }
 
+export function newsOfGroupMade({ groups }: Account, made: Group, at: number): Pick<Account, "groups" | "toldAt"> {
+  return { groups: [...groups.filter(({ id }) => id !== made.id), made], toldAt: at };
+}
+
 const factsIn = ({ groups, members, voices, money }: Facts): Facts => ({ groups, members, voices, money });
 
 function changedOnly(before: Account, answer: AccountShown, asked: Asked<AccountAsk>): Facts {

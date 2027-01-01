@@ -3,7 +3,7 @@ import { type AnsweredTo, type AskEffect, asking, UNREACHED } from "./front_desk
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
-import { type AccountAnswered, newsIn } from "./overtaken";
+import { type AccountAnswered, newsIn, newsOfGroupMade } from "./overtaken";
 import {
   deletingOnceTapsAreKept,
   type GroupAskedOf,
@@ -79,8 +79,7 @@ export const accountAnswers: SignInAnswers<
       : {
           signIn: {
             ...account,
-            toldAt: at,
-            groups: [...account.groups.filter(({ id }) => id !== answer.group.id), answer.group],
+            ...newsOfGroupMade(account, answer.group, at),
             group: answer.group,
             newGroup: null,
           },
