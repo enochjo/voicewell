@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
+from searched import seeds, tries
 
 from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.messages import Bubble, CaughtUp, HostsCredits, PeopleHere
@@ -33,7 +34,6 @@ from voicewell.test_session.played_orders import (
     phrases_in,
     random_orders,
 )
-from voicewell.test_session.searched import STEPS_FURTHER, seeds
 from voicewell.test_session.what_is_owed import (
     FORGETS_A_LANGUAGE_AFTER_SECONDS,
     GIVEN_UP_ON_AFTER_SECONDS,
@@ -138,7 +138,7 @@ EVERY_ANSWER = frozenset(
     ],
 )
 def test_no_short_order_of_events_leaves_a_phone_behind(cast: Cast, begins: Sequence[Event], steps: int) -> None:
-    tried = every_order(cast, EveryoneGetsTheirDue, begins=begins, steps=steps + STEPS_FURTHER)
+    tried = every_order(cast, EveryoneGetsTheirDue, begins=begins, steps=tries(steps, nightly=steps + 1))
 
     assert {IsSaid, Settles, IsAnswered, TimePasses, Chooses, Leaves} <= tried.events
 

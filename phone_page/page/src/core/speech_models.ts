@@ -35,7 +35,16 @@ export function sizeChosen(account: SignedIn, of: ModelKind, size: ModelSize): S
   if (account.offered === null) {
     throw new Error("The person chose a size where none is offered");
   }
-  return { ...account, speechModels: { ...chosenOf(account.speechModels, account.offered), [of]: size } };
+  return { ...account, speechModels: resized(chosenOf(account.speechModels, account.offered), of, size) };
+}
+
+function resized(speechModels: SpeechModels, of: ModelKind, size: ModelSize): SpeechModels {
+  switch (of) {
+    case "ctc":
+      return { ...speechModels, ctc: size };
+    case "llm":
+      return { ...speechModels, llm: size };
+  }
 }
 
 export function speechModelsAsked({ speechModels, offered }: Account): SpeechModels | null {

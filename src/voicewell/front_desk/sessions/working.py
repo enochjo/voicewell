@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.sessions import life
@@ -121,18 +122,15 @@ def _needs(speech_models: SpeechModels) -> GpuNeeds:
 
 class Alarms:
     def __init__(self) -> None:
-        self._of: dict[SessionNumber, asyncio.Event] = {}
+        self._of = WeakValueDictionary[SessionNumber, asyncio.Event]()
 
     def begin(self, session: SessionNumber) -> asyncio.Event:
-        self._of[session] = asyncio.Event()
-        return self._of[session]
+        alarm = self._of[session] = asyncio.Event()
+        return alarm
 
     def ring(self, session: SessionNumber) -> None:
-        if session in self._of:
-            self._of[session].set()
-
-    def end(self, session: SessionNumber) -> None:
-        del self._of[session]
+        if (alarm := self._of.get(session)) is not None:
+            alarm.set()
 
 
 class Working:
@@ -168,7 +166,6 @@ class Working:
                     do(session), if_it_fails=f"A look at session {session.number} failed; the next still happens"
                 )
                 if isinstance(stage, Gone):
-                    self._alarms.end(session.number)
                     return
                 do, now = self._look, self._clock.now()
                 again = now + _LOOKED_AT_AGAIN_AFTER

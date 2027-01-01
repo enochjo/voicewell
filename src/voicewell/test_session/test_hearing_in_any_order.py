@@ -1,9 +1,9 @@
 import asyncio
 
 import pytest
+from searched import seeds
 
 from voicewell.test_session.played_orders import NoisyEvening
-from voicewell.test_session.searched import seeds
 
 
 @pytest.mark.parametrize("seed", seeds(8, nightly=100))

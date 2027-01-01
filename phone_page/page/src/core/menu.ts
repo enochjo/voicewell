@@ -5,7 +5,7 @@ import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
 import { membershipShown } from "./membership";
 import { micWanted } from "./mic";
-import { type MenuPart, type MenuRow, type Place, rowTapped } from "./place";
+import { type MenuPart, type MenuRow, type OpeningRow, type Place, rowTapped } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
 
 export const menuShut: MenuPart = { out: false, row: null };
@@ -81,7 +81,7 @@ export function menuOf(place: Place): MenuShown | null {
 
 const micRow: MenuRowShown = { name: "mic", tapped: { kind: "mic_tapped" } };
 
-function opening(row: Exclude<MenuRow, "mic">): MenuRowShown {
+function opening(row: OpeningRow): MenuRowShown {
   return { name: row, tapped: { kind: "menu_row_tapped", row } };
 }
 

@@ -7,9 +7,9 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import PurePath
 
-from lint.files import TOP, is_shell, listed
+from lint.files import TOP, is_shell, listed, module_of
 from lint.rules import is_test, stands_in
-from lint.typed import TypedFile, module_of, typed
+from lint.typed import TypedFile, typed
 
 _CONSTANT = re.compile(r"_?[A-Z][A-Z\d_]*")
 _SENT_BY = frozenset({"written", "asdict", "as_environment"})

@@ -19,6 +19,10 @@ def test_it_needs_what_is_not_there():
 
 _FAILS = "def test_it_fails():\n    assert 1 == 2\n"
 
+_TRIES_MORE_AT_NIGHT = (
+    "from searched import seeds\n\ndef test_it_holds():\n    assert len(seeds(1, nightly=2)) == {found}\n"
+)
+
 
 class Checkout:
     def __init__(self, top: Path) -> None:
@@ -35,8 +39,14 @@ class Checkout:
         (self._top / file).write_text(body)
 
     def status_of_testing(self, *files: str) -> int:
+        return self._status_of("tests", *files)
+
+    def status_of_a_night(self) -> int:
+        return self._status_of("nightly")
+
+    def _status_of(self, *words: str) -> int:
         alone = {name: value for name, value in os.environ.items() if not name.startswith("VOICEWELL_")}
-        command = [sys.executable, "scripts/running_tests/check_runs.py", "tests", *files]
+        command = [sys.executable, "scripts/running_tests/check_runs.py", *words]
         settings = {**alone, "PYTHONPATH": str(self._top / "src")}
         return subprocess.run(command, cwd=self._top, env=settings, check=False).returncode
 
@@ -57,3 +67,13 @@ def test_what_could_not_run_neither_passes_nor_fails_and_hides_no_failure(checko
     assert checkout.status_of_testing("test_one.py", "test_two.py") == 1
     checkout.holds("test_one.py", body=_FAILS + _CANT_RUN)
     assert checkout.status_of_testing("test_one.py") == 1
+
+
+def test_a_night_runs_each_file_that_has_more_to_try_and_no_other(checkout: Checkout) -> None:
+    checkout.holds("test_one.py", body=f'{_FAILS}_SAYS = "from searched import seeds"\n')
+    assert checkout.status_of_a_night() == 1
+
+    checkout.holds("test_two.py", body=_TRIES_MORE_AT_NIGHT.format(found=1))
+    assert checkout.status_of_a_night() == 0
+    checkout.holds("test_two.py", body=_TRIES_MORE_AT_NIGHT.format(found=2))
+    assert checkout.status_of_a_night() == 1

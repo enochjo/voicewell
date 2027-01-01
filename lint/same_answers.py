@@ -7,9 +7,8 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from itertools import combinations
 from pathlib import PurePath
 
-from lint.files import TOP, listed
+from lint.files import TOP, listed, module_of
 from lint.rules import is_test
-from lint.typed import module_of
 
 _TEXTS = (
     "Café, please.",

@@ -15,14 +15,14 @@ from voicewell.hosting.page_asks import (
 )
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionKeys
 
-__all__ = ["EndedKeys", "let_in", "make_keys", "start_for"]
+__all__ = ["SpentKeys", "let_in", "make_keys", "start_for"]
 
-_ENDED_KEPT = 10_000
+_SPENT_KEPT = 10_000
 
 
-class EndedKeys:
+class SpentKeys:
     def __init__(self) -> None:
-        self._keys: deque[HostKey] = deque(maxlen=_ENDED_KEPT)
+        self._keys: deque[HostKey] = deque(maxlen=_SPENT_KEPT)
 
     def add(self, host_key: HostKey) -> None:
         if _is_a_key(host_key):

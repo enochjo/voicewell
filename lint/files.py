@@ -13,6 +13,10 @@ def listed() -> list[PurePath]:
     return [path for path in paths if path.name not in _LOCK_FILES]
 
 
+def module_of(path: PurePath) -> str:
+    return ".".join(path.with_suffix("").parts[1:]).removesuffix(".__init__")
+
+
 def is_generated(path: PurePath) -> bool:
     return path.suffix == ".ts" and _first_line(path).startswith(b"// Generated from ")
 

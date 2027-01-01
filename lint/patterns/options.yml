@@ -1,0 +1,38 @@
+id: options.left-out
+language: Tsx
+severity: error
+message: This lists a set's options again to leave some out, so one added later slips in. Name each part, and build the whole from the parts
+files: ["phone_page/**"]
+utils:
+  option:
+    kind: literal_type
+    all: [{ not: { regex: ^(null|undefined)$ } }, { not: { inside: { kind: lookup_type } } }]
+  names-one:
+    any: [{ matches: option }, { has: { stopBy: end, matches: option } }]
+rule:
+  kind: generic_type
+  all:
+    - has: { field: name, regex: ^Exclude$ }
+    - has: { field: type_arguments, has: { nthChild: 2, matches: names-one } }
+---
+id: options.picked-out
+language: Tsx
+severity: error
+message: This lists a set's options again to pick some out, so one added later is missed. Name each part, and build the whole from the parts
+files: ["phone_page/**"]
+utils:
+  option:
+    kind: literal_type
+    all: [{ not: { regex: ^(null|undefined)$ } }, { not: { inside: { kind: lookup_type } } }]
+  names-one:
+    any: [{ matches: option }, { has: { stopBy: end, matches: option } }]
+  names-two:
+    kind: union_type
+    all: [{ has: { nthChild: 1, matches: names-one } }, { has: { nthChild: 2, matches: names-one } }]
+rule:
+  kind: generic_type
+  all:
+    - has: { field: name, regex: ^Extract$ }
+    - has:
+        field: type_arguments
+        has: { nthChild: 2, any: [{ matches: names-two }, { has: { stopBy: end, matches: names-two } }] }

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { AnswerTo } from "./page/src/core/front_desk";
 import type { PageHeld } from "./page/src/core/held";
 import { menuShown } from "./page/src/core/menu";
-import type { MenuRow } from "./page/src/core/place";
+import type { MenuRow, OpeningRow } from "./page/src/core/place";
 import { receiptShown } from "./page/src/core/receipt";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
@@ -201,7 +201,7 @@ describe("Recording", () => {
 });
 
 describe("The Menu", () => {
-  const pulledOut = (page: PageHeld, ...rows: readonly Exclude<MenuRow, "mic">[]) =>
+  const pulledOut = (page: PageHeld, ...rows: readonly OpeningRow[]) =>
     rows.reduce<PageHeld>(
       (at, row) => pageAfter(at, { kind: "menu_row_tapped", row }).page,
       pageAfter(page, { kind: "menu_pulled", out: true }).page,

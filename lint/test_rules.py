@@ -15,7 +15,7 @@ from lint.between_files import (
 )
 from lint.database_waits import waits
 from lint.decision_records import misdirections
-from lint.one_place import kept_twice
+from lint.one_place import formats_written_twice, kept_twice
 from lint.rules import comments_below_the_top, refusals
 from lint.same_answers import alike
 from lint.shallow import shallows
@@ -130,6 +130,22 @@ def test_a_program_keeps_each_fact_name_and_failure_in_one_place(
     rules: Sequence[str], files: Mapping[str, str]
 ) -> None:
     assert rules_of(kept_twice(placed(files))) == rules
+
+
+@pytest.mark.parametrize(
+    ("rules", "one", "other"),
+    [
+        (["formats"], "a if n == 1 else f'{a} {n}'", "self.name if at[0] == 1 else f'{self.name} {at[0]}'"),
+        (["formats"], "f'{a}s' if n else ''", "f'{b}s' if many else ''"),
+        ([], "a if n == 1 else f'{a} {n}'", "a if n == 1 else f'{a}-{n}'"),
+        ([], "a if n == 1 else f'{a} {n}'", "a if n == 2 else f'{a} {n}'"),
+        ([], "f'{a} {n}'", "f'{b} {m}'"),
+        ([], "a if n == 1 else b", "a if n == 1 else b"),
+    ],
+)
+def test_text_written_one_of_two_ways_is_written_so_in_one_file(rules: Sequence[str], one: str, other: str) -> None:
+    assert rules_of(formats_written_twice(placed({"src/a.py": one, "src/test_a.py": other}))) == rules
+    assert rules_of(formats_written_twice(placed({"src/a.py": f"{one}\n{one}"}))) == []
 
 
 _BY_TYPE: Mapping[str, str] = {
@@ -340,6 +356,7 @@ _WAITS = "import asyncio\nclass Desk:\n    def __init__(self) -> None:\n        
             "self._seen = set[int]()",
             "async def sees(self, one: int) -> None:\n        (seen := self._seen).add(one)",
         ),
+        (["waiting"], "self._seen = WeakSet[Seen]()", "async def sees(self) -> None:\n        self._seen.clear()"),
         (["waiting"], "self._due = [2, 1]", "async def sorts(self) -> None:\n        self._due.sort()"),
         (["waiting"], "self._due = [2, 1]", "async def puts(self) -> None:\n        heapq.heappush(self._due, 0)"),
         (["waiting"], "self._now = 1", "async def turns(self) -> None:\n        [(self._now, _), *_] = await both()"),
