@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import httpx2
 
+from voicewell.front_desk.faked import buy_form
 from voicewell.front_desk.website import asks
 from voicewell.hosting import page_asks
 from voicewell.hosting.groups import Group
@@ -74,9 +75,8 @@ class Someone:
             await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
 
     async def opens_checkout(self, offer: int) -> str:
-        opened = await self._asks(asks.BUY, asks.Buy(self._sign_in, offer))
-        assert isinstance(opened, asks.CheckoutOpened)
-        return opened.address
+        opened = await self._web.post(asks.BUY_PATH, content=buy_form(self._sign_in, offer))
+        return opened.headers["location"]
 
     async def _asks[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         answer = await self._web.post(ask.path, content=written(asked))

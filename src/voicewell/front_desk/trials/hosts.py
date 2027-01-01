@@ -192,16 +192,15 @@ class Hosts:
     async def _buys(self, host: Host) -> None:
         offers = money_in(await self._asking.account(host)).buy_offers
         number = self._random.randrange(len(offers))
-        opened = await self._asking.insisted(asks.BUY, asks.Buy(host.sign_in, number))
-        assert isinstance(opened, asks.CheckoutOpened)
+        checkout = await self._asking.opens_checkout(host, number)
         await self._clock.sleep(self._random.uniform(5, 100))
-        cents = self._voicewell.stripe.checkouts[opened.address][1]
+        cents = self._voicewell.stripe.checkouts[checkout][1]
         fee = self._random.choice((_STRIPES_STANDARD_FEE_CENTS[cents], 100))
         given = ((cents - fee) * 9 + 5) // 10
         offered = cents_in(offers[number].pays), cents_in(offers[number].gets)
         if offered[0] != cents or (fee == _STRIPES_STANDARD_FEE_CENTS[cents] and offered[1] != given):
             self._story.fault(f"a Host pays {cents} cents and gets {given}, but was offered {offers[number]}")
-        called = self._voicewell.stripe.pay(opened.address, fee)
+        called = self._voicewell.stripe.pay(checkout, fee)
         told = 0
         while told < self._random.randint(1, 2):
             answer = await unless_lost(

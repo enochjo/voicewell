@@ -46,7 +46,7 @@ const WHAT_HAPPENS = {
   google_again_tapped: "they do",
   google_signed_in: "they do",
   sign_out_tapped: "they do",
-  buy_tapped: "they do",
+  page_seen_again: "comes to them",
   delete_account_tapped: "they do",
   own_voice_tapped: "they do",
   model_size_chosen: "they do",

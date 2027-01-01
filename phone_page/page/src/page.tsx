@@ -10,7 +10,7 @@ import { Invited } from "./start/invited";
 import { Start } from "./start/start";
 import { PageGivenTo } from "./world/page_given";
 import { followVisibleHeight } from "./world/visible_height";
-import { type World, worldOf } from "./world/world";
+import { type World, whenSeenAgain, worldOf } from "./world/world";
 import "./page.css";
 
 let root: Root;
@@ -58,6 +58,7 @@ function open(): void {
   root = createRoot(drawnIn);
   world = worldOf(happened);
   take(pageOpened(world.opening));
+  whenSeenAgain(() => happened({ kind: "page_seen_again" }));
 }
 
 const styles = document.querySelector<HTMLLinkElement>("link[rel=stylesheet]");

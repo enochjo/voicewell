@@ -58,7 +58,7 @@ async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_
     address = await page.opens_checkout(1)
     assert [cents for _account, cents in v.stripe.checkouts.values()] == [1000]
     for no_offer in (4, -1):
-        assert await page.is_refused(asks.BUY, asks.Buy(page.sign_in, no_offer))
+        assert await page.opens_checkout(no_offer) == asks.NOT_FOR_SALE
     assert len(v.stripe.checkouts) == 1
 
     called = v.stripe.pay(address, fee_cents=74)
@@ -75,10 +75,22 @@ async def test_while_stripe_takes_test_cards_only_the_owner_may_buy(v: Voicewell
     stranger, owner = await v.signed_in("Sam"), await v.signed_in("Owner")
 
     assert money_in(await stranger.account()).buy_offers == ()
-    assert await stranger.is_refused(asks.BUY, asks.Buy(stranger.sign_in, 1))
+    assert await stranger.opens_checkout(1) == asks.NOT_FOR_SALE
     assert v.stripe.checkouts == {}
     assert [offer.pays for offer in money_in(await owner.account()).buy_offers] == ["$5", "$10", "$20", "$50"]
-    await owner.opens_checkout(1)
+    assert await owner.opens_checkout(1) in v.stripe.checkouts
+
+
+@on_an_evening
+async def test_the_tab_opened_to_buy_says_when_they_are_signed_out_or_stripe_cant_be_reached(v: Voicewell) -> None:
+    page = await v.signed_in("Sam")
+    v.stripe.goes_out_of_reach()
+    assert await page.opens_checkout(1) == asks.STRIPE_UNREACHED
+    v.stripe.answers_again()
+    assert await page.opens_checkout(1) in v.stripe.checkouts
+
+    await page.ask(page_asks.SIGN_OUT, page_asks.SignOut(page.sign_in))
+    assert await page.opens_checkout(1) == asks.SIGNED_OUT
 
 
 @on_an_evening

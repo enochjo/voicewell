@@ -6,7 +6,7 @@ import httpx2
 
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.credits.stripe import PaymentId
-from voicewell.front_desk.faked import FakedVoicewell, Line, money_in
+from voicewell.front_desk.faked import FakedVoicewell, Line, buy_form, money_in
 from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.hosting import page_asks
@@ -61,6 +61,16 @@ class Asking:
     ) -> page_asks.AccountShown | asks.RefundableChanged | asks.EndSessionFirst | page_asks.SignedOut:
         refundable = money_in(await self.account(host)).refundable
         return await self.insisted(asks.REFUND, asks.Refund(host.sign_in, refundable or "$0.00"))
+
+    async def opens_checkout(self, host: Host, offer: int) -> str:
+        while True:
+            buying = Line(self._voicewell).asks(
+                "POST", path=asks.BUY_PATH, body=buy_form(host.sign_in, offer), headers={}
+            )
+            answer = await unless_lost(buying)
+            if answer is not None and answer.headers["location"] != asks.STRIPE_UNREACHED:
+                return answer.headers["location"]
+            await self._story.clock.sleep(2)
 
     async def insisted[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         while (answer := await self.asked(ask, asked)) is None:

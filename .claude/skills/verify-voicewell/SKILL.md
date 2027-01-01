@@ -50,7 +50,8 @@ The second name is the evidence's folder. Steps come in on stdin, one to a line;
 | `ann sees 2 here` | Waits up to 20 seconds for these words, or a label with them. What is folded away, or behind an open card, doesn't count. |
 | `ann loses Who is this?` | Waits up to 20 seconds until they are gone. |
 | `ann reloads` | Loads the page again. |
-| `owner pays` | Pays at the checkout that was opened last. The Account shows it once it is asked for again. |
+| `owner turns to the new tab` | Waits for the tab that a tap opened, as buying Credits does. The steps after it are done there. |
+| `owner closes the tab` | Closes it, and comes back to the page it was opened from. |
 | `ann pictures 1-start` | Keeps the screen as a picture and as its accessible names. |
 | `owner runs accounts` | Runs one of `scripts/desk`'s commands on this run's own database, never the real one. |
 

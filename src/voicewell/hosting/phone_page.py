@@ -17,6 +17,7 @@ class PageReaches:
     scripts: str
     styles: str
     frames: str
+    forms: str
 
 
 def guarded(app: ASGIApp, reaches: Callable[[], PageReaches], *, more_headers: Mapping[str, str]) -> ASGIApp:
@@ -42,7 +43,7 @@ def _headers(reaches: PageReaches) -> Mapping[str, str]:
         "frame-src": reaches.frames,
         "img-src": "'self' data:",
         "base-uri": "'none'",
-        "form-action": "'none'",
+        "form-action": reaches.forms,
         "frame-ancestors": "'none'",
     }
     return {

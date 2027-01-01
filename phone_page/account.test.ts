@@ -78,31 +78,26 @@ describe("Buying Credits", () => {
   ] as const;
   const buy_terms = "After Stripe's fee and Voicewell's 10%";
   const buying = signedInAsSam({ buy_offers, buy_terms }).page;
-  const buy = (offer: number) => ({ kind: "buy", sign_in: SAMS_SIGN_IN, offer }) as const;
-  const tapped = pageAfter(buying, { kind: "buy_tapped", offer: 1 });
 
-  test("each amount shows what it gets and what is taken from it, and opens Stripe's Checkout page", () => {
-    const address = "https://checkout.stripe.test/1";
-    const checkout = pageAfter(tapped.page, answered(buy(1), { kind: "checkout_opened", address }));
-
-    expect(accountShown(buying)?.money?.buying).toEqual({
+  test("each amount shows what it gets and what is taken from it, and is bought by whoever is signed in", () => {
+    expect(accountShown(buying)?.money?.buying).toMatchObject({
       offers: [
         { kind: "buy_offer", pays: "$5", gets: "$4.10" },
         { kind: "buy_offer", pays: "$10", gets: "$8.47" },
       ],
       terms: buy_terms,
-      note: null,
+      form: { signIn: { value: SAMS_SIGN_IN } },
     });
-    expect(tapped.effects).toEqual([asking(buy(1))]);
-    expect(checkout.effects).toEqual([{ kind: "open_checkout", address }]);
   });
 
-  test("when Buy gets no answer it says so, and Buy can be tapped again", () => {
-    const unreached = pageAfter(tapped.page, answered(buy(1), null));
+  test("coming back to the page shows Credits bought in another tab, and asks nothing for someone signed out", () => {
+    const back = pageAfter(buying, { kind: "page_seen_again" });
+    const shown = pageAfter(back.page, answered(seeAccount, samsAccount({ credits: "$13.72" }))).page;
+    const out = pageAfter(buying, answered(seeAccount, signedOut)).page;
 
-    expect(unreached.effects).toEqual([{ kind: "close_checkout" }]);
-    expect(accountShown(unreached.page)?.money?.buying).toMatchObject({ terms: buy_terms, note: something });
-    expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
+    expect(back.effects).toEqual([asking(seeAccount)]);
+    expect(accountShown(shown)?.money?.credits).toBe("$13.72");
+    expect(pageAfter(out, { kind: "page_seen_again" }).effects).toEqual([]);
   });
 
   test("someone who may not buy yet sees their Credits with nothing to open", () => {

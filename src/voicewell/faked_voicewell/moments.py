@@ -6,63 +6,21 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
+from voicewell.faked_voicewell.groups_made import GROUP, MANY_GROUPS, REMEMBERED
 from voicewell.faked_voicewell.held_phone import PICTURES, FromTheTab, HeldPhone
 from voicewell.faked_voicewell.on_phones import OnPhones, Shown
 from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, email_of, served
 from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
 from voicewell.faked_voicewell.what_is_said import SAID, SAID_AT_LENGTH, THEN_SAID
+from voicewell.front_desk.website.asks import PAID, STRIPE_UNREACHED
 from voicewell.gpus import Card
 from voicewell.hosting.groups import Group
 from voicewell.shared.desk_link import GuestKey
 from voicewell.shared.languages import LanguageCode
 
 ANN = "ann"
-GROUP = "Book club"
 KOREAN: LanguageCode = "kor_Hang"
 _ENGLISH: LanguageCode = "eng_Latn"
-_MANY_GROUPS = (
-    "Family",
-    "Work",
-    "Neighbours",
-    "Choir",
-    "Running club",
-    "Korean class",
-    "Parents",
-    "Old friends",
-    "Climbing",
-    "Volunteers",
-    "Film night",
-    "Cousins",
-    "Garden",
-    "Chess",
-    "Book swap",
-    "Cooking",
-    "Hiking",
-    "Football",
-    "School run",
-    "Band",
-    "Study group",
-    "Travel",
-    "Flatmates",
-    "Office",
-)
-_REMEMBERED: Mapping[str, Sequence[str]] = {
-    GROUP: ("Ann", "Bob", "Cho", "민준", "Alexandria Papadopoulos-Montgomery"),
-    "Neighbours of the old harbour on Saturdays": (
-        "Dana",
-        "Eun-ji",
-        "Femi",
-        "Grandmother",
-        "Hiro",
-        "Ines",
-        "Jonas",
-        "Klara",
-        "Lars",
-        "Mum",
-        "Noor",
-        "Olu",
-    ),
-}
 _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
 _BOUGHT = Decimal("8.47")
@@ -187,9 +145,9 @@ async def _start_failed(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGe
 
 @asynccontextmanager
 async def _many_groups(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
-    await _has_groups(voicewell, *_MANY_GROUPS)
+    await _has_groups(voicewell, *MANY_GROUPS)
     await signs_in(voicewell, phone)
-    await phone.taps(_MANY_GROUPS[0])
+    await phone.taps(MANY_GROUPS[0])
     await phone.sees("Create Group")
     yield
 
@@ -223,7 +181,7 @@ async def _naming_a_group(voicewell: ServedVoicewell, phone: HeldPhone) -> Async
 @asynccontextmanager
 async def _groups_remember(voicewell: ServedVoicewell, phone: HeldPhone, *groups: str) -> AsyncGenerator[None, None]:
     for group in await _has_groups(voicewell, *groups):
-        voicewell.remembers(group, _REMEMBERED[group.name])
+        voicewell.remembers(group, REMEMBERED[group.name])
     await signs_in(voicewell, phone)
     await phone.taps(f"Account, ${GIFT}")
     yield
@@ -231,7 +189,7 @@ async def _groups_remember(voicewell: ServedVoicewell, phone: HeldPhone, *groups
 
 @asynccontextmanager
 async def _remembered_people(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
-    async with _groups_remember(voicewell, phone, *_REMEMBERED):
+    async with _groups_remember(voicewell, phone, *REMEMBERED):
         await phone.taps("Remembered people")
         await phone.sees("Delete Bob")
         yield
@@ -247,7 +205,7 @@ async def _which_one_is_you(voicewell: ServedVoicewell, phone: HeldPhone) -> Asy
 
 @asynccontextmanager
 async def _which_ones_are_you(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
-    async with _groups_remember(voicewell, phone, *_REMEMBERED):
+    async with _groups_remember(voicewell, phone, *REMEMBERED):
         await phone.taps("Delete Account")
         await phone.sees("Which one is you?")
         yield
@@ -284,6 +242,20 @@ async def _confirming_a_refund(voicewell: ServedVoicewell, phone: HeldPhone) -> 
         yield
 
 
+@asynccontextmanager
+async def _credits_bought(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    await opens(voicewell, phone, PAID)
+    await phone.sees("Payment made")
+    yield
+
+
+@asynccontextmanager
+async def _stripe_unreached(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    await opens(voicewell, phone, STRIPE_UNREACHED)
+    await phone.sees("Buying couldn't start")
+    yield
+
+
 async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
     ann = voicewell.someone(ANN)
     await ann.signs_in()
@@ -294,7 +266,7 @@ async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
 async def _start_at_home(voicewell: ServedAtHome, phone: HeldPhone) -> AsyncGenerator[None, None]:
     ann = voicewell.someone(ANN)
     ann.opens_the_host_link(voicewell.host_link)
-    voicewell.remembers(await ann.makes(GROUP), _REMEMBERED[GROUP])
+    voicewell.remembers(await ann.makes(GROUP), REMEMBERED[GROUP])
     await opens(voicewell, phone, voicewell.host_link.removeprefix(voicewell.address))
     await phone.sees(GROUP)
     yield
@@ -352,6 +324,8 @@ MOMENTS: Mapping[str, _Opened] = {
     "Account": _on_the_website(_account),
     "Credits open": _on_the_website(_credits_open),
     "Confirming a refund": _on_the_website(_confirming_a_refund),
+    "Credits bought": _on_the_website(_credits_bought),
+    "Stripe unreached": _on_the_website(_stripe_unreached),
     "Remembered people": _on_the_website(_remembered_people),
     "Which one is you": _on_the_website(_which_one_is_you),
     "Which one is you, in two Groups": _on_the_website(_which_ones_are_you),

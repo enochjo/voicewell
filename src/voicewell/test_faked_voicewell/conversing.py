@@ -10,8 +10,9 @@ from urllib.parse import urlsplit
 from playwright.async_api import Locator, WebSocketRoute
 
 from voicewell.faked_voicewell.browser import BrowserPhone
+from voicewell.faked_voicewell.groups_made import GROUP
 from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
-from voicewell.faked_voicewell.moments import GROUP, opens
+from voicewell.faked_voicewell.moments import opens
 from voicewell.faked_voicewell.served import served
 from voicewell.session.ids import TurnId, VoiceNumber
 from voicewell.session.messages import TEXT_PATH, Bubble, SaidBy, ToPhone

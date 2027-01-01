@@ -276,21 +276,6 @@ describe("Signing out", () => {
     }
   });
 
-  test("the tab opened to buy Credits closes if they are signed out before the answer, however they were", () => {
-    const buy = { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 1 } as const;
-    const buying = pageAfter(samsPage(), { kind: "buy_tapped", offer: 1 }).page;
-    const opens = { kind: "checkout_opened", address: "https://checkout.stripe.test/1" } as const;
-
-    for (const { page } of [
-      pageAfter(buying, { kind: "sign_out_tapped" }),
-      pageAfter(buying, answered(seeAccount, signedOut)),
-    ]) {
-      for (const late of [answered(buy, opens), answered(buy, signedOut), answered(buy, null)]) {
-        expect(pageAfter(page, late)).toEqual({ page, effects: [{ kind: "close_checkout" }] });
-      }
-    }
-  });
-
   test("a page signed out on another phone offers to sign in again, wherever it finds out", () => {
     const signedInPage = samsPage();
     const onceTapped = (happening: Happening) => pageAfter(signedInPage, happening);
@@ -303,15 +288,13 @@ describe("Signing out", () => {
         { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
       ],
       [pageAfter(onceTapped(refundTap).page, refundTap), { kind: "refund", sign_in: SAMS_SIGN_IN, amount: "$8.47" }],
-      [onceTapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 0 }],
       [hostStarting(), start],
     ] as const;
 
     for (const [{ page, effects }, asked] of asks) {
       expect(effects).toContainEqual(asking(asked));
       const out = pageAfter(page, answered(asked, signedOut));
-      const closed = asked.kind === "buy" ? [{ kind: "close_checkout" }] : [];
-      expect(out.effects).toEqual(expect.arrayContaining([keeping({ signIn: null }), ...closed]));
+      expect(out.effects).toContainEqual(keeping({ signIn: null }));
       expect(startShown(out.page)).toMatchObject({
         group: null,
         speaks: "English",

@@ -106,7 +106,7 @@ class Website:
 
     def _reaches(self) -> PageReaches:
         sessions = " ".join(address.replace("http", "ws", 1) for address in self._reached.addresses)
-        return PageReaches(sessions, scripts="", styles="", frames="'none'")
+        return PageReaches(sessions, scripts="", styles="", frames="'none'", forms="'none'")
 
     def _routes(self) -> list[BaseRoute]:
         return [

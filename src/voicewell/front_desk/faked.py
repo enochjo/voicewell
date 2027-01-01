@@ -1,7 +1,9 @@
 from collections.abc import Callable, Coroutine, Mapping
 from contextlib import AsyncExitStack
+from dataclasses import asdict
 from pathlib import Path
 from typing import override
+from urllib.parse import urlencode
 
 import httpx2
 from starlette.types import ASGIApp
@@ -11,8 +13,9 @@ from voicewell.front_desk.command import desk_command
 from voicewell.front_desk.credits.stripe.fake import FakeStripe, StripesCall
 from voicewell.front_desk.main import STRIPE_PATH, Outside, assembled
 from voicewell.front_desk.sessions.cloudflare.fake import FakeCloudflare
+from voicewell.front_desk.website.asks import Buy
 from voicewell.gpus.runpod.fake import FakeRunPod
-from voicewell.hosting.page_asks import AccountShown, Member, Money
+from voicewell.hosting.page_asks import AccountShown, Member, Money, SignInMark
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf.fake import FakeHomeShelf
 
@@ -27,6 +30,10 @@ def money_in(shown: AccountShown) -> Money:
 def members_in(shown: AccountShown) -> tuple[Member, ...]:
     assert shown.members is not None, "the Front desk shows a Group's Members"
     return shown.members
+
+
+def buy_form(sign_in: SignInMark, offer: int) -> str:
+    return urlencode(asdict(Buy(sign_in, str(offer))))
 
 
 class FakedVoicewell:

@@ -153,9 +153,6 @@ function savesNames(): (just: JustHappened) => string | null {
   };
 }
 
-const fillsCheckouts = ({ happening, phone: { checkoutIsBlank } }: JustHappened): string | null =>
-  isAnswerTo(happening, "buy") && checkoutIsBlank ? "a blank one" : null;
-
 const amountOf = (of: Removable | undefined): string | null => (of?.kind === "refund" ? of.amount : null);
 
 const refundTapped = (happening: Happening) => (happening.kind === "removal_tapped" ? amountOf(happening.of) : null);
@@ -256,7 +253,6 @@ export class PromisesKept {
       "The mic is open only in a session, while its Menu says so": micIsAsShown,
       "They read the language the page shows": readsInTheirLanguage,
       "They read all that is said": readsAllThatIsSaid,
-      "A tab opened to buy Credits never stays blank": fillsCheckouts,
       "A refund is asked for only by a second tap on the amount the first one named": confirmsRefunds(),
       "No refund is asked for while another is waited for": refundsOneByOne(),
     };

@@ -5,9 +5,18 @@ owner taps Credits $5.00
 owner sees After Stripe's fee and Voicewell's 10%
 owner pictures 1-offers
 owner taps $10 gets $8.47
-owner pays
-owner taps Credits $5.00
-owner taps Credits $5.00
+owner turns to the new tab
+owner sees A fake Stripe
+owner taps Back
+owner sees Nothing was paid
+owner pictures 1-not-paid
+owner closes the tab
+owner taps $10 gets $8.47
+owner turns to the new tab
+owner taps Pay
+owner sees Payment made
+owner pictures 1-paid
+owner closes the tab
 owner sees Refund $8.47
 owner pictures 1-refund-offered
 owner taps Refund $8.47

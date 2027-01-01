@@ -96,12 +96,12 @@ export type SignInHappening =
   | { readonly kind: "google_again_tapped" }
   | { readonly kind: "google_signed_in"; readonly idToken: string }
   | { readonly kind: "sign_out_tapped" }
+  | { readonly kind: "page_seen_again" }
   | AccountAskHappening
   | AccountChoiceHappening;
 
 export type AccountAskHappening =
   | RemovalHappening
-  | { readonly kind: "buy_tapped"; readonly offer: number }
   | { readonly kind: "delete_account_tapped" }
   | { readonly kind: "own_voice_tapped"; readonly voice: VoiceInGroup }
   | { readonly kind: "group_named"; readonly name: string };

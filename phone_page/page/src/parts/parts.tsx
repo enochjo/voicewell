@@ -29,6 +29,22 @@ export const MainButton = (given: ButtonGiven) => <Filled look="main" {...given}
 export const QuietButton = (given: ButtonGiven) => <Filled look="quiet" {...given} />;
 export const DangerButton = (given: ButtonGiven) => <Filled look="danger" {...given} />;
 
+export function QuietSubmit({
+  children,
+  name,
+  value,
+}: {
+  readonly children: ReactNode;
+  readonly name: string;
+  readonly value: number;
+}) {
+  return (
+    <button type="submit" className="quiet-button button" name={name} value={value}>
+      {children}
+    </button>
+  );
+}
+
 export function GoogleButton({ shown: { clientId, stage } }: { readonly shown: GoogleButtonShown }) {
   const { happened, world } = usePage();
   const drawn = useCallback(

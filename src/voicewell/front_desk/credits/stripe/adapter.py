@@ -11,6 +11,7 @@ from voicewell.hosting.groups import AccountId
 from voicewell.shared.wire import read_others
 
 _API = "https://api.stripe.com/v1"
+_CHECKOUT_PAGES = "https://checkout.stripe.com"
 _STRIPE_ANSWERS_WITHIN_SECONDS = 30
 _MOST_LISTED = 100
 _PAID_AT_CHECKOUT = "checkout.session.completed"
@@ -82,13 +83,16 @@ class StripeAdapter:
         made: Callable[[], httpx2.AsyncBaseTransport],
         *,
         webhook_secret: str,
-        phone_page_address: str,
+        paid_address: str,
+        not_paid_address: str,
     ) -> None:
         self.test_mode = "_test_" in secret_key
+        self.checkout_pages = _CHECKOUT_PAGES
         self._headers = {"Authorization": f"Bearer {secret_key}"}
         self._made = made
         self._webhook_secret = webhook_secret.encode()
-        self._phone_page_address = phone_page_address
+        self._paid_address = paid_address
+        self._not_paid_address = not_paid_address
 
     def _client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(
@@ -107,8 +111,8 @@ class StripeAdapter:
                     "line_items[0][price_data][unit_amount]": str(amount.count),
                     "line_items[0][price_data][product_data][name]": "Voicewell Credits",
                     "client_reference_id": str(account),
-                    "success_url": self._phone_page_address,
-                    "cancel_url": self._phone_page_address,
+                    "success_url": self._paid_address,
+                    "cancel_url": self._not_paid_address,
                 },
             )
         return read_others(response.raise_for_status().text, _CheckoutPage).url
