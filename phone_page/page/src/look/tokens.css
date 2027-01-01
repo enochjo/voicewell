@@ -145,7 +145,7 @@
   --row-under-in-last: 2px 0 8px;
   --under-words-in: 4px 0 0 calc(var(--icon) + var(--space-m));
   --buy-least: max(7em, 40%);
-  --buy-columns: minmax(0, 5fr) 1.53em minmax(3.6em, 7fr);
+  --buy-columns: minmax(0, 9fr) 1.53em minmax(3.6em, 14fr);
   --buy-arrow: 1.06em;
   --deletion-gap: 16px;
   --which-is-you: 8px 0;

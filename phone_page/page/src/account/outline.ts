@@ -35,30 +35,37 @@ const QUARTER_CIRCLES_HANDLE = 0.5523;
 
 function outline({ neck, card: { left, top, bottom }, rounds }: CardEdges): string {
   const corners: readonly Corner[] = [
-    { x: neck.right, y: 0, round: neck.round, from: [-1, 0], to: [0, 1] },
-    { x: neck.right, y: bottom, round: rounds.bottom, from: [0, -1], to: [-1, 0] },
-    { x: left, y: bottom, round: rounds.bottom, from: [1, 0], to: [0, -1] },
-    { x: left, y: top, round: rounds.top, from: [0, 1], to: [1, 0] },
-    { x: neck.left, y: top, round: rounds.inner, from: [-1, 0], to: [0, -1] },
-    { x: neck.left, y: 0, round: neck.round, from: [0, 1], to: [1, 0] },
+    { x: neck.right, y: 0, round: neck.round, from: { x: -1, y: 0 }, to: { x: 0, y: 1 } },
+    { x: neck.right, y: bottom, round: rounds.bottom, from: { x: 0, y: -1 }, to: { x: -1, y: 0 } },
+    { x: left, y: bottom, round: rounds.bottom, from: { x: 1, y: 0 }, to: { x: 0, y: -1 } },
+    { x: left, y: top, round: rounds.top, from: { x: 0, y: 1 }, to: { x: 1, y: 0 } },
+    { x: neck.left, y: top, round: rounds.inner, from: { x: -1, y: 0 }, to: { x: 0, y: -1 } },
+    { x: neck.left, y: 0, round: neck.round, from: { x: 0, y: 1 }, to: { x: 1, y: 0 } },
   ];
   return `path("M ${neck.right - neck.round} 0 ${corners.map(turn).join(" ")} Z")`;
+}
+
+interface Direction {
+  readonly x: number;
+  readonly y: number;
 }
 
 interface Corner {
   readonly x: number;
   readonly y: number;
   readonly round: number;
-  readonly from: readonly [x: number, y: number];
-  readonly to: readonly [x: number, y: number];
+  readonly from: Direction;
+  readonly to: Direction;
 }
 
 function turn({ x, y, round, from, to }: Corner): string {
-  const at = ([right, down]: Corner["from"]) => `${x + right} ${y + down}`;
-  const reach = ([right, down]: Corner["from"]) => ({
-    edge: at([right * round, down * round]),
-    handle: at([right * round * (1 - QUARTER_CIRCLES_HANDLE), down * round * (1 - QUARTER_CIRCLES_HANDLE)]),
-  });
+  const reach = (side: Direction) => {
+    const handle = round * (1 - QUARTER_CIRCLES_HANDLE);
+    return {
+      edge: `${x + side.x * round} ${y + side.y * round}`,
+      handle: `${x + side.x * handle} ${y + side.y * handle}`,
+    };
+  };
   const [starts, ends] = [reach(from), reach(to)];
   return `L ${starts.edge} C ${starts.handle} ${ends.handle} ${ends.edge}`;
 }
