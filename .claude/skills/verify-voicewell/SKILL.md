@@ -47,7 +47,7 @@ The second name is the evidence's folder. Steps come in on stdin, one to a line;
 | `ann taps Start session` | Taps the first button, link, field or switch with exactly this name. |
 | `ann confirms Become a Member` | Taps the second button with this name, once there is one: a row and the button it opens often share it. |
 | `ann types Book club` | Types into the field that has the focus. |
-| `ann sees 2 here` | Waits up to 20 seconds for these words, or a label with them. |
+| `ann sees 2 here` | Waits up to 20 seconds for these words, or a label with them. What is folded away, or behind an open card, doesn't count. |
 | `ann loses Who is this?` | Waits up to 20 seconds until they are gone. |
 | `ann reloads` | Loads the page again. |
 | `ann pictures 1-start` | Keeps the screen as a picture and as its accessible names. |
@@ -64,7 +64,7 @@ The second name is the evidence's folder. Steps come in on stdin, one to a line;
 It is kept in `phone_page/pictures/verify/<run>/<journey>/`, which Git ignores:
 
 - `steps.txt`: each step, when it was done, and what the owner's commands answered.
-- `<name>.png` and `<name>.aria.txt` for each `pictures`.
+- `<name>.png` and `<name>.aria.txt` for each `pictures`. The second also lists what is folded away, so only the first shows what is open.
 - `stuck-<person>.png` for every phone, if a step failed.
 
 `<run>/voicewell.log` holds what the Faked Voicewell itself said. A proof must:
@@ -85,4 +85,4 @@ $verify down my-change
 
 It stops only what `up` started, by its process group, and deletes that run's database. The evidence and the log stay. Run it after a failure too.
 
-A journey that fails partway leaves its session live, and there may be only one: the next Start session finds every room busy. Take the run down and up again, or `owner runs sessions`, then `owner runs end <number>`.
+A journey that fails partway leaves its session live, and there may be only one: the next Start session with another Group finds every room busy. Take the run down and up again, or `owner runs sessions`, then `owner runs end <number>`.

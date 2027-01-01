@@ -27,6 +27,7 @@ Preconditions: the baseline.
 
 ## Gotchas
 
-- With nobody remembered, neither the row nor the question is there.
+- The row is there only while the Group in the heading remembers someone. The question asks about all their Groups, but not about a voice another Member has tapped as theirs.
+- A tap under Which one is you? is kept at once, even if they don't delete the Account. A second tap takes it back.
 - The row and the button are both named Delete Account, so `confirms` taps the button.
 - Leave another Member in the Group: a Group whose last Member goes takes all its voices with it, so nothing would show which were tapped.

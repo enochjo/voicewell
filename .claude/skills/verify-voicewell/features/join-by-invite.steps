@@ -30,6 +30,12 @@ eli sees 3 here
 eli pictures 5-reading-with-the-mic-off
 eli taps Mic Off
 eli pictures 6-mic-on-again
+eli taps Mic On
+eli taps Menu
+eli pictures 7-off-again
+eli taps Turn on mic
+eli loses Turn on mic
+eli pictures 8-on-by-the-button
 cho taps Menu
 cho taps End session
 cho taps End for everyone

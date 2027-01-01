@@ -35,8 +35,8 @@ owner runs voices
 fay taps Menu
 fay taps Language English
 fay taps 한국어
-fay sees [kor_Hang]
 fay taps Menu
+fay sees [kor_Hang]
 fay pictures 7-language-changed
 fay taps Menu
 fay taps End session
@@ -48,7 +48,15 @@ fay taps Join session
 fay sees Name Bob
 fay sees Name Voice 1
 fay pictures 8-remembered
+fay taps Name Voice 1
+fay taps Name
+fay types Ann
+fay taps Remember this person
+fay pictures 9-not-to-remember
+fay taps Save
+fay sees Name Ann
 fay taps Menu
 fay taps End session
 fay taps End for everyone
 fay sees Credits left
+owner runs voices

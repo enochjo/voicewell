@@ -5,6 +5,15 @@ hal types Chess
 hal pictures 1-naming
 hal taps Create
 hal sees Start session
+hal taps Chess
+hal taps Create Group
+hal types Darts
+hal taps Create
+hal taps Darts
+hal sees Delete Group
+hal taps Chess
+hal loses Delete Group
+hal pictures 2-chosen
 hal taps Start session
 hal taps Join session
 hal taps Copy link
@@ -13,34 +22,49 @@ ida taps Join session
 ida taps Menu
 ida taps Mic On
 ida taps Become a Member
-ida pictures 2-offered
+ida pictures 3-offered
 ida taps Continue with a fake Google
 ida confirms Become a Member
 ida sees You're a Member now
-ida pictures 3-a-member
+ida pictures 4-a-member
+jan follows hal
+jan taps Join session
+jan taps Menu
+jan taps Mic On
+jan taps Become a Member
+jan taps Continue with a fake Google
+jan confirms Become a Member
+jan sees You're a Member now
 hal taps Menu
 hal taps End session
 hal taps End for everyone
 ida sees Session ended
 ida taps Done
 ida sees Start a session with
-ida pictures 4-on-her-start
+ida pictures 5-on-her-start
+jan taps Done
+jan taps Chess
+jan taps Leave Group
+jan pictures 6-leaving
+jan taps Leave Group
+jan sees a new Group
+jan pictures 7-left
 hal taps Done
 hal taps Chess
 hal sees Leave Group
-hal pictures 5-members
+hal pictures 8-members
 hal taps Remove ida
-hal pictures 6-removing
+hal pictures 9-removing
 hal taps Remove ida
 hal sees Delete Group
-hal pictures 7-removed
+hal pictures 10-removed
 ida reloads
 ida sees a new Group
-ida pictures 8-gone-from-her-start
+ida pictures 11-gone-from-her-start
 hal taps Delete Group
-hal pictures 9-deleting
+hal pictures 12-deleting
 owner runs voices
 hal taps Delete Group
-hal sees a new Group
-hal pictures 10-left
+hal loses Chess
+hal pictures 13-deleted
 owner runs voices
