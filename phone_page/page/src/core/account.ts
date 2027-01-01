@@ -1,61 +1,18 @@
-import type { AccountShown, EndSessionFirst, Money } from "../wire/front_desk_asks";
-import { asksOnceTold, asksSettled, NOTHING_ASKED, signedIn } from "./account_asks";
-import type { AccountHappening } from "./happening";
+import type { Money } from "../wire/front_desk_asks";
+import { type AskFailed, whyFailed } from "./front_desk";
+import type { AccountChoiceHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import { keeping } from "./kept";
 import { type GroupAskedOf, isGoing, whichIsYou } from "./own_voices";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
-import { failedRefundIn, type RemovalShown, removalShown, whyFailed } from "./removal";
-import type { Account, AskFailed, SignedIn, SignInState } from "./sign_in";
-import { askingForSpeechModels, sizeChosen, speechModelsTold } from "./speech_models";
-import type { SignInAnswers, SignInHandlers, SignInStep } from "./step";
+import { type RemovalShown, refundShown } from "./removal";
+import type { Account, SignInState } from "./sign_in";
+import { sizeChosen } from "./speech_models";
+import { type SignInHandlers, signedIn } from "./step";
 
-export const choiceHandlers: SignInHandlers<
-  Extract<AccountHappening, { readonly kind: "group_chosen" | "model_size_chosen" }>
-> = {
+export const choiceHandlers: SignInHandlers<AccountChoiceHappening> = {
   group_chosen: signedIn((account, { group }) => ({ signIn: { ...account, group }, effects: [] })),
   model_size_chosen: signedIn((account, { of, size }) => ({ signIn: sizeChosen(account, of, size), effects: [] })),
 };
-
-export const accountAnswers: SignInAnswers<keyof typeof asksSettled | "see_speech_models"> = {
-  buy: signedIn(asksSettled.buy),
-  make_group: signedIn(asksSettled.make_group),
-  refund: toldThen(asksSettled.refund),
-  delete_account: toldThen(asksSettled.delete_account),
-  remove_member: toldThen(asksSettled.remove_member),
-  delete_voice: toldThen(asksSettled.delete_voice),
-  say_whose_voice: toldThen(asksSettled.say_whose_voice),
-  see_speech_models: signedIn(speechModelsTold),
-};
-
-function toldThen<Answer extends AccountShown | EndSessionFirst, To>(
-  settles: (account: SignedIn, answer: Answer | null, to: To) => SignInStep,
-): (signIn: SignInState, answer: Answer | null, to: To) => SignInStep {
-  return signedIn((account, answer: Answer | null, to: To) => {
-    if (answer?.kind !== "account_shown") {
-      return settles(account, answer, to);
-    }
-    const told = accountTold(account, answer);
-    const settled = settles(told.signIn, answer, to);
-    return { signIn: settled.signIn, effects: [...told.effects, ...settled.effects] };
-  });
-}
-
-export function accountTold(signIn: SignInState, answer: AccountShown): SignInStep & { readonly signIn: SignedIn } {
-  const { groups } = answer;
-  const before = signIn.kind === "signed_in" ? signIn : null;
-  return {
-    signIn: {
-      ...answer,
-      kind: "signed_in",
-      group: groups.find(({ id }) => id === signIn.group?.id) ?? groups[0] ?? null,
-      speechModels: signIn.speechModels,
-      offered: before?.offered ?? null,
-      asks: asksOnceTold(before?.asks ?? NOTHING_ASKED, answer),
-    },
-    effects: [keeping({ signIn: answer.sign_in }), ...(before === null ? [askingForSpeechModels(answer, 0)] : [])],
-  };
-}
 
 function refundSays(failed: AskFailed | null, { refundable, refunded, refund_days }: Money): string | null {
   const wasMade = failed === null || (failed === "unreached" && refundable === null);
@@ -146,16 +103,22 @@ export function moneyShown(signIn: SignInState): MoneyShown | null {
     return null;
   }
   const { money, asks } = signIn;
-  const { credits, buy_offers: offers, buy_terms: terms, refundable, refunded } = money;
+  const { credits, buy_offers: offers, buy_terms: terms } = money;
   return {
     credits,
     buying: offers.length > 0 ? { offers, terms, note: asks.buying === null ? null : BUYING_FAILED } : null,
-    refund:
-      refundable === null && refunded === null
-        ? null
-        : {
-            says: refundSays(failedRefundIn(asks.removals), money),
-            button: refundable === null ? null : removalShown(signIn, { kind: "refund", amount: refundable }),
-          },
+    refund: refundRowShown(signIn, money),
   };
+}
+
+function refundRowShown(account: Account, money: Money): RefundShown | null {
+  const { refundable, refunded } = money;
+  const { refund } = account.asks;
+  const failed = refund === null || refund.stage === "asking" ? null : refund.failed;
+  return refundable === null && refunded === null
+    ? null
+    : {
+        says: refundSays(failed, money),
+        button: refundable === null ? null : refundShown(account, refundable),
+      };
 }

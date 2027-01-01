@@ -1,11 +1,12 @@
 import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
-import { accountAnswers, accountTold, choiceHandlers } from "./account";
-import { askHandlers, askingAccount } from "./account_asks";
+import { choiceHandlers } from "./account";
+import { accountTold, askAnswers, askHandlers, askingAccount } from "./account_asks";
 import { ASKED_AGAIN_AFTER_SECONDS, answerIn, asking, askingLater, onAnswer, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
 import type { GoogleButtonShown, HostLink, SignInState, SignInWay } from "./sign_in";
-import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
+import { speechModelsTold } from "./speech_models";
+import { type Effect, type SignInAnswers, type SignInHandlers, type SignInStep, signedIn } from "./step";
 
 const awaitingSilence: Effect = {
   kind: "later",
@@ -55,8 +56,9 @@ function markHeld(signIn: SignInState): string | null {
   }
 }
 
-const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAnswers> = {
-  ...accountAnswers,
+const ANSWERS: SignInAnswers<"see_account" | "sign_in" | "see_speech_models" | keyof typeof askAnswers> = {
+  ...askAnswers,
+  see_speech_models: signedIn(speechModelsTold),
   see_account: afterSignIn,
   sign_in: afterSignIn,
 };

@@ -1,6 +1,7 @@
-import type { AccountShown, EndSessionFirst, SignInMark } from "../wire/front_desk_asks";
-import { type AnswerHandlers, type AskEffect, asking } from "./front_desk";
-import type { AccountHappening, RemovalHappening } from "./happening";
+import type { AccountShown, SignInMark } from "../wire/front_desk_asks";
+import { type AskEffect, asking } from "./front_desk";
+import type { AccountAskHappening } from "./happening";
+import { keeping } from "./kept";
 import {
   deletingOnceTapsAreKept,
   isGoing,
@@ -9,11 +10,13 @@ import {
   tapsStillThere,
   tapUnanswered,
 } from "./own_voices";
-import { allPutBack, removalAnswered, removalsStillMeant, removalTapped } from "./removal";
-import { type AccountAsks, type AskFailed, asksChanged, type SignedIn, type SignInState } from "./sign_in";
-import type { SignInHandlers, SignInStep } from "./step";
+import { allPutBack, type RemovalAsk, refundStillMeant, removalAnswered, removalTapped, stillAsked } from "./removal";
+import { type AccountAsks, asksChanged, type SignedIn, type SignInState } from "./sign_in";
+import { askingForSpeechModels } from "./speech_models";
+import { type SignInAnswers, type SignInHandlers, type SignInStep, signedIn } from "./step";
 
-export const NOTHING_ASKED: AccountAsks = {
+const NOTHING_ASKED: AccountAsks = {
+  refund: null,
   removals: [],
   deletion: null,
   ownTaps: [],
@@ -22,9 +25,26 @@ export const NOTHING_ASKED: AccountAsks = {
   buying: null,
 };
 
-export function asksOnceTold(asks: AccountAsks, { money, voices }: AccountShown): AccountAsks {
+export function accountTold(signIn: SignInState, answer: AccountShown): SignInStep & { readonly signIn: SignedIn } {
+  const { groups } = answer;
+  const before = signIn.kind === "signed_in" ? signIn : null;
   return {
-    removals: removalsStillMeant(asks, money),
+    signIn: {
+      ...answer,
+      kind: "signed_in",
+      group: groups.find(({ id }) => id === signIn.group?.id) ?? groups[0] ?? null,
+      speechModels: signIn.speechModels,
+      offered: before?.offered ?? null,
+      asks: asksOnceTold(before?.asks ?? NOTHING_ASKED, answer),
+    },
+    effects: [keeping({ signIn: answer.sign_in }), ...(before === null ? [askingForSpeechModels(answer, 0)] : [])],
+  };
+}
+
+function asksOnceTold(asks: AccountAsks, { money, voices }: AccountShown): AccountAsks {
+  return {
+    refund: refundStillMeant(asks, money),
+    removals: asks.removals,
     deletion: asks.deletion,
     ownTaps: tapsStillThere(asks, voices),
     keepsTap: asks.keepsTap,
@@ -42,7 +62,8 @@ export function askedAgain(signIn: SignInState): SignInStep {
     signIn: {
       ...signIn,
       asks: {
-        removals: asks.removals.filter(({ stage }) => stage === "asking"),
+        refund: asks.refund?.stage === "asking" ? asks.refund : null,
+        removals: stillAsked(asks.removals),
         deletion: isGoing(signIn) ? asks.deletion : null,
         ownTaps: asks.ownTaps,
         keepsTap: asks.keepsTap,
@@ -60,14 +81,10 @@ export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 
-type AskHappening =
-  | RemovalHappening
-  | Exclude<AccountHappening, { readonly kind: "group_chosen" | "model_size_chosen" }>;
-
-export const askHandlers: SignInHandlers<AskHappening> = {
+export const askHandlers: SignInHandlers<AccountAskHappening> = {
   removal_tapped: signedIn((account, { of }) => removalTapped(account, of)),
   elsewhere_tapped: (signIn) => ({
-    signIn: signIn.kind === "signed_in" ? asksChanged(signIn, { removals: allPutBack(signIn.asks) }) : signIn,
+    signIn: signIn.kind === "signed_in" ? asksChanged(signIn, allPutBack(signIn.asks)) : signIn,
     effects: [],
   }),
   buy_tapped: signedIn((account, { offer }) => ({
@@ -87,67 +104,57 @@ export const askHandlers: SignInHandlers<AskHappening> = {
   }),
 };
 
-type AskSettled =
-  | "buy"
-  | "make_group"
-  | "refund"
-  | "delete_account"
-  | "remove_member"
-  | "delete_voice"
-  | "say_whose_voice";
-
-export const asksSettled: AnswerHandlers<AskSettled, SignedIn, SignInStep, { readonly kind: "signed_out" }> = {
-  buy: (account, answer) =>
+export const askAnswers: SignInAnswers<
+  "buy" | "make_group" | "refund" | "delete_account" | "remove_member" | "delete_voice" | "say_whose_voice"
+> = {
+  buy: signedIn((account, answer) =>
     answer === null
       ? { signIn: asksChanged(account, { buying: "unreached" }), effects: [{ kind: "close_checkout" }] }
       : { signIn: account, effects: [{ kind: "open_checkout", address: answer.address }] },
-  make_group: (account, answer) =>
+  ),
+  make_group: signedIn((account, answer) =>
     answer === null
       ? { signIn: asksChanged(account, { newGroup: "unreached" }), effects: [] }
       : {
           signIn: { ...asksChanged(account, { newGroup: null }), group: answer.group },
           effects: [askingAccount(account.sign_in)],
         },
-  refund: settledBy(removalAnswered),
-  remove_member: settledBy(removalAnswered),
-  delete_voice: settledBy(removalAnswered),
-  delete_account: settledBy((account, _asked, deletion) => asksChanged(account, { deletion })),
-  say_whose_voice: (account, answer, { asked }) =>
-    answer === null ? tapUnanswered(account) : tapAnswered(account, asked),
+  ),
+  refund: signedIn((account, answer) => {
+    switch (answer?.kind) {
+      case undefined:
+        return unreached(asksChanged(account, { refund: { stage: "offered", failed: "unreached" } }));
+      case "end_session_first":
+        return { signIn: asksChanged(account, { refund: { stage: "offered", failed: "hosting" } }), effects: [] };
+      case "account_shown":
+        return accountTold(asksChanged(account, { refund: null }), answer);
+    }
+  }),
+  delete_account: signedIn((account, answer) =>
+    answer === null
+      ? unreached(asksChanged(account, { deletion: "unreached" }))
+      : { signIn: asksChanged(account, { deletion: "hosting" }), effects: [] },
+  ),
+  remove_member: signedIn(hasRemoved),
+  delete_voice: signedIn(hasRemoved),
+  say_whose_voice: signedIn((account, answer, { asked }) => {
+    if (answer === null) {
+      return tapUnanswered(account);
+    }
+    const told = accountTold(account, answer);
+    const next = tapAnswered(told.signIn, asked);
+    return { signIn: next.signIn, effects: [...told.effects, ...next.effects] };
+  }),
 };
 
-function settledBy<Ask>(settles: (account: SignedIn, asked: Ask, failed: AskFailed | null) => SignedIn) {
-  return (
-    account: SignedIn,
-    answer: AccountShown | EndSessionFirst | null,
-    { asked }: { readonly asked: Ask },
-  ): SignInStep => {
-    const failed = failedBy(answer);
-    return {
-      signIn: settles(account, asked, failed),
-      effects: failed === "unreached" ? [askingAccount(account.sign_in)] : [],
-    };
-  };
+function hasRemoved(
+  account: SignedIn,
+  answer: AccountShown | null,
+  { asked }: { readonly asked: RemovalAsk },
+): SignInStep {
+  return answer === null
+    ? unreached(removalAnswered(account, asked, "unreached"))
+    : accountTold(removalAnswered(account, asked, null), answer);
 }
 
-function failedBy(answer: AccountShown | EndSessionFirst | null): AskFailed | null {
-  switch (answer?.kind) {
-    case undefined:
-      return "unreached";
-    case "end_session_first":
-      return "hosting";
-    case "account_shown":
-      return null;
-  }
-}
-
-export function signedIn<Rest extends readonly unknown[]>(
-  then: (account: SignedIn, ...rest: Rest) => SignInStep,
-): (signIn: SignInState, ...rest: Rest) => SignInStep {
-  return (signIn, ...rest) => {
-    if (signIn.kind !== "signed_in") {
-      throw new Error(`The page got what comes only while signed in while ${signIn.kind}`);
-    }
-    return then(signIn, ...rest);
-  };
-}
+const unreached = (signIn: SignedIn): SignInStep => ({ signIn, effects: [askingAccount(signIn.sign_in)] });

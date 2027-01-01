@@ -7,6 +7,7 @@ import type {
   SpeechModelsOffered,
   VoiceInGroup,
 } from "../wire/front_desk_asks";
+import type { AskFailed } from "./front_desk";
 
 export type SignInState =
   | {
@@ -44,6 +45,7 @@ export interface Account extends Omit<AccountShown, "kind"> {
 }
 
 export interface AccountAsks {
+  readonly refund: RefundAsked | null;
   readonly removals: readonly Removal[];
   readonly deletion: "keeping_taps" | "asking" | "not_yours" | AskFailed | null;
   readonly ownTaps: readonly OwnTap[];
@@ -52,18 +54,26 @@ export interface AccountAsks {
   readonly buying: "unreached" | null;
 }
 
-export type AskFailed = "hosting" | "unreached";
-
-export type Removable =
-  | { readonly kind: "remove_member" | "leave_group" | "delete_group"; readonly member: Member }
-  | { readonly kind: "delete_voice"; readonly voice: VoiceInGroup }
-  | { readonly kind: "refund"; readonly amount: string };
-
-export type Removal = { readonly of: Removable } & (
+export type RefundAsked =
   | { readonly stage: "offered"; readonly failed: AskFailed }
-  | { readonly stage: "waiting"; readonly failed: AskFailed | null }
+  | { readonly stage: "waiting"; readonly amount: string; readonly failed: AskFailed | null }
+  | { readonly stage: "asking"; readonly amount: string };
+
+export type Removal = { readonly of: NameRemovable } & (
+  | { readonly stage: "waiting"; readonly failed: "unreached" | null }
   | { readonly stage: "asking" }
 );
+
+export type Removable = NameRemovable | Refundable;
+
+export type NameRemovable =
+  | { readonly kind: "remove_member" | "leave_group" | "delete_group"; readonly member: Member }
+  | { readonly kind: "delete_voice"; readonly voice: VoiceInGroup };
+
+export interface Refundable {
+  readonly kind: "refund";
+  readonly amount: string;
+}
 
 interface OwnTap {
   readonly voice: VoiceInGroup;
