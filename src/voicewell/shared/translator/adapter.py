@@ -24,7 +24,7 @@ _FIRST_WAIT_SECONDS = 2.0
 _REFUSAL_LETTERS_LOGGED = 300
 _KEY_REFUSED = frozenset({401, 403})
 _NOT_FOUND = 404
-_LETS_GO_WITHIN_SECONDS = 10.0
+_LETS_GO_WITHIN = httpx2.Timeout(10.0, connect=2.0)
 _LOADS_WITHIN = httpx2.Timeout(900.0, connect=10.0)
 
 
@@ -99,15 +99,15 @@ class _TranslatorOverTheWeb:
 
     async def let_go(self) -> None:
         server, unloads = self._server, self._server.unloaded_by
-        if self._answered_at is None or unloads is None:
+        if unloads is None:
             return
         self._answered_at = None
         unloads.headers.update(server.headers)
         try:
-            async with httpx2.AsyncClient(timeout=_LETS_GO_WITHIN_SECONDS, transport=self._made()) as client:
+            async with httpx2.AsyncClient(timeout=_LETS_GO_WITHIN, transport=self._made()) as client:
                 await client.send(unloads)
         except httpx2.HTTPError as failed:
-            log.warning("%s may still be in memory: %s", server.model, _without_the_key(failed))
+            log.info("%s may still be in memory: %s", server.model, _without_the_key(failed))
 
     async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None:
         server, tried = self._server, 1

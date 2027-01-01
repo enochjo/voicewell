@@ -333,7 +333,7 @@ def test_enter_all_the_way_tries_the_same_once_more_even_where_no_key_can_be_kep
     assert len(tries) == len(("refused", "answered"))
 
 
-def test_a_model_tried_during_the_setup_leaves_the_memory_to_the_speech_models(tmp_path: Path) -> None:
+def test_every_model_tried_during_the_setup_leaves_the_memory_to_the_speech_models(tmp_path: Path) -> None:
     in_memory = set[str]()
 
     def ollama(request: httpx2.Request) -> httpx2.Response:
@@ -341,9 +341,10 @@ def test_a_model_tried_during_the_setup_leaves_the_memory_to_the_speech_models(t
         in_memory.add(asked["model"])
         if request.url.path == "/api/generate" and asked["keep_alive"] == 0:
             in_memory.remove(asked["model"])
-        return _greeted()
+        return _greeted() if asked["model"] == "gemma" else httpx2.Response(500, text="out of memory")
 
-    terminal = _tried_on(ollama, tmp_path, "local", _ENTER, "gemma", _ENTER)
+    too_big, fits = (_ENTER, "gemma-huge", _ENTER), (_ENTER, "gemma", _ENTER)
+    terminal = _tried_on(ollama, tmp_path, "local", *too_big, "local", *fits)
 
     assert "It works." in terminal.shown
     assert in_memory == set()
