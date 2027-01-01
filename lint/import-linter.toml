@@ -44,6 +44,12 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "The setup runs before the speech models' libraries are downloaded"
+type = "forbidden"
+source_modules = ["voicewell.own_machine.command"]
+forbidden_modules = ["torch", "torchaudio"]
+
+[[tool.importlinter.contracts]]
 name = "A session knows nothing of GPUs being rented"
 type = "forbidden"
 source_modules = ["voicewell.session"]
