@@ -64,7 +64,7 @@
 }
 .original {
   padding-top: var(--space-s);
-  font-size: var(--text-small);
+  font-size: var(--text-subheadline);
   color: var(--dim);
 }
 .original::before {
@@ -79,7 +79,7 @@
 }
 .not-captioned,
 .notice {
-  font-size: var(--text-caption);
+  font-size: var(--text-footnote);
   color: var(--dim);
 }
 .notice {

@@ -13,9 +13,8 @@ export function SizeSwitch({ of: { kind, name, model, sizes, chosen } }: { reado
   const chooses = (size: SizesShown["chosen"]) => happened({ kind: "model_size_chosen", of: kind, size });
   return (
     <div className="size-switch">
-      <p className="size-switch-words" id={id}>
-        <span className="size-switch-name">{name}</span> <span className="quiet-line">{model}</span>{" "}
-        <span className="quiet-line size-switch-counts">Parameters</span>
+      <p className="quiet-line size-switch-words" id={id}>
+        <span>{name}</span> <span>{model} parameters</span>
       </p>
       <fieldset
         className="size-track"

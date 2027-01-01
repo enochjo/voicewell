@@ -20,6 +20,8 @@ export interface DeskGiven {
 
 const SIGNED_OUT = "they are signed out";
 
+const dollars = (amount: number) => (amount === 0 ? null : `$${amount}.00`);
+
 const only = <Answer>(says: string, answer: () => Answer) => [{ says, answer }];
 
 const sizes = (ctc: "1B" | "3B", llm: "1B" | "7B") => ({ kind: "speech_models", ctc, llm }) as const;
@@ -41,8 +43,8 @@ export class PlayedFrontDesk {
   readonly #groups: GroupsKept;
   #marks: readonly SignInMark[] = [SAMS_SIGN_IN];
   #marksGiven = 1;
-  #refundable: string | null = "$5.00";
-  #refunded: string | null = null;
+  #refundable = 5;
+  #refunded = 0;
 
   readonly #ways: Ways = {
     see_account: ({ sign_in }) =>
@@ -95,8 +97,8 @@ export class PlayedFrontDesk {
       this.#isHosting()
         ? only("end the session first", () => ({ kind: "end_session_first" }))
         : this.#shownAfter(sign_in, () => {
-            this.#refunded = this.#refundable ?? this.#refunded;
-            this.#refundable = null;
+            this.#refunded += this.#refundable;
+            this.#refundable = 0;
           }),
     delete_account: () =>
       this.#isHosting()
@@ -127,7 +129,11 @@ export class PlayedFrontDesk {
     const runsOut = may({ sort: "a sign-in runs out", says: "their sign-in runs out" }, () => {
       this.#marks = [];
     });
+    const pays = may({ sort: "they bought Credits", says: "Stripe says they paid for $8 of Credits" }, () => {
+      this.#refundable += 8;
+    });
     return [
+      ...(this.#isOwnMachine ? [] : [pays]),
       ...this.sessions.mayHappen(),
       ...this.#groups.mayHappen(),
       ...this.#groups.theirs.flatMap((group) => this.sessions.mayStartElsewhere(group)),
@@ -183,9 +189,9 @@ export class PlayedFrontDesk {
       groups,
       members,
       voices,
-      refundable: this.#refundable,
-      refunded: this.#refunded,
-      receipts: this.#refunded === null ? [] : [aReceipt],
+      refundable: dollars(this.#refundable),
+      refunded: dollars(this.#refunded),
+      receipts: this.#refunded === 0 ? [] : [aReceipt],
       buy_offers: [{ kind: "buy_offer", pays: "$10", gets: "$8" }],
     });
     return this.#isOwnMachine ? { ...shown, money: null } : shown;

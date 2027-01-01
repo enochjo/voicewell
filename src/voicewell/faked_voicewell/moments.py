@@ -65,7 +65,6 @@ _REMEMBERED: Mapping[str, Sequence[str]] = {
 }
 _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
-_STRIPES_FEE_CENTS = 59
 _BOUGHT = Decimal("8.47")
 
 
@@ -98,14 +97,14 @@ async def _start(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator
 async def _models(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _start(voicewell, phone):
         await phone.taps("Models Meta Omnilingual")
-        await phone.sees("The cheapest available card is used.")
+        await phone.sees("Cheapest of 15 cards")
         yield
 
 
 @asynccontextmanager
 async def _models_with_cards(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _models(voicewell, phone):
-        await phone.taps("15 graphics cards from $0.24")
+        await phone.taps("Cheapest of 15 cards from $0.24/hr")
         await phone.sees("RTX PRO 5000")
         yield
 
@@ -207,8 +206,18 @@ async def _group_panel(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGen
         await member.becomes_a_member(started.guest_key)
     await signs_in(voicewell, phone)
     await phone.taps(tennis.name)
+    await phone.sees("Switch to")
     await phone.sees("Remove ida")
     yield
+
+
+@asynccontextmanager
+async def _naming_a_group(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _start(voicewell, phone):
+        await phone.taps(GROUP)
+        await phone.taps("Create Group")
+        await phone.sees("Create a Group called")
+        yield
 
 
 @asynccontextmanager
@@ -252,11 +261,27 @@ async def _account(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerat
     started = await ann.starts(await ann.makes(GROUP))
     async with ann.joins(started.host_key, language=_ENGLISH):
         await ann.ends(started)
-    await voicewell.told_by_stripe(voicewell.stripe.pay(await ann.opens_checkout(1), _STRIPES_FEE_CENTS))
+    await voicewell.is_paid_at(await ann.opens_checkout(1))
     await signs_in(voicewell, phone)
     await phone.taps(f"Account, ${GIFT + _BOUGHT}")
     await phone.sees("Latest receipt")
     yield
+
+
+@asynccontextmanager
+async def _credits_open(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _account(voicewell, phone):
+        await phone.taps(f"Credits ${GIFT + _BOUGHT}")
+        await phone.sees(f"Refund ${_BOUGHT}")
+        yield
+
+
+@asynccontextmanager
+async def _confirming_a_refund(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _credits_open(voicewell, phone):
+        await phone.taps(f"Refund ${_BOUGHT}")
+        await phone.sees(f"Confirm refund of ${_BOUGHT}")
+        yield
 
 
 async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
@@ -323,7 +348,10 @@ MOMENTS: Mapping[str, _Opened] = {
     "Start failed": _on_the_website(_start_failed),
     "Group panel": _on_the_website(_group_panel),
     "More Groups than fit": _on_the_website(_many_groups),
+    "Naming a Group": _on_the_website(_naming_a_group),
     "Account": _on_the_website(_account),
+    "Credits open": _on_the_website(_credits_open),
+    "Confirming a refund": _on_the_website(_confirming_a_refund),
     "Remembered people": _on_the_website(_remembered_people),
     "Which one is you": _on_the_website(_which_one_is_you),
     "Which one is you, in two Groups": _on_the_website(_which_ones_are_you),

@@ -1,13 +1,21 @@
 import { describe, expect, test } from "vitest";
 import { accountShown } from "./page/src/core/account";
+import { accountRowsShown } from "./page/src/core/account_rows";
 import type { Happening } from "./page/src/core/happening";
+import type { PageHeld } from "./page/src/core/held";
 import { keeping } from "./page/src/core/kept";
+import { rememberedShown } from "./page/src/core/remembered";
 import { openShown, startShown } from "./page/src/core/start";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
   asking,
+  everyRoomBusy,
   FRONT_DESK,
+  HOST_KEY,
+  hostStarting,
+  hostStartingUp,
+  inSeoul,
   opened,
   SAMS_SIGN_IN,
   type Standing,
@@ -16,6 +24,9 @@ import {
   signedInAsSam,
   signedOut,
   something,
+  startAnswered,
+  trial,
+  voiceId,
 } from "./played_page";
 
 function accountOfSam(standing: Partial<Standing>) {
@@ -32,6 +43,31 @@ function onAccount(...happenings: readonly Happening[]): PageStep {
 const refund = { kind: "refund", sign_in: SAMS_SIGN_IN } as const;
 const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
 const whileHosting = { kind: "end_session_first" } as const;
+
+describe("The Account's card", () => {
+  const accountTap = { kind: "panel_tapped", opens: "account" } as const;
+
+  test("while the Account is open, nothing starts a session, and another tap brings Start back as it was", () => {
+    const busy = startAnswered(hostStarting().page, everyRoomBusy).page;
+    const open = pageAfter(busy, accountTap).page;
+
+    expect(startShown(open)).toMatchObject({ problem: null, button: null });
+    expect(pageAfter(open, accountTap).page).toEqual(busy);
+    expect(startShown(busy)).toMatchObject({ problem: something, button: { ready: true } });
+  });
+
+  test("a last session still ending is told of while the Account is open", () => {
+    const ending = pageAfter(hostStartingUp().page, { kind: "cancel_tapped" }).page;
+    const { problem } = startShown(ending);
+
+    expect(problem).toEqual(something);
+    expect(startShown(pageAfter(ending, accountTap).page)).toMatchObject({
+      problem: null,
+      button: null,
+      stillEnding: problem,
+    });
+  });
+});
 
 describe("Buying Credits", () => {
   const buy_offers = [
@@ -75,56 +111,147 @@ describe("Buying Credits", () => {
   });
 });
 
-describe("Refunds", () => {
-  const tap = { kind: "refund_tapped" } as const;
-  const askingTheAccount = asking(seeAccount);
-  const once = samsAccount({ credits: "$5.00", refundable: null, refunded: "$8.47" });
-  const refunded = answered(seeAccount, once);
-  const refundAfter = (...happenings: readonly Happening[]) =>
-    accountShown(onAccount(...happenings).page)?.money?.refund;
+const once = samsAccount({ credits: "$5.00", refundable: null, refunded: "$8.47" });
+const refunded = answered(seeAccount, once);
+const theAmount = expect.stringContaining("$8.47");
+const refundOn = (page: PageHeld) => accountShown(page)?.money?.refund ?? null;
+const refundAfter = (...happenings: readonly Happening[]) => refundOn(onAccount(...happenings).page);
 
-  const theAmount = expect.stringContaining("$8.47");
+function refundTapped(page: PageHeld): PageStep {
+  const button = refundOn(page)?.button ?? null;
+  if (button === null) {
+    throw new Error("The page shows no refund to tap");
+  }
+  return pageAfter(page, { kind: "removal_tapped", of: button.of });
+}
+const before = onAccount().page;
+const confirming = refundTapped(before).page;
+const asked = refundTapped(confirming);
+const then = (page: PageHeld, ...happenings: readonly Happening[]) =>
+  happenings.reduce((at, happening) => pageAfter(at, happening).page, page);
 
-  test("the row offers what can be refunded, then says how much was and how long it can take", () => {
-    const made = onAccount(tap, answered(refund, once));
+describe("Asking for a refund", () => {
+  test("the first tap only asks for a second, which asks for the refund, and no further tap asks again", () => {
+    const [first, second] = [refundOn(before)?.button, refundOn(confirming)?.button];
 
-    expect(refundAfter()).toEqual({ refundable: "$8.47", says: null, ready: true });
-    expect(onAccount(tap).effects).toEqual([asking(refund)]);
-    expect(refundAfter(tap)).toEqual({ refundable: "$8.47", says: null, ready: false });
-    expect(accountShown(made.page)?.money).toMatchObject({
+    expect(refundOn(before)).toMatchObject({ says: null, button: { says: theAmount, stage: "offered" } });
+    expect(refundTapped(before).effects).toEqual([]);
+    expect(second).toMatchObject({ says: theAmount, stage: "waiting" });
+    expect(second?.says).not.toBe(first?.says);
+    expect(asked.effects).toEqual([asking(refund)]);
+    expect(refundOn(asked.page)?.button).toMatchObject({ says: theAmount, stage: "asking" });
+    expect(refundTapped(asked.page).effects).toEqual([]);
+  });
+
+  test("a tap anywhere else puts the first tap back", () => {
+    expect(then(confirming, { kind: "elsewhere_tapped" })).toEqual(before);
+  });
+
+  test("the first tap never stands for another amount, even once the first amount is back", () => {
+    const more = then(confirming, accountOfSam({ refundable: "$12.57" }));
+    const back = then(more, accountOfSam({}));
+
+    expect(refundOn(more)?.button).toMatchObject({ says: expect.stringContaining("$12.57"), stage: "offered" });
+    expect([refundTapped(more).effects, refundTapped(back).effects]).toEqual([[], []]);
+    expect(refundTapped(then(confirming, accountOfSam({}))).effects).toEqual([asking(refund)]);
+  });
+
+  test("while a refund is asked for, neither leaving Start nor another amount lets it be asked for again", () => {
+    const open = { kind: "panel_tapped", opens: "account" } as const;
+    const left = then(
+      asked.page,
+      { kind: "speaks_chosen", language: "kor_Hang" },
+      { kind: "start_tapped", key: HOST_KEY, at: 0 },
+      { kind: "cancel_tapped" },
+      open,
+    );
+    const more = then(asked.page, accountOfSam({ refundable: "$4.10", refunded: "$8.47" }));
+
+    for (const page of [then(asked.page, { kind: "elsewhere_tapped" }), left, more]) {
+      expect(refundOn(page)?.button).toMatchObject({ stage: "asking" });
+      expect(refundTapped(refundTapped(page).page).effects).toEqual([]);
+    }
+  });
+
+  test("a refund and someone's removal are asked for at once, and the answer to one leaves the other waiting", () => {
+    const voice = { kind: "voice_in_group", group: trial.id, id: voiceId("a"), name: "Ann", whose: "nobodys" } as const;
+    const ofAnn = { kind: "removal_tapped", of: { kind: "delete_voice", voice } } as const;
+    const first = then(asked.page, accountOfSam({ voices: [voice] }), ofAnn);
+    const both = pageAfter(first, ofAnn);
+    const isAskedOn = (page: PageHeld) => [refundOn(page)?.button?.stage, rememberedShown(page)[0]?.removal.stage];
+
+    expect(both.effects).toMatchObject([{ asked: { kind: "delete_voice", voice: "a" } }]);
+    expect(isAskedOn(both.page)).toEqual(["asking", "asking"]);
+    expect(isAskedOn(then(both.page, answered(refund, { ...once, voices: [voice] })))).toEqual([undefined, "asking"]);
+  });
+});
+
+describe("What a refund says", () => {
+  test("once made, it says how much was refunded and how long it can take", () => {
+    expect(accountShown(then(asked.page, answered(refund, once)))?.money).toMatchObject({
       credits: "$5.00",
-      refund: { refundable: null, says: expect.stringMatching(/\$8\.47.*10 days/) },
+      refund: { button: null, says: expect.stringMatching(/\$8\.47.*10 days/) },
     });
   });
 
-  test("with nothing to refund and nothing on its way there is no row", () => {
+  test("with nothing to refund and nothing on its way there is nothing to show", () => {
     expect(refundAfter(accountOfSam({ refundable: null, refunded: null }))).toBeNull();
   });
 
   test("Credits bought while a refund is on its way can be refunded too", () => {
-    expect(refundAfter(accountOfSam({ refundable: "$4.10", refunded: "$8.47" }))).toEqual({
-      refundable: "$4.10",
+    expect(refundAfter(accountOfSam({ refundable: "$4.10", refunded: "$8.47" }))).toMatchObject({
       says: theAmount,
-      ready: true,
+      button: { says: expect.stringContaining("$4.10"), stage: "offered" },
     });
   });
 
-  test("a refund is refused while hosting, saying why until the Account is opened again", () => {
-    const refused = answered(refund, whileHosting);
+  test("a refund refused while hosting says why until the Account is opened again, and takes two taps again", () => {
+    const refused = then(asked.page, answered(refund, whileHosting));
 
-    expect(refundAfter(tap, refused)).toEqual({ refundable: "$8.47", says: something, ready: true });
-    expect(refundAfter(tap, refused)?.says).not.toBe(refundAfter(tap, answered(refund, null))?.says);
-    expect(refundAfter(tap, refused, { kind: "panel_tapped", opens: "account" })).toEqual(refundAfter());
+    expect(refundOn(refused)).toMatchObject({ says: something, button: { says: theAmount, stage: "offered" } });
+    expect(refundOn(refused)?.says).not.toBe(refundOn(then(asked.page, answered(refund, null)))?.says);
+    expect(refundTapped(refused).effects).toEqual([]);
+    expect(refundTapped(refundTapped(refused).page).effects).toEqual([asking(refund)]);
+    expect(refundOn(then(refused, { kind: "panel_tapped", opens: "account" }))).toEqual(refundOn(before));
   });
 
-  test("a refund with no answer says so and may be tapped again, unless the Account says it was made", () => {
-    const lost = answered(refund, null);
+  test("a refund with no answer says so and takes two taps again, unless the Account says it was made", () => {
+    const lost = pageAfter(asked.page, answered(refund, null));
     const another = accountOfSam({ refundable: "$4.10", refunded: "$8.47" });
+    const anotherLost = then(
+      refundTapped(refundTapped(then(before, another)).page).page,
+      answered(refund, null),
+      another,
+    );
 
-    expect(onAccount(tap, lost).effects).toEqual([askingTheAccount]);
-    expect(refundAfter(tap, lost, accountOfSam({}))).toEqual({ refundable: "$8.47", says: something, ready: true });
-    expect(refundAfter(tap, lost, refunded)).toEqual(refundAfter(refunded));
-    expect(refundAfter(another, tap, lost, another)?.says).not.toEqual(theAmount);
+    expect(lost.effects).toEqual([asking(seeAccount)]);
+    expect(refundOn(lost.page)).toMatchObject({ says: something, button: { says: theAmount, stage: "offered" } });
+    expect(refundTapped(lost.page).effects).toEqual([]);
+    expect(refundOn(then(lost.page, refunded))).toEqual(refundAfter(refunded));
+    expect(refundOn(anotherLost)?.says).not.toEqual(theAmount);
+  });
+});
+
+describe("The Credits row", () => {
+  const creditsTap = { kind: "account_row_tapped", row: "credits" } as const;
+  const buy_offers = [{ kind: "buy_offer", pays: "$5", gets: "$4.10" }] as const;
+  const opensWith = (standing: Partial<Standing>) =>
+    accountRowsShown(onAccount(accountOfSam(standing)).page, inSeoul)?.find(({ name }) => name === "credits");
+
+  test("it opens when there is something to buy, to refund or to read about a refund, and otherwise doesn't", () => {
+    const nothing = { refundable: null, refunded: null, buy_offers: [] };
+
+    expect(opensWith({ ...nothing, buy_offers })).toMatchObject({ opens: true });
+    expect(opensWith({ ...nothing, refundable: "$8.47" })).toMatchObject({ opens: true });
+    expect(opensWith({ ...nothing, refunded: "$8.47" })).toMatchObject({ opens: true });
+    expect(opensWith(nothing)).toMatchObject({ opens: false });
+  });
+
+  test("opening it asks for the Account again, so that the amount is fresh, and shutting it doesn't", () => {
+    const withCredits = pageAfter(onAccount({ kind: "panel_tapped", opens: "account" }).page, creditsTap);
+
+    expect(withCredits.effects).toEqual([asking(seeAccount)]);
+    expect(pageAfter(withCredits.page, creditsTap).effects).toEqual([]);
   });
 });
 

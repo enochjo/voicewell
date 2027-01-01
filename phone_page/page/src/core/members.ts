@@ -22,8 +22,8 @@ export function membersShown(page: PageHeld): MembersShown | null {
     others: others.map((member) => ({
       id: member.account,
       name: member.name,
-      removal: removalShown(place, { kind: "remove_member", member }),
+      removal: removalShown(signIn, { kind: "remove_member", member }),
     })),
-    own: removalShown(place, { kind: others.length === 0 ? "delete_group" : "leave_group", member: you }),
+    own: removalShown(signIn, { kind: others.length === 0 ? "delete_group" : "leave_group", member: you }),
   };
 }

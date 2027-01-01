@@ -1,6 +1,7 @@
 import type {
   AccountShown,
   Group,
+  Member,
   SignInMark,
   SpeechModels,
   SpeechModelsOffered,
@@ -40,11 +41,22 @@ export interface Account extends Omit<AccountShown, "kind"> {
   readonly speechModels: SpeechModels | null;
   readonly offered: SpeechModelsOffered | null;
   readonly buyNote: string | null;
-  readonly refund: RowAsk;
+  readonly removals: readonly Removal[];
+  readonly refund: Exclude<RowAsk, "asking">;
   readonly deletion: RowAsk | "keeping_taps" | "not_yours";
   readonly ownTaps: readonly OwnTap[];
   readonly keepsTap: boolean;
   readonly newGroup: Exclude<RowAsk, "hosting">;
+}
+
+export type Removable =
+  | { readonly kind: "remove_member" | "leave_group" | "delete_group"; readonly member: Member }
+  | { readonly kind: "delete_voice"; readonly voice: VoiceInGroup }
+  | { readonly kind: "refund"; readonly amount: string };
+
+export interface Removal {
+  readonly of: Removable;
+  readonly stage: "waiting" | "asking" | "unreached";
 }
 
 interface OwnTap {

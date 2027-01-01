@@ -5,10 +5,11 @@ import { pageShown } from "../page/src/core/joining";
 import { membershipShown } from "../page/src/core/membership";
 import { sessionShown } from "../page/src/core/session";
 import { speechModelsShown } from "../page/src/core/speech_models";
-import { groupsShown, startShown } from "../page/src/core/start";
+import { newGroupShown, openShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
+import { pageAfter } from "../page/src/core/whole_page";
 import { inSeoul } from "../played_page";
-import { languageShownOn, removalsOn } from "./taps";
+import { hasGroup, languageShownOn, removalsOn } from "./taps";
 
 export function waitsFor(page: PageHeld): string | null {
   const shown = pageShown(page);
@@ -25,16 +26,18 @@ export function waitsFor(page: PageHeld): string | null {
 }
 
 function startWaitsFor(page: PageHeld): string | null {
-  const { button } = startShown(page);
-  const mayStart = groupsShown(page).chosen !== null && languageShownOn(page) !== null;
+  const { panel } = openShown(page);
+  const withAllShut = panel === null ? page : pageAfter(page, { kind: "panel_tapped", opens: panel }).page;
+  const naming = pageAfter(withAllShut, { kind: "panel_tapped", opens: "new_group" }).page;
+  const { button } = startShown(withAllShut);
+  const mayStart = hasGroup(page) && languageShownOn(page) !== null;
   const account = accountShown(page);
-  const mayChooseModels = account?.money && groupsShown(page).chosen !== null;
+  const mayChooseModels = account?.money && hasGroup(page);
   const waits = [
-    [button.kind === "start" && !button.ready && (mayStart || account === null), "Start session"],
-    [groupsShown(page).making, "a new Group"],
+    [button?.kind === "start" && !button.ready && (mayStart || account === null), "Start session"],
+    [newGroupShown(naming)?.making === true, "a new Group"],
     [account?.deletion?.ready === false, "Delete Account"],
-    [account?.money?.refund?.ready === false, "Refund"],
-    [removalsOn(page).some(({ stage }) => stage === "asking"), "a removal"],
+    [removalsOn(page).some(({ stage }) => stage === "asking"), "a removal or refund"],
     [mayChooseModels && speechModelsShown(page) === null, "the Models they can choose"],
   ] as const;
   return waits.find(([isWaitedFor]) => isWaitedFor)?.[1] ?? null;

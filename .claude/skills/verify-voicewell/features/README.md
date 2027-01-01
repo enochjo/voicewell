@@ -31,9 +31,9 @@ Each file has a title, a paragraph on what a person sees, and four sections: `Su
 - [Join by invite](./join-by-invite.md): open an Invite link, choose a language, and join, with the mic on or then off.
 - [Read and name](./read-and-name.md): follow Captions, see the words as heard, name a Voice and have it remembered.
 - [Groups](./groups.md): make one, become a Member, remove a Member and leave.
-- [Account](./account.md): see and buy Credits, sign out and delete the Account.
+- [Account](./account.md): see, buy and refund Credits, sign out and delete the Account.
 - [Remembered people](./remembered-people.md): delete someone a Group remembers, and say which one is you as you delete your Account.
 
 ## Not in the map
 
-`scripts/picture` opens these: "Credits low", "Start failed", with no GPU free, "Group panel", "More Groups than fit", "Account", with a Receipt and bought Credits, "Remembered people", "Which one is you", "Models", "Models with its Cards", "Scrolled up", which has Latest, "Start at home", "Signed out at home", "Privacy at home", and, in "A whole session as a Guest", a refused mic, a lost connection and a blocked Google. Nothing here pays at Stripe's checkout, gets a refund, or uses Share link, which opens the phone's own sheet. Nor does anything tap Cancel while a session starts: the faked start is over before a tap can land.
+`scripts/picture` opens these: "Credits low", "Start failed", with no GPU free, "Group panel", "More Groups than fit", "Account", with a Receipt and bought Credits, "Credits open", "Confirming a refund", "Remembered people", "Which one is you", "Models", "Models with its Cards", "Scrolled up", which has Latest, "Start at home", "Signed out at home", "Privacy at home", and, in "A whole session as a Guest", a refused mic, a lost connection and a blocked Google. Nothing here sees Stripe's own checkout, or uses Share link, which opens the phone's own sheet. Nor does anything tap Cancel while a session starts: the faked start is over before a tap can land.

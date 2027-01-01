@@ -121,6 +121,10 @@ function TappableHead({
   );
 }
 
+export const UnderWords = ({ children }: { readonly children: ReactNode }) => (
+  <div className="under-words">{children}</div>
+);
+
 export function RowSays({
   line,
   note,

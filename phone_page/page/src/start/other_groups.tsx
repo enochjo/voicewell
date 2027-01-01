@@ -1,10 +1,9 @@
 import { type ReactNode, useRef } from "react";
-import { type GroupsShown, groupsShown } from "../core/start";
+import { otherGroupsShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import type { Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
 import { NewGroupIcon } from "../parts/icons";
-import { QuietButton } from "../parts/parts";
 import { Under } from "../parts/under";
 import { usePage } from "../world/page_given";
 import "./other_groups.css";
@@ -13,7 +12,7 @@ export function BelowOtherGroups({ folds, children }: { readonly folds: Timed; r
   const { page } = usePage();
   const below = useRef<HTMLDivElement>(null);
   useSent(() => [{ part: below.current, line: below.current?.offsetTop ?? 0, cuts: null }], folds, null);
-  const { others: now } = groupsShown(page);
+  const now = otherGroupsShown(page);
   const open = now !== null;
   const [others, foldedAway] = useKeptUntilGone(now);
   return (
@@ -30,23 +29,31 @@ export function BelowOtherGroups({ folds, children }: { readonly folds: Timed; r
   );
 }
 
-function OtherGroups({ others }: { readonly others: NonNullable<GroupsShown["others"]> }) {
+function OtherGroups({ others }: { readonly others: NonNullable<ReturnType<typeof otherGroupsShown>> }) {
   const { happened } = usePage();
   return (
-    <div className="swiped">
-      <button
-        type="button"
-        className="quiet-button button new-group-button"
-        aria-label="Create Group"
-        onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}
-      >
-        <NewGroupIcon />
-      </button>
-      {others.map((group) => (
-        <QuietButton key={group.id} onClick={() => happened({ kind: "group_chosen", group })}>
-          {group.name}
-        </QuietButton>
-      ))}
-    </div>
+    <>
+      {others.length === 0 ? null : <p className="quiet-line switch-to">Switch to</p>}
+      <div className="swiped">
+        <button
+          type="button"
+          className="button new-group-button"
+          aria-label="Create Group"
+          onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}
+        >
+          <NewGroupIcon />
+        </button>
+        {others.map((group) => (
+          <button
+            key={group.id}
+            type="button"
+            className="button"
+            onClick={() => happened({ kind: "group_chosen", group })}
+          >
+            {group.name}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
