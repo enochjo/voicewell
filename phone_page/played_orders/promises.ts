@@ -255,6 +255,29 @@ function neverGoesBack(desk: PlayedFrontDesk): (just: JustHappened) => string | 
   };
 }
 
+const WAITS = {
+  sign_in_unanswered: { seconds: 3, begunBy: ["google_signed_in", "sign_out_tapped"] },
+  still_unanswered: { seconds: 3, begunBy: ["start_tapped"] },
+  copied_over: { seconds: 2, begunBy: ["link_copied", "link_not_copied"] },
+} as const satisfies Partial<
+  Record<Happening["kind"], { readonly seconds: number; readonly begunBy: readonly Happening["kind"][] }>
+>;
+
+const isWaitOver = (kind: Happening["kind"]): kind is keyof typeof WAITS => kind in WAITS;
+
+function waitsInFull(): (just: JustHappened) => string | null {
+  const last = new Map<Happening["kind"], number>();
+  return ({ before, happening: { kind }, at, phone: { page } }) => {
+    last.set(kind, at);
+    if (!isWaitOver(kind)) {
+      return null;
+    }
+    const { seconds, begunBy } = WAITS[kind];
+    const begunAt = Math.max(...begunBy.map((each) => last.get(each) ?? Number.NEGATIVE_INFINITY));
+    return at >= begunAt + seconds ? null : changeOf({ was: seenOn(before), now: seenOn(page) });
+  };
+}
+
 const groupChosenOn = (page: PageHeld) => (isAtStart(page) ? startShown(page).group?.name : undefined);
 
 function keepsGroupsMade(): (just: JustHappened) => string | null {
@@ -285,6 +308,7 @@ export class PromisesKept {
       "The Account isn't asked for anew while a newer such ask is on its way": asksAnewOnce(),
       "A Group just made stays chosen when an older answer comes": keepsGroupsMade(),
       "An answer to an earlier sign-in's ask changes nothing they see": keepsSignInsApart(),
+      "A wait changes nothing they see before its time is up": waitsInFull(),
       "A refusal stays until they tap something": keepsRefusals(),
       "Delete Account never stops over a voice that is gone": deletionGoesOn,
       "Deleting the Account refunds the amount they read as they tapped it": refundsOnDeletionWhatWasRead(desk),

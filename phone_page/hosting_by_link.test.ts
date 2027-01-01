@@ -98,7 +98,9 @@ function everyOrder(so: Followed, happenings: number): readonly Followed[] {
 
 const asSeen = ({ page, effects }: PageStep) => ({
   start: startShown(page),
-  effects: effects.filter(({ kind }) => kind !== "leave_link"),
+  effects: effects
+    .filter(({ kind }) => kind !== "leave_link")
+    .map((effect) => (effect.kind === "later" ? { later: effect.seconds } : effect)),
 });
 
 const endedForAGuest = endOn(told(guestRecording(), [{ kind: "session_ended" }]).page).line;

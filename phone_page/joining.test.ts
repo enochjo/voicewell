@@ -67,7 +67,7 @@ describe("Joining a session", () => {
       keeping({ key: HOST_KEY, lastStart: { group: trial, speaks: "eng_Latn", speechModels: null } }),
       asking(start),
     ]);
-    expect(begun.effects).toMatchObject([keeping({ key: HOST_KEY }), asking(followAsHost), { kind: "later" }]);
+    expect(begun.effects).toMatchObject([keeping({ key: HOST_KEY }), asking(followAsHost)]);
     expect(sentIn.effects).toEqual([connecting(HOST_KEY)]);
     expect(ready.effects).toEqual([tellingLanguage("eng_Latn")]);
     expect(startUpShown(ready.page, 0)).toMatchObject({ kind: "ready" });
@@ -178,7 +178,6 @@ describe("Losing the connection", () => {
       { kind: "let_go", connection: "text" },
       { kind: "let_go", connection: "audio" },
       asking(followAsGuest, 2),
-      expect.objectContaining({ kind: "later" }),
     ]);
     expect(notYet.effects).toEqual([asking(followAsGuest, 2)]);
     for (const { page } of [away, notYet, sentIn, again]) {

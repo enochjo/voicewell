@@ -3,7 +3,7 @@ import type { ByKind } from "../wire/read";
 import { type Arrived, AUDIO_PATH, type FromPhone, type TappedToRecord, TEXT_PATH } from "../wire/session_messages";
 import type { AnswerHandlers } from "./answers_wanted";
 import type { AskEffect, AskName } from "./front_desk";
-import type { Connection, Happening } from "./happening";
+import type { Connection, WaitOver } from "./happening";
 import type { KeepEffect } from "./kept";
 import type { Place, PlaceOf } from "./place";
 import type { SignedIn, SignInState } from "./sign_in";
@@ -30,7 +30,7 @@ export type SignInAnswers<Name extends AskName> = AnswerHandlers<Name, SignInSta
 
 export type Effect =
   | AskEffect
-  | { readonly kind: "later"; readonly seconds: number; readonly happening: Happening }
+  | { readonly kind: "later"; readonly seconds: number; readonly happening: WaitOver }
   | KeepEffect
   | { readonly kind: "leave_link" }
   | {

@@ -11,7 +11,7 @@ import { sessionShown } from "../page/src/core/session";
 import { speechModelsShown } from "../page/src/core/speech_models";
 import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
-import { inSeoul } from "../played_page";
+import { inSeoul, inviteOn } from "../played_page";
 
 export function seenOn(page: PageHeld): string {
   const shown = pageShown(page);
@@ -37,6 +37,7 @@ export function seenOn(page: PageHeld): string {
         sessionShown(page),
         startUpShown(page, 0),
         menuShown(page),
+        inviteOn(page).copyLabel,
         menuShown(page) === null ? null : membershipShown(page),
         accountShown(page),
         sessionShown(page).ended ? endedShown(page, true, inSeoul) : null,
