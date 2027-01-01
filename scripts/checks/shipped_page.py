@@ -13,7 +13,7 @@ _BUILT = ROOT / "phone_page/dist"
 _PRIVACY_PAGE = _BUILT / "about/index.html"
 _LED_TO_WHILE_BUYING = frozenset({PAID, NOT_PAID, SIGNED_OUT, NOT_FOR_SALE, STRIPE_UNREACHED})
 _FAKES = ROOT / "src/voicewell/faked_voicewell"
-_MARKS = (b"/faked/", b"a fake Google", b"createOscillator")
+_MARKS = (b"/faked/", b"a fake Google", b"createMediaStreamDestination")
 
 
 def _breaches() -> list[str]:

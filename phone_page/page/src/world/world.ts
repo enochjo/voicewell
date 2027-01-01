@@ -142,6 +142,7 @@ function carryingOut(happened: Happened): (effect: Effect) => void {
 }
 
 export function worldOf(happened: Happened): World {
+  hear("hashchange", () => window.location.reload(), {});
   return {
     opening: {
       address: window.location.href,

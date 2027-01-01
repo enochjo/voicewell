@@ -100,7 +100,7 @@ export type SignInHappening =
 
 export type AccountAskHappening =
   | RemovalHappening
-  | { readonly kind: "delete_account_tapped" }
+  | { readonly kind: "delete_account_tapped"; readonly refundable: string | null }
   | { readonly kind: "own_voice_tapped"; readonly voice: VoiceInGroup }
   | { readonly kind: "group_named"; readonly name: string };
 

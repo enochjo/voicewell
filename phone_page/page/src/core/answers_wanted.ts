@@ -94,7 +94,7 @@ const nobody: BelongsTo<unknown> = { isWanted: () => false, cleansUp: nothing };
 const anyone: BelongsTo<unknown> = { isWanted: () => true, cleansUp: nothing };
 
 const RULES = {
-  see_account: { of: theSignIn, unanswered: askedAgainWhile(({ signIn }) => signIn.kind === "checking") },
+  see_account: { of: theSignIn, unanswered: IS_TOLD },
   see_speech_models: {
     of: theSignIn,
     unanswered: askedAgainWhile(({ signIn }) => signIn.kind === "signed_in" && signIn.offered === null),

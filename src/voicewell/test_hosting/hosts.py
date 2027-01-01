@@ -40,8 +40,9 @@ async def voicewell_stream(v: Voicewell) -> Host:
     groups = assembled(v.outside).groups
     groups.join(idas.account, trial.id)
     sams_other.group = ida.group = trial
-    v.owner_runs("gift", google_account("Ida").email, "5", "to host with")
-    await buys(v, sam, 0, fee_cents=45)
+    for host in ("Sam", "Ida"):
+        v.owner_runs("gift", google_account(host).email, "5", "to host with")
+    await buys(v, sam, 0)
     idas_key = a_key("Ida's")
 
     async def says_bob_is_hers() -> None:
@@ -53,7 +54,7 @@ async def voicewell_stream(v: Voicewell) -> Host:
         "their other phone starts a session with Trial": lambda: sams_other.starts(a_key("their other phone's")),
         "Ida removes them from Trial": lambda: ida.removes(sams),
         "Ida says the voice of Bob is hers": says_bob_is_hers,
-        "Stripe says they paid for $8 of Credits": lambda: buys(v, sam, 1, fee_cents=59),
+        "Stripe says they paid for $10 of Credits": lambda: buys(v, sam, 1),
     }
     for who in ("this phone", "Ida"):
         happenings |= {

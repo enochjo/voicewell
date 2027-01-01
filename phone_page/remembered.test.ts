@@ -72,8 +72,10 @@ describe("Remembered people", () => {
   });
 });
 
-const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
-const deleteAccount = { kind: "delete_account_tapped" } as const;
+const askedToDelete = (refundable: string | null) =>
+  ({ kind: "delete_account", sign_in: SAMS_SIGN_IN, refundable }) as const;
+const deletion = askedToDelete(null);
+const deleteAccount = { kind: "delete_account_tapped", refundable: null } as const;
 const deletionOf = (page: PageHeld) => accountShown(page)?.deletion;
 const ties = ({ group, id }: VoiceInGroup, mine = true) =>
   ({ kind: "say_whose_voice", sign_in: SAMS_SIGN_IN, group, voice: id, mine }) as const;
@@ -134,6 +136,14 @@ describe("Saying which one is you", () => {
     expect(askedAfter(...lost)).toEqual([[null, "Ann, you"]]);
     expect(onAccount(...lost, deleteAccount).effects).toEqual([asking(ties(ann))]);
     expect(onAccount(...lost, deleteAccount, kept).effects).toContainEqual(asking(deletion));
+  });
+
+  test("an amount that changes while a tap is kept isn't the one asked to be refunded", () => {
+    const shown = answered(seeAccount, samsAccount({ voices: [ann], refundable: "$10.00" }));
+    const hurried = [shown, tapName(ann), { ...deleteAccount, refundable: "$10.00" }];
+    const kept = answered(ties(ann), samsAccount({ voices: [annIsSams], refundable: "$15.00" }));
+
+    expect(onAccount(...hurried, kept).effects).toContainEqual(asking(askedToDelete("$10.00")));
   });
 
   test("a tap whose answer was overtaken is kept, and the Account is deleted", () => {

@@ -136,7 +136,8 @@ class Check:
             self._story.fault(
                 f"{host.person.name} got {host.given}, paid {paid} and was refunded {refunded} cents, but holds {money_in(shown).credits}"
             )
-        deleted = await self._asking.insisted(asks.DELETE_ACCOUNT, asks.DeleteAccount(host.sign_in))
+        refundable = money_in(await self._asking.account(host)).refundable
+        deleted = await self._asking.insisted(asks.DELETE_ACCOUNT, asks.DeleteAccount(host.sign_in, refundable))
         if not isinstance(deleted, page_asks.SignedOut):
             self._story.fault(f"{host.person.name}'s Account can't be deleted")
 

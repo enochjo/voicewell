@@ -1,6 +1,6 @@
 import type { SignedOut } from "../wire/front_desk_asks";
 import { choiceHandlers } from "./account";
-import { accountTold, askAnswers, askHandlers, askingAccount } from "./account_asks";
+import { accountSeen, accountTold, askAnswers, askHandlers, askingAccount } from "./account_asks";
 import { onAnswer, type WantedAnswer } from "./answers_wanted";
 import { asking, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
@@ -48,7 +48,7 @@ function askingToSignIn(idToken: string): Effect {
 const ANSWERS: SignInAnswers<"see_account" | "sign_in" | "see_speech_models" | keyof typeof askAnswers> = {
   ...askAnswers,
   see_speech_models: signedIn(speechModelsTold),
-  see_account: accountTold,
+  see_account: accountSeen,
   sign_in: accountTold,
 };
 
