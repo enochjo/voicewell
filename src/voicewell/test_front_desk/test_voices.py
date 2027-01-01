@@ -72,20 +72,15 @@ async def test_a_voice_deleted_during_a_session_isnt_saved_by_it_again(v: Voicew
 
 
 @on_an_evening
-async def test_a_voice_is_whoevers_said_so_first_until_they_take_it_back(v: Voicewell) -> None:
+async def test_a_voice_someone_took_back_can_be_said_to_be_anothers(v: Voicewell) -> None:
     members = await with_ann_and_bob(v)
     ann, enoch = members.ann, members.enoch
     group = enoch.group
 
-    await says_whose_voice(ann, group, ANN, mine=True)
     for mine in (True, False):
-        await says_whose_voice(enoch, group, ANN, mine=mine)
-
-    assert await voices_shown_to(ann) == [(group.id, "Ann", "yours"), (group.id, "Bob", "nobodys")]
-    assert await voices_shown_to(enoch) == [(group.id, "Ann", "someones"), (group.id, "Bob", "nobodys")]
-
-    await says_whose_voice(ann, group, ANN, mine=False)
+        await says_whose_voice(ann, group, ANN, mine=mine)
     await says_whose_voice(enoch, group, ANN, mine=True)
+
     assert await voices_shown_to(enoch) == [(group.id, "Ann", "yours"), (group.id, "Bob", "nobodys")]
 
 

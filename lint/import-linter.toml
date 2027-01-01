@@ -13,6 +13,7 @@ type = "layers"
 containers = ["voicewell"]
 exhaustive = true
 layers = [
+    "test_hosting",
     "(test_benchmark) | (test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell) | (test_own_machine)",
     "benchmark",
     "faked_voicewell",
@@ -26,7 +27,7 @@ layers = [
 name = "Only the faked Voicewell uses the Front desk"
 type = "protected"
 protected_modules = ["voicewell.front_desk"]
-allowed_importers = ["voicewell.faked_voicewell.*", "voicewell.test_front_desk"]
+allowed_importers = ["voicewell.faked_voicewell.*", "voicewell.test_front_desk", "voicewell.test_hosting"]
 
 [[tool.importlinter.contracts]]
 name = "The own-machine program imports one way"
