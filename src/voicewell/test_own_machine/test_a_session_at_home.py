@@ -3,6 +3,7 @@ import functools
 import html
 from base64 import b64encode
 from collections.abc import Callable, Coroutine
+from dataclasses import replace
 from pathlib import Path
 
 import httpx2
@@ -40,7 +41,7 @@ from voicewell.played_phone import Phone
 from voicewell.session.listener.fake import FakeListener
 from voicewell.session.messages import EndSession, NameVoice
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.desk_link import HostKey
+from voicewell.shared.desk_link import HostKey, KeepVoice
 from voicewell.shared.languages import LanguageCode
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 from voicewell.shared.wire import read_exactly, written
@@ -159,6 +160,22 @@ async def test_each_group_keeps_its_own_voices_through_a_restart(tmp_path: Path)
                 await voicewell.says_at_once(_MORNING, phone)
                 await _ends(phone)
                 assert ("Ann" in phone.screen.names.values()) == knows_ann, group.name
+
+
+@at_home
+async def test_a_voice_renamed_meanwhile_keeps_that_name_as_a_session_hears_more_of_it(tmp_path: Path) -> None:
+    async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
+        host, groups = _host_of(voicewell), voicewell.machine.groups
+        family = await host.makes("Family")
+        await _ann_is_remembered(voicewell, host, await host.starts(family))
+        started = await host.starts(family)
+        async with host.joins(started.host_key, language=_HOSTS_LANGUAGE) as phone:
+            (ann,) = groups.voices(family.id)
+            groups.change_voice(family.id, KeepVoice(replace(ann.voice, name="Anna"), ann.version))
+            await voicewell.says_at_once(_MORNING, phone)
+            await _ends(phone)
+
+        assert await _names_known(voicewell) == [(family.id, "Anna")]
 
 
 @at_home
