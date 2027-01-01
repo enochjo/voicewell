@@ -76,9 +76,15 @@ const buyingDuringARefund: Cast = {
     "they tap the row credits",
     "they tap Refund $5.00",
     "they tap the red Confirm refund of $5.00",
-    "Stripe says they paid for $8 of Credits",
+    "Stripe says they paid for $10 of Credits",
     "see account: shown",
   ],
+  orders: 200,
+};
+const buyingDuringADeletion: Cast = {
+  ...atTheirAccount,
+  who: "Someone who buys Credits while the deletion of their Account waits for a tap to be kept",
+  begins: [...atTheirAccount.begins, "they tap the red Delete Account", "Stripe says they paid for $10 of Credits"],
   orders: 200,
 };
 const cancellingEarly: Cast = {
@@ -159,6 +165,7 @@ export const CASTS = [
   atTheirAccount,
   amongThoseRemembered,
   buyingDuringARefund,
+  buyingDuringADeletion,
   cancellingEarly,
   makingAGroup,
   guest,

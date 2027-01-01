@@ -687,7 +687,7 @@
         "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
         "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>", "refunded": null } }
       },
-      { "happens": "Stripe says they paid for $8 of Credits" },
+      { "happens": "Stripe says they paid for $10 of Credits" },
       {
         "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
         "answer": {
@@ -723,7 +723,10 @@
         "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
         "answer": { "kind": "end_session_first" }
       },
-      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
+        "answer": { "kind": "end_session_first" }
+      },
       { "happens": "the session of this phone gets a GPU" },
       { "happens": "the session of this phone goes live" },
       { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
@@ -731,10 +734,13 @@
         "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
         "answer": { "kind": "end_session_first" }
       },
-      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
+        "answer": { "kind": "end_session_first" }
+      },
       { "happens": "the session of this phone has its Tab closed" },
       {
-        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
       }
     ]
@@ -743,8 +749,42 @@
     "promise": "An Account hosting on its other phone isn't deleted",
     "hosts": ["voicewell.stream"],
     "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>" } }
+      },
       { "happens": "their other phone starts a session with Trial" },
-      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } }
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
+        "answer": { "kind": "end_session_first" }
+      }
+    ]
+  },
+  {
+    "promise": "An Account is deleted with the refund it was shown, or not at all",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>" } }
+      },
+      { "happens": "Stripe says they paid for $10 of Credits" },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
+        "answer": { "kind": "refundable_changed", "account": { "money": { "refundable": "<the new amount>" } } }
+      },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": null },
+        "answer": { "kind": "refundable_changed", "account": { "money": { "refundable": "<the new amount>" } } }
+      },
+      {
+        "asks": {
+          "kind": "delete_account",
+          "sign_in": "<Sam's sign-in>",
+          "refundable": "<the new amount>"
+        },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      }
     ]
   },
   {
@@ -752,7 +792,11 @@
     "hosts": ["voicewell.stream"],
     "steps": [
       {
-        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>" } }
+      },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
       },
       {
@@ -798,7 +842,7 @@
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
       },
       {
-        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": null },
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
       }
     ]

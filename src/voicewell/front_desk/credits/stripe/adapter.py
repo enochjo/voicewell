@@ -28,10 +28,17 @@ class _Event:
 
 
 @dataclass(frozen=True)
+class _Sold:
+    credits_cents: str
+
+
+@dataclass(frozen=True)
 class _Checkout:
     payment_status: str
-    payment_intent: str | None
+    payment_intent: PaymentId
+    amount_total: int
     client_reference_id: str
+    metadata: _Sold
 
 
 @dataclass(frozen=True)
@@ -42,23 +49,6 @@ class _About:
 @dataclass(frozen=True)
 class _CheckoutEnded:
     data: _About
-
-
-@dataclass(frozen=True)
-class _BalanceTransaction:
-    fee: int
-
-
-@dataclass(frozen=True)
-class _Charge:
-    balance_transaction: _BalanceTransaction
-
-
-@dataclass(frozen=True)
-class _PaymentMade:
-    id: PaymentId
-    amount_received: int
-    latest_charge: _Charge
 
 
 @dataclass(frozen=True)
@@ -99,7 +89,7 @@ class StripeAdapter:
             base_url=_API, headers=self._headers, transport=self._made(), timeout=_STRIPE_ANSWERS_WITHIN_SECONDS
         )
 
-    async def checkout(self, account: AccountId, amount: Cents) -> str:
+    async def checkout(self, account: AccountId, credits_sold: Cents, *, price: Cents) -> str:
         async with self._client() as client:
             response = await client.post(
                 "/checkout/sessions",
@@ -108,9 +98,10 @@ class StripeAdapter:
                     "payment_method_types[0]": "card",
                     "line_items[0][quantity]": "1",
                     "line_items[0][price_data][currency]": "usd",
-                    "line_items[0][price_data][unit_amount]": str(amount.count),
+                    "line_items[0][price_data][unit_amount]": str(price.count),
                     "line_items[0][price_data][product_data][name]": "Voicewell Credits",
                     "client_reference_id": str(account),
+                    "metadata[credits_cents]": str(credits_sold.count),
                     "success_url": self._paid_address,
                     "cancel_url": self._not_paid_address,
                 },
@@ -125,17 +116,11 @@ class StripeAdapter:
         checkout = read_others(body, _CheckoutEnded).data.object
         if checkout.payment_status != "paid":
             return None
-        async with self._client() as client:
-            response = await client.get(
-                f"/payment_intents/{checkout.payment_intent}",
-                params={"expand[]": "latest_charge.balance_transaction"},
-            )
-        payment = read_others(response.raise_for_status().text, _PaymentMade)
         return Payment(
-            payment.id,
+            checkout.payment_intent,
             AccountId(int(checkout.client_reference_id)),
-            paid=Cents(payment.amount_received),
-            fee=Cents(payment.latest_charge.balance_transaction.fee),
+            paid=Cents(checkout.amount_total),
+            credits=Cents(int(checkout.metadata.credits_cents)),
         )
 
     async def refund(self, payment: PaymentId, amount: Cents, *, key: RefundKey) -> None:

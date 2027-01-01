@@ -21,6 +21,7 @@ from voicewell.test_front_desk.evening import (
     Voicewell,
     amounts,
     at,
+    buys,
     on_an_evening,
     voices_kept,
 )
@@ -109,6 +110,17 @@ async def test_the_sessions_an_older_front_desk_saved_go_once_and_all_else_stays
     await v.until(37)
     assert isinstance(await enoch.follows(SECOND), Ready)
     assert await enoch.receipt(FIRST) == receipt
+
+
+@on_an_evening
+async def test_a_front_desk_that_saved_purchases_at_older_prices_sells_at_the_new_ones(
+    v: Voicewell, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    await _deployed_over_what_is_saved(v, tmp_path_factory.mktemp("saved"))
+    _, sam, _ = _still_signed_in(v)
+    await sam.opens_checkout(0)
+    await buys(v, sam, 1)
+    assert money_in(await sam.account()).refundable == "$10.00"
 
 
 @on_an_evening
