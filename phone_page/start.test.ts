@@ -25,6 +25,7 @@ import {
   inSeoul,
   memberOn,
   NEXT_HOST_KEY,
+  onceWaited,
   opened,
   progressed,
   SAMS_SIGN_IN,
@@ -332,12 +333,12 @@ describe("Back at Start", () => {
 
 describe("The Front desk out of reach", () => {
   test("a page opening says so once the Front desk has been silent for 3 seconds, until it answers", () => {
-    const { page, effects } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN });
-    const unanswered = { kind: "sign_in_unanswered" } as const;
-    const silent = pageAfter(page, unanswered).page;
+    const opening = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN });
+    const { page, effects } = opening;
+    const silent = onceWaited(page, opening);
     const answers = pageAfter(silent, answered(seeAccount, signedOut)).page;
 
-    expect(effects).toContainEqual({ kind: "later", seconds: 3, happening: unanswered });
+    expect(effects).toContainEqual(expect.objectContaining({ kind: "later", seconds: 3 }));
     const button = { kind: "start", ready: false };
     expect(startShown(page)).toMatchObject({
       group: { name: something, opens: null, open: false },
@@ -347,6 +348,23 @@ describe("The Front desk out of reach", () => {
     });
     expect(startShown(silent)).toMatchObject({ problem: something, button });
     expect(startShown(answers)).toMatchObject({ problem: null, button: { kind: "google" } });
+  });
+
+  test("signing in or out says so only once it has itself been silent for 3 seconds", () => {
+    const token = { kind: "sign_in", google_id_token: "id-token-1" } as const;
+    const opening = opened(FRONT_DESK);
+    const offered = pageAfter(opening.page, answered(seeNobodys, signedOut)).page;
+    const signingIn = pageAfter(offered, { kind: "google_signed_in", idToken: "id-token-1" });
+    const signedIn = pageAfter(signingIn.page, answered(token, samsAccount())).page;
+    const signingOut = pageAfter(signedIn, { kind: "sign_out_tapped" });
+
+    for (const [asked, ...earlier] of [
+      [signingIn, opening],
+      [signingOut, signingIn, opening],
+    ] as const) {
+      expect(startShown(earlier.reduce(onceWaited, asked.page)).problem).toBeNull();
+      expect(startShown(onceWaited(asked.page, asked)).problem).toEqual(something);
+    }
   });
 
   test("an ask that gets no answer, or one that can't be read, is made again 2 seconds later", () => {

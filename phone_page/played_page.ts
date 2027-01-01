@@ -214,6 +214,13 @@ function afterAll(page: PageHeld, happenings: readonly Happening[]): PageStep {
   );
 }
 
+export function onceWaited(page: PageHeld, { effects }: PageStep): PageHeld {
+  return afterAll(
+    page,
+    effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : [])),
+  ).page;
+}
+
 export function told(page: PageHeld, messages: readonly object[]): PageStep {
   return afterAll(
     page,

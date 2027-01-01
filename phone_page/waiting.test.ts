@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
+import { pageShown } from "./page/src/core/joining";
 import { keeping } from "./page/src/core/kept";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
@@ -29,15 +30,18 @@ import {
   isOver,
   letIn,
   NEXT_HOST_KEY,
+  onceWaited,
   opened,
   openedAgain,
   progressed,
+  SAMS_SIGN_IN,
   samsAccount,
   samsPage,
   seeAccount,
   seeReceipt,
   settingUpFor,
   something,
+  start,
   startAnswered,
   statusOn,
   tellingLanguage,
@@ -160,6 +164,37 @@ describe("Finding a start again", () => {
     expect([followed(begun, failed), followed(busy), followed(joined, guests)]).toEqual([[], [], []]);
     expect([followed(begun, ended), followed(begun, ended, receiptCame)]).toEqual([[HOST_KEY], []]);
     expect(followed(begun, another, failed)).toEqual([NEXT_HOST_KEY]);
+  });
+});
+
+describe("The Front desk silent", () => {
+  test("a page opened again says so once it can't find its session for 3 seconds, and a later start doesn't", () => {
+    const reopened = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, key: HOST_KEY });
+    const signedIn = pageAfter(reopened.page, answered(seeAccount, samsAccount())).page;
+    const another = pageAfter(progressed(signedIn, isOver).page, {
+      kind: "start_tapped",
+      key: NEXT_HOST_KEY,
+      at: 2.5,
+    }).page;
+
+    expect(reopened.effects).toContainEqual(expect.objectContaining({ kind: "later", seconds: 3 }));
+    expect(pageShown(signedIn)).toEqual({ kind: "unanswered", line: null });
+    expect(pageShown(onceWaited(signedIn, reopened))).toEqual({ kind: "unanswered", line: something });
+    expect(statusOn(onceWaited(another, reopened))).toBe(statusOn(another));
+  });
+
+  test("a Receipt is slow only once its own session has been over for 10 seconds", () => {
+    const over = told(hostRecording().page, [{ kind: "session_ended" }]);
+    const hosting = { ...yours(true), host_key: NEXT_HOST_KEY } as const;
+    const atStart = pageAfter(pageAfter(over.page, answered(seeReceipt, aReceipt)).page, { kind: "done_tapped" }).page;
+    const another = pageAfter(atStart, { kind: "start_tapped", key: NEXT_HOST_KEY, at: 0 }).page;
+    const startingUp = pageAfter(another, answered({ ...start, host_key: NEXT_HOST_KEY }, hosting)).page;
+    const wayIn = { ...hostsWayIn, session: hosting } as const;
+    const joining = pageAfter(startingUp, answered({ kind: "follow_start", key: NEXT_HOST_KEY }, wayIn)).page;
+    const overToo = told(joining, [letIn, { kind: "session_ended" }]);
+
+    expect(endOn(onceWaited(overToo.page, over)).receipt).toMatchObject({ stage: "preparing" });
+    expect(endOn(onceWaited(overToo.page, overToo)).receipt).toMatchObject({ stage: "slow" });
   });
 });
 

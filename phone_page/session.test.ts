@@ -33,6 +33,7 @@ import {
   inviteOn,
   linesOn,
   NEXT_HOST_KEY,
+  onceWaited,
   progressed,
   putRight,
   readyToRecord,
@@ -77,10 +78,10 @@ describe("Inviting people", () => {
 
     expect(tapped.effects).toEqual([{ kind: "copy", text: INVITE_LINK }]);
     expect(shared.effects).toEqual([{ kind: "share", link: INVITE_LINK }]);
-    expect(copied.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
+    expect(copied.effects).toMatchObject([{ kind: "later", seconds: 2 }]);
     const label = inviteOn(startingUp).copyLabel;
     expect(inviteOn(settingUp).copyLabel).not.toBe(label);
-    expect(inviteOn(pageAfter(settingUp, { kind: "copied_over" }).page).copyLabel).toBe(label);
+    expect(inviteOn(onceWaited(settingUp, copied)).copyLabel).toBe(label);
   });
 
   test("an Invite link the browser can't share is copied instead", () => {
@@ -99,8 +100,17 @@ describe("Inviting people", () => {
 
     expect(inviteOn(failed.page).copyLabel).toEqual(something);
     expect([label, copied]).not.toContain(inviteOn(failed.page).copyLabel);
-    expect(failed.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
-    expect(inviteOn(pageAfter(failed.page, { kind: "copied_over" }).page).copyLabel).toBe(label);
+    expect(failed.effects).toMatchObject([{ kind: "later", seconds: 2 }]);
+    expect(inviteOn(onceWaited(failed.page, failed)).copyLabel).toBe(label);
+  });
+
+  test("a link copied twice is said to be copied for as long as if it were copied once", () => {
+    const starting = hostStartingUp().page;
+    const copied = pageAfter(starting, { kind: "link_copied" });
+    const again = pageAfter(copied.page, { kind: "link_copied" });
+
+    expect(inviteOn(onceWaited(again.page, copied))).toEqual(inviteOn(copied.page));
+    expect(inviteOn(onceWaited(again.page, again))).toEqual(inviteOn(starting));
   });
 });
 
@@ -261,7 +271,7 @@ describe("Ending a session", () => {
 
   test("the Host ending it is told at once that it is ending, until the Receipt comes", () => {
     const ending = pageAfter(hostRecording().page, { kind: "end_confirmed" });
-    const slow = pageAfter(ending.page, { kind: "receipt_slow" }).page;
+    const slow = onceWaited(ending.page, ending);
 
     expect(ending.effects).toEqual([
       asking(endIt),
@@ -269,7 +279,7 @@ describe("Ending a session", () => {
       { kind: "let_go", connection: "text" },
       { kind: "let_go", connection: "audio" },
       asking(seeReceipt),
-      { kind: "later", seconds: 10, happening: { kind: "receipt_slow" } },
+      expect.objectContaining({ kind: "later", seconds: 10 }),
     ]);
     const over = receiptCame(slow).page;
     expect(endOn(slow).line).toBe(endOn(ending.page).line);
@@ -292,7 +302,7 @@ describe("Ending a session", () => {
     const over = hostsEnded();
     const notYet = receiptCame(over.page, { kind: "no_receipt_yet" });
     const unreached = pageAfter(notYet.page, answered(seeReceipt, null));
-    const slow = pageAfter(unreached.page, { kind: "receipt_slow" }).page;
+    const slow = onceWaited(unreached.page, over);
     const kept = receiptCame(slow);
 
     expect(over.effects).toContainEqual(asking(seeReceipt));
