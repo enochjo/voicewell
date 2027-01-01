@@ -43,7 +43,12 @@
   font-weight: var(--weight-plain);
   text-align: start;
 }
-.refund-says:not(:last-child) > p {
+.buys ~ .refund {
+  margin-top: var(--space-m);
+  text-align: center;
+  text-wrap: balance;
+}
+.refund > :not(:last-child) > p {
   margin-bottom: var(--space-m);
 }
 .account-body .buys + .row-line > p {
@@ -51,6 +56,9 @@
 }
 .account-body .row-says {
   gap: var(--deletion-gap);
+}
+.refund > .made-name {
+  white-space: normal;
 }
 .which-is-you {
   margin: var(--which-is-you);

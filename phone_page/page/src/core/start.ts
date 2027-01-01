@@ -19,7 +19,7 @@ import type { SignInState, SignInWay } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
-  return { kind: "start", speaks, problem, open: null, row: null, removal: null, cardsListed: false, cancelling: null };
+  return { kind: "start", speaks, problem, open: null, row: null, cardsListed: false, cancelling: null };
 }
 
 export function cancelling(speaks: LanguageCode | null, hostKey: HostKey): Step {

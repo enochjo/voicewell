@@ -1,14 +1,16 @@
 import { accountShown } from "../page/src/core/account";
+import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
 import { pageShown } from "../page/src/core/joining";
 import { membershipShown } from "../page/src/core/membership";
 import { menuShown } from "../page/src/core/menu";
 import type { MenuRow, StartOpen } from "../page/src/core/place";
 import { sessionShown } from "../page/src/core/session";
+import type { Removable } from "../page/src/core/sign_in";
 import { speechModelsShown } from "../page/src/core/speech_models";
 import { groupsShown, newGroupShown, openShown, startShown } from "../page/src/core/start";
 import type { TurnId } from "../page/src/wire/session_messages";
-import { answerTo, isAnswerTo, type OpensOrShuts, opensOrShuts } from "./happenings";
+import { answerTo, isAnswerTo, isTheirs, type OpensOrShuts, opensOrShuts } from "./happenings";
 import type { JustHappened, OpenedAgain, PhoneNow } from "./phone";
 import { keepsRefusals } from "./refusals";
 import type { SessionsHosted } from "./sessions_hosted";
@@ -158,6 +160,27 @@ function opensCheckouts(): (just: JustHappened) => string | null {
   };
 }
 
+const amountOf = (of: Removable | undefined): string | null => (of?.kind === "refund" ? of.amount : null);
+
+const refundTapped = (happening: Happening) => (happening.kind === "removal_tapped" ? amountOf(happening.of) : null);
+
+const amountOffered = (page: PageHeld) => amountOf(accountShown(page)?.money?.refund?.button?.of);
+
+function confirmsRefunds(): (just: JustHappened) => string | null {
+  let asked = 0;
+  let tapped: string | null = null;
+  return ({ happening, phone: { page, refundsAsked } }) => {
+    const taps = refundTapped(happening);
+    const isAsked = refundsAsked > asked;
+    const isConfirmed = taps !== null && taps === tapped;
+    asked = refundsAsked;
+    tapped = isAsked ? null : stillTapped(isTheirs(happening) ? taps : tapped, page);
+    return !isAsked || isConfirmed ? null : `it was, on ${happening.kind}`;
+  };
+}
+
+const stillTapped = (amount: string | null, page: PageHeld) => (amount === amountOffered(page) ? amount : null);
+
 export class PromisesKept {
   readonly #promises: Readonly<Record<string, (just: JustHappened) => string | null>> = {
     "A refusal stays until they tap something": keepsRefusals(),
@@ -168,6 +191,7 @@ export class PromisesKept {
     "They read the language the page shows": readsInTheirLanguage,
     "They read all that is said": readsAllThatIsSaid,
     "A tab opened to buy Credits never stays blank while they stay signed in": opensCheckouts(),
+    "A refund is asked for only by a second tap on the amount the first one named": confirmsRefunds(),
   };
 
   brokenAt(just: JustHappened): Broken | null {

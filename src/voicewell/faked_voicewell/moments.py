@@ -65,7 +65,6 @@ _REMEMBERED: Mapping[str, Sequence[str]] = {
 }
 _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
-_STRIPES_FEE_CENTS = 59
 _BOUGHT = Decimal("8.47")
 
 
@@ -262,11 +261,27 @@ async def _account(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerat
     started = await ann.starts(await ann.makes(GROUP))
     async with ann.joins(started.host_key, language=_ENGLISH):
         await ann.ends(started)
-    await voicewell.told_by_stripe(voicewell.stripe.pay(await ann.opens_checkout(1), _STRIPES_FEE_CENTS))
+    await voicewell.is_paid_at(await ann.opens_checkout(1))
     await signs_in(voicewell, phone)
     await phone.taps(f"Account, ${GIFT + _BOUGHT}")
     await phone.sees("Latest receipt")
     yield
+
+
+@asynccontextmanager
+async def _credits_open(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _account(voicewell, phone):
+        await phone.taps(f"Credits ${GIFT + _BOUGHT}")
+        await phone.sees(f"Refund ${_BOUGHT}")
+        yield
+
+
+@asynccontextmanager
+async def _confirming_a_refund(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _credits_open(voicewell, phone):
+        await phone.taps(f"Refund ${_BOUGHT}")
+        await phone.sees(f"Confirm refund of ${_BOUGHT}")
+        yield
 
 
 async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
@@ -335,6 +350,8 @@ MOMENTS: Mapping[str, _Opened] = {
     "More Groups than fit": _on_the_website(_many_groups),
     "Naming a Group": _on_the_website(_naming_a_group),
     "Account": _on_the_website(_account),
+    "Credits open": _on_the_website(_credits_open),
+    "Confirming a refund": _on_the_website(_confirming_a_refund),
     "Remembered people": _on_the_website(_remembered_people),
     "Which one is you": _on_the_website(_which_one_is_you),
     "Which one is you, in two Groups": _on_the_website(_which_ones_are_you),

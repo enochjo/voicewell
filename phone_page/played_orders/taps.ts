@@ -1,4 +1,4 @@
-import { accountShown, type BuyingShown, type DeletionShown } from "../page/src/core/account";
+import { accountShown, type BuyingShown, type DeletionShown, type MoneyShown } from "../page/src/core/account";
 import { type AccountRowShown, accountRowsShown } from "../page/src/core/account_rows";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
@@ -137,7 +137,11 @@ function memberRemovals(page: PageHeld): readonly RemovalShown[] {
   return members === null ? [] : [...members.others.map(({ removal }) => removal), members.own];
 }
 
+const refundsOn = (refund: MoneyShown["refund"] | undefined): readonly RemovalShown[] =>
+  refund?.button ? [refund.button] : [];
+
 export const removalsOn = (page: PageHeld): readonly RemovalShown[] => [
+  ...refundsOn(accountShown(page)?.money?.refund),
   ...rememberedShown(page).map(({ removal }) => removal),
   ...memberRemovals(page),
 ];
@@ -193,13 +197,9 @@ export const accountRowsOn = (page: PageHeld): readonly RowPlayed[] =>
 function rowPlayed(shown: AccountRowShown): readonly RowPlayed[] {
   switch (shown.name) {
     case "credits":
-      return shown.money.buying === null ? [] : [{ row: shown.name, holds: buyTaps(shown.money.buying) }];
+      return shown.opens ? [{ row: shown.name, holds: creditsTaps(shown.money) }] : [];
     case "receipt":
       return [{ row: shown.name, holds: [] }];
-    case "refund": {
-      const { ready, refundable } = shown.refund;
-      return [{ row: shown.name, holds: when(ready && refundable !== null, tap("Refund", { kind: "refund_tapped" })) }];
-    }
     case "sign_out":
       return [];
     case "remembered":
@@ -211,6 +211,11 @@ function rowPlayed(shown: AccountRowShown): readonly RowPlayed[] {
 
 const buyTaps = ({ offers }: BuyingShown): readonly Tap[] =>
   offers.map(({ pays }, offer) => tap(`Buy Credits for ${pays}`, { kind: "buy_tapped", offer }));
+
+const creditsTaps = ({ buying, refund }: MoneyShown): readonly Tap[] => [
+  ...(buying === null ? [] : buyTaps(buying)),
+  ...removalTaps(refundsOn(refund)),
+];
 
 const deletionTaps = ({ ready, whichIsYou }: DeletionShown): readonly Tap[] =>
   ready

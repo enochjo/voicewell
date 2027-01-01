@@ -38,8 +38,7 @@ function startWaitsFor(page: PageHeld): string | null {
     [button?.kind === "start" && !button.ready && (mayStart || account === null), "Start session"],
     [newGroupShown(naming)?.making === true, "a new Group"],
     [account?.deletion?.ready === false, "Delete Account"],
-    [account?.money?.refund?.ready === false, "Refund"],
-    [removalsOn(page).some(({ stage }) => stage === "asking"), "a removal"],
+    [removalsOn(page).some(({ stage }) => stage === "asking"), "a removal or refund"],
     [mayChooseModels && speechModelsShown(page) === null, "the Models they can choose"],
   ] as const;
   return waits.find(([isWaitedFor]) => isWaitedFor)?.[1] ?? null;

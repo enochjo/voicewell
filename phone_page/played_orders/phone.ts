@@ -20,6 +20,7 @@ export interface PhoneNow {
   readonly toldBySession: readonly BubbleRead[] | null;
   readonly namesHeard: number;
   readonly checkoutIsBlank: boolean;
+  readonly refundsAsked: number;
   readonly shutBeforeAnEnd: boolean;
 }
 
@@ -62,6 +63,7 @@ export class PlayedPhone {
   #kept: string;
   #starts = 0;
   #checkoutIsBlank = false;
+  #refundsAsked = 0;
   #links: readonly Extract<Effect, { readonly kind: "copy" | "share" }>[] = [];
 
   constructor(opening: Opening, desk: PlayedFrontDesk, watched: Watched) {
@@ -86,6 +88,7 @@ export class PlayedPhone {
       toldBySession,
       namesHeard,
       checkoutIsBlank: this.#checkoutIsBlank,
+      refundsAsked: this.#refundsAsked,
       shutBeforeAnEnd: this.#asks.shutBeforeAnEnd,
     };
   }
@@ -123,6 +126,7 @@ export class PlayedPhone {
     this.#connections.letGo("text");
     this.#links = [];
     this.#checkoutIsBlank = false;
+    this.#refundsAsked = 0;
     this.#take(this.#opened());
     this.#watched.seesOpenedAgain({ before, now: this.#page });
   }
@@ -138,6 +142,7 @@ export class PlayedPhone {
     switch (effect.kind) {
       case "ask_front_desk":
         this.#checkoutIsBlank ||= effect.asked.kind === "buy";
+        this.#refundsAsked += effect.asked.kind === "refund" ? 1 : 0;
         this.#asks.ask(effect);
         return;
       case "later":

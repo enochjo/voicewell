@@ -2,8 +2,8 @@ import type { Group, ModelSize, VoiceInGroup } from "../wire/front_desk_asks";
 import type { HostKey } from "../wire/keys";
 import type { LanguageCode, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
-import type { AccountRow, MenuRow, Removable, StartOpen } from "./place";
-import type { ModelKind } from "./sign_in";
+import type { AccountRow, MenuRow, StartOpen } from "./place";
+import type { ModelKind, Removable } from "./sign_in";
 
 export type Connection = "text" | "audio";
 
@@ -16,7 +16,6 @@ export type PlaceHappening =
   | Answered
   | LanguageHappening
   | StartHappening
-  | RemovalHappening
   | JoiningHappening
   | MicHappening
   | ConversationHappening
@@ -97,11 +96,11 @@ export type SignInHappening =
   | { readonly kind: "google_again_tapped" }
   | { readonly kind: "google_signed_in"; readonly idToken: string }
   | { readonly kind: "sign_out_tapped" }
+  | RemovalHappening
   | AccountHappening;
 
 export type AccountHappening =
   | { readonly kind: "buy_tapped"; readonly offer: number }
-  | { readonly kind: "refund_tapped" }
   | { readonly kind: "delete_account_tapped" }
   | { readonly kind: "own_voice_tapped"; readonly voice: VoiceInGroup }
   | GroupChosen

@@ -1,8 +1,7 @@
-import { type PageHeld, pageIn, placeIn } from "./held";
+import { type PageHeld, pageIn } from "./held";
 import { type NameShown, removalShown } from "./removal";
 
 export function rememberedShown(page: PageHeld): readonly NameShown[] {
-  const place = placeIn(page, "start");
   const { signIn } = pageIn(page);
   if (signIn.kind !== "signed_in") {
     return [];
@@ -12,6 +11,6 @@ export function rememberedShown(page: PageHeld): readonly NameShown[] {
     .map((voice) => ({
       id: voice.id,
       name: voice.name,
-      removal: removalShown(place, { kind: "delete_voice", voice }),
+      removal: removalShown(signIn, { kind: "delete_voice", voice }),
     }));
 }

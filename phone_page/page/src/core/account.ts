@@ -14,6 +14,7 @@ import {
   whichIsYou,
 } from "./own_voices";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
+import { putBack, type RemovalShown, removalShown, removalStillMeant } from "./removal";
 import type { Account, RowAsk, SignedIn, SignInState } from "./sign_in";
 import { askingForSpeechModels, sizeChosen, speechModelsTold } from "./speech_models";
 import type { SignInAnswers, SignInHandlers, SignInStep } from "./step";
@@ -22,10 +23,6 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
   buy_tapped: signedIn((account, { offer }) => ({
     signIn: { ...account, buyNote: null },
     effects: [asking({ kind: "buy", sign_in: account.sign_in, offer })],
-  })),
-  refund_tapped: signedIn((account) => ({
-    signIn: { ...account, refund: "asking" },
-    effects: [asking({ kind: "refund", sign_in: account.sign_in })],
   })),
   delete_account_tapped: signedIn(deletingOnceTapsAreKept),
   own_voice_tapped: signedIn((account, { voice }) => ownVoiceTapped(account, voice)),
@@ -57,8 +54,8 @@ export const accountAnswers: SignInAnswers<
       ? { signIn: { ...account, buyNote: "Buying couldn't start. Try again." }, effects: [{ kind: "close_checkout" }] }
       : { signIn: account, effects: [{ kind: "open_checkout", address: answer.address }] },
   ),
-  refund: rowAnswered("refund"),
-  delete_account: rowAnswered("deletion"),
+  refund: signedIn((account, answer) => rowAnswered({ ...account, removal: null }, "refund", answer)),
+  delete_account: signedIn((account, answer) => rowAnswered(account, "deletion", answer)),
   remove_member: removalAnswered(),
   delete_voice: removalAnswered(),
   say_whose_voice: signedIn((account, answer, { asked }) => {
@@ -91,22 +88,29 @@ function signedIn<Rest extends readonly unknown[]>(
   };
 }
 
-function rowAnswered(row: "refund" | "deletion") {
-  return signedIn((account, answer: AccountShown | EndSessionFirst | null): SignInStep => {
-    switch (answer?.kind) {
-      case undefined:
-        return { signIn: { ...account, [row]: "unreached" }, effects: [askingAccount(account.sign_in)] };
-      case "end_session_first":
-        return { signIn: { ...account, [row]: "hosting" }, effects: [] };
-      case "account_shown":
-        return accountTold({ ...account, [row]: null }, answer);
-    }
-  });
+function rowAnswered(
+  account: SignedIn,
+  row: "refund" | "deletion",
+  answer: AccountShown | EndSessionFirst | null,
+): SignInStep {
+  switch (answer?.kind) {
+    case undefined:
+      return { signIn: { ...account, [row]: "unreached" }, effects: [askingAccount(account.sign_in)] };
+    case "end_session_first":
+      return { signIn: { ...account, [row]: "hosting" }, effects: [] };
+    case "account_shown":
+      return accountTold({ ...account, [row]: null }, answer);
+  }
 }
 
 function removalAnswered() {
   return signedIn((account, answer: AccountShown | null) =>
-    answer === null ? { signIn: account, effects: [askingAccount(account.sign_in)] } : accountTold(account, answer),
+    answer === null
+      ? {
+          signIn: { ...account, removal: account.removal && { ...account.removal, stage: "unreached" } },
+          effects: [askingAccount(account.sign_in)],
+        }
+      : accountTold({ ...account, removal: null }, answer),
   );
 }
 
@@ -121,6 +125,7 @@ export function accountTold(signIn: SignInState, answer: AccountShown): SignInSt
       speechModels: signIn.speechModels,
       offered: before?.offered ?? null,
       buyNote: null,
+      removal: removalStillMeant(before, answer),
       refund: before?.refund ?? null,
       deletion: before?.deletion ?? null,
       ownTaps: before === null ? [] : tapsStillThere(before, answer.voices),
@@ -137,12 +142,12 @@ export function askedAgain(signIn: SignInState): SignInStep {
   if (signIn.kind !== "signed_in") {
     return { signIn, effects: [] };
   }
-  const { refund, deletion } = signIn;
   return {
     signIn: {
       ...signIn,
-      refund: unread(refund),
-      deletion: isGoing(signIn) ? deletion : null,
+      removal: putBack(signIn),
+      refund: null,
+      deletion: isGoing(signIn) ? signIn.deletion : null,
       newGroup: unread(signIn.newGroup),
     },
     effects: [askingAccount(signIn.sign_in)],
@@ -153,7 +158,7 @@ export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 
-function refundSays(refund: RowAsk, { refundable, refunded, refund_days }: Money): string | null {
+function refundSays(refund: Account["refund"], { refundable, refunded, refund_days }: Money): string | null {
   const wasMade = refund === null || (refund === "unreached" && refundable === null);
   return refunded !== null && wasMade
     ? `${refunded} refunded. It can take up to ${refund_days} days.`
@@ -197,9 +202,8 @@ export interface BuyingShown {
 }
 
 export interface RefundShown {
-  readonly refundable: string | null;
   readonly says: string | null;
-  readonly ready: boolean;
+  readonly button: RemovalShown | null;
 }
 
 export function latestReceiptShown(page: PageHeld, time: TimeShown): ReceiptShown | null {
@@ -260,6 +264,9 @@ export function moneyShown(signIn: SignInState): MoneyShown | null {
     refund:
       refundable === null && refunded === null
         ? null
-        : { refundable, says: refundSays(refund, money), ready: refund !== "asking" },
+        : {
+            says: refundSays(refund, money),
+            button: refundable === null ? null : removalShown(signIn, { kind: "refund", amount: refundable }),
+          },
   };
 }

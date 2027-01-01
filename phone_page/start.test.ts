@@ -108,7 +108,7 @@ describe("Start's panel", () => {
     const groups = tapped(page, "groups").page;
     const languages = tapped(groups, "languages").page;
     const account = tapped(page, "account").page;
-    const refund = tappedRow(tappedRow(account, "credits").page, "refund").page;
+    const receipt = tappedRow(tappedRow(account, "credits").page, "receipt").page;
     const made = answered(
       { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
       { kind: "group_made", group: { kind: "group", id: groupId(3), name: "Choir" } },
@@ -119,9 +119,9 @@ describe("Start's panel", () => {
     const chosen = pageAfter(languages, { kind: "speaks_chosen", language: "kor_Hang" }).page;
     expect([startShown(chosen).speaks, openShown(chosen).panel]).toEqual(["한국어", null]);
     expect(openShown(pageAfter(account, made).page).panel).toBe("account");
-    expect(openShown(refund)).toMatchObject({ panel: "account", row: "refund" });
-    expect(openShown(tappedRow(refund, "refund").page)).toMatchObject({ panel: "account", row: null });
-    expect(openShown(pageAfter(refund, { kind: "sign_out_tapped" }).page).panel).toBeNull();
+    expect(openShown(receipt)).toMatchObject({ panel: "account", row: "receipt" });
+    expect(openShown(tappedRow(receipt, "receipt").page)).toMatchObject({ panel: "account", row: null });
+    expect(openShown(pageAfter(receipt, { kind: "sign_out_tapped" }).page).panel).toBeNull();
     const groupOpenAfter = (...panels: readonly StartOpen[]) =>
       startShown(
         panels.reduce<PageHeld>((soFar, opens) => pageAfter(soFar, { kind: "panel_tapped", opens }).page, samsPage()),
@@ -280,6 +280,7 @@ describe("Signing out", () => {
   test("a page signed out on another phone offers to sign in again, wherever it finds out", () => {
     const signedInPage = samsPage();
     const onceTapped = (happening: Happening) => pageAfter(signedInPage, happening);
+    const refundTap = { kind: "removal_tapped", of: { kind: "refund", amount: "$8.47" } } as const;
     const signInAgain = { kind: "google", clientId: "client-1", stage: "offered" };
     const asks = [
       [onceTapped({ kind: "panel_tapped", opens: "account" }), seeAccount],
@@ -287,7 +288,7 @@ describe("Signing out", () => {
         onceTapped({ kind: "group_named", name: "Choir" }),
         { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
       ],
-      [onceTapped({ kind: "refund_tapped" }), { kind: "refund", sign_in: SAMS_SIGN_IN }],
+      [pageAfter(onceTapped(refundTap).page, refundTap), { kind: "refund", sign_in: SAMS_SIGN_IN }],
       [onceTapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 0 }],
       [hostStarting(), start],
     ] as const;
