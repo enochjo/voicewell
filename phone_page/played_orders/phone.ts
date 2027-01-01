@@ -26,6 +26,7 @@ export interface JustHappened {
   readonly before: PageHeld;
   readonly happening: Happening;
   readonly effects: readonly Effect[];
+  readonly at: number;
   readonly phone: PhoneNow;
 }
 
@@ -118,7 +119,7 @@ export class PlayedPhone {
     const before = this.#page;
     const step = pageAfter(before, happening);
     this.#take(step);
-    this.#watched.sees({ before, happening, effects: step.effects, phone: this.now });
+    this.#watched.sees({ before, happening, effects: step.effects, at: this.#asks.now, phone: this.now });
   };
 
   #opened(): PageStep {
@@ -181,7 +182,7 @@ export class PlayedPhone {
 
   #taps(): readonly Possible[] {
     const newKey = named<HostKey>(`host-key-${this.#starts + 1}`);
-    const taps = tapsOn({ page: this.#page, address: this.#address, newKey, now: this.#asks.now });
+    const taps = tapsOn({ page: this.#page, newKey, now: this.#asks.now });
     const isGooglesShown = taps.some(({ happenings }) => happenings.some(({ kind }) => kind === "google_signed_in"));
     const fails = may({ sort: "Google's button fails", says: "Google's button doesn't load" }, () =>
       this.#happened({ kind: "google_button_failed" }),

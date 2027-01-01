@@ -1,8 +1,7 @@
 import { Fragment, type Ref, useRef } from "react";
 import { accountShown, type BuyingShown, type DeletionShown, type MoneyShown, type RefundShown } from "../core/account";
 import { type AccountRowShown, accountRowsShown } from "../core/account_rows";
-import type { Happening } from "../core/happening";
-import type { PageHeld } from "../core/held";
+import type { MenuRowShown } from "../core/menu";
 import type { ReceiptShown } from "../core/receipt";
 import type { NameShown, RemovalShown } from "../core/removal";
 import type { OpenShown, StartShown } from "../core/start";
@@ -133,7 +132,7 @@ function rememberedRow(people: readonly NameShown[]): RowShown<"remembered"> {
 
 function Deletion({
   open,
-  deletion: { line, note, ready, whichIsYou },
+  deletion: { line, refundable, note, ready, whichIsYou },
 }: {
   readonly open: boolean;
   readonly deletion: DeletionShown;
@@ -145,7 +144,7 @@ function Deletion({
     <div ref={says}>
       <RowSays line={line} note={note}>
         {whichIsYou.length === 0 ? null : <WhichIsYou groups={whichIsYou} ready={ready} />}
-        <DangerButton onClick={ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
+        <DangerButton onClick={ready ? () => happened({ kind: "delete_account_tapped", refundable }) : null}>
           Delete Account
         </DangerButton>
       </RowSays>
@@ -183,17 +182,15 @@ function WhichIsYou({ groups, ready }: { readonly groups: DeletionShown["whichIs
   );
 }
 
-export function creditsRow(page: PageHeld, tapped: Happening): readonly RowShown<"credits">[] {
-  const money = accountShown(page)?.money ?? null;
-  if (money === null) {
-    return [];
-  }
-  const { buying } = money;
-  return [creditsRowOf(money, buying === null ? null : { tapped, opens: <BuyCredits buying={buying} /> })];
+export function creditsRow(row: Extract<MenuRowShown, { readonly name: "credits" }>): RowShown<"credits"> {
+  return creditsRowOf(
+    row,
+    row.tapped === null ? null : { tapped: row.tapped, opens: <BuyCredits buying={row.buying} /> },
+  );
 }
 
 function creditsRowOf(
-  { credits }: MoneyShown,
+  { credits }: Pick<MoneyShown, "credits">,
   opening: Pick<TappableRow<"credits">, "tapped" | "opens"> | null,
 ): RowShown<"credits"> {
   const says = { name: "credits", icon: <CreditsIcon />, label: "Credits", end: credits } as const;

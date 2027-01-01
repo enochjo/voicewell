@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { inviteShown } from "./page/src/core/invitation";
 import { keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
 import { startShown } from "./page/src/core/start";
@@ -32,7 +33,6 @@ import {
   hostsWayIn,
   INVITE_LINK,
   invitedOn,
-  inviteOn,
   isOver,
   letIn,
   letInAgain,
@@ -67,7 +67,7 @@ describe("Joining a session", () => {
       keeping({ key: HOST_KEY, lastStart: { group: trial, speaks: "eng_Latn", speechModels: null } }),
       asking(start),
     ]);
-    expect(begun.effects).toMatchObject([keeping({ key: HOST_KEY }), asking(followAsHost), { kind: "later" }]);
+    expect(begun.effects).toMatchObject([keeping({ key: HOST_KEY }), asking(followAsHost)]);
     expect(sentIn.effects).toEqual([connecting(HOST_KEY)]);
     expect(ready.effects).toEqual([tellingLanguage("eng_Latn")]);
     expect(startUpShown(ready.page, 0)).toMatchObject({ kind: "ready" });
@@ -142,7 +142,7 @@ describe("Coming late or again", () => {
 
     expect(opened(FRONT_DESK, ["en-GB"], kept).effects).toContainEqual(asking(followAsHost));
     expect(startUpShown(waiting, 60)).toEqual(startUpShown(before, 60));
-    expect(inviteOn(waiting).link).toBe(INVITE_LINK);
+    expect(inviteShown(waiting).link).toBe(INVITE_LINK);
     expect(progressed(waiting, hostsWayIn).effects).toEqual([connecting(HOST_KEY)]);
     expect(startShown(over.page)).toMatchObject({ problem: null, button: { ready: true } });
   });
@@ -178,7 +178,6 @@ describe("Losing the connection", () => {
       { kind: "let_go", connection: "text" },
       { kind: "let_go", connection: "audio" },
       asking(followAsGuest, 2),
-      expect.objectContaining({ kind: "later" }),
     ]);
     expect(notYet.effects).toEqual([asking(followAsGuest, 2)]);
     for (const { page } of [away, notYet, sentIn, again]) {

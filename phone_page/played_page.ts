@@ -4,10 +4,9 @@ import { endedShown } from "./page/src/core/ending";
 import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_desk";
 import type { Happening } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
-import { inviteShown } from "./page/src/core/invitation";
 import { pageShown } from "./page/src/core/joining";
 import { type Kept, keeping, keptAfter } from "./page/src/core/kept";
-import { membershipShown } from "./page/src/core/membership";
+import type { MembershipShown } from "./page/src/core/membership";
 import { menuShown } from "./page/src/core/menu";
 import type { ProblemShown } from "./page/src/core/problems";
 import { sessionShown } from "./page/src/core/session";
@@ -214,6 +213,13 @@ function afterAll(page: PageHeld, happenings: readonly Happening[]): PageStep {
   );
 }
 
+export function onceWaited(page: PageHeld, { effects }: PageStep): PageHeld {
+  return afterAll(
+    page,
+    effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : [])),
+  ).page;
+}
+
 export function told(page: PageHeld, messages: readonly object[]): PageStep {
   return afterAll(
     page,
@@ -245,9 +251,10 @@ export function invitedOn(page: PageHeld) {
   return shown.kind === "invited" ? shown.invited : null;
 }
 
-export const inviteOn = (page: PageHeld): ReturnType<typeof inviteShown> => inviteShown(page, FRONT_DESK);
-export const memberOn = (page: PageHeld): ReturnType<typeof membershipShown> =>
-  menuShown(page) === null ? null : membershipShown(page);
+export const memberOn = (page: PageHeld): MembershipShown | null =>
+  menuShown(page)
+    ?.rows.flat()
+    .find((row) => row.name === "member")?.membership ?? null;
 
 export const coveredOn = (page: PageHeld) => sessionShown(page).covered;
 

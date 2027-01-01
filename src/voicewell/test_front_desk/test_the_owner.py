@@ -102,7 +102,7 @@ async def test_a_lost_disk_loses_at_most_a_minute_and_a_copy_that_cant_be_made_s
 ) -> None:
     v.shelf.unreachable = True
     host = await v.host()
-    await buys(v, host, 1, fee_cents=59)
+    await buys(v, host, 1)
     await host.starts(FIRST)
     await v.until(3)
     v.sessions[0].ends()
@@ -119,7 +119,7 @@ async def test_a_lost_disk_loses_at_most_a_minute_and_a_copy_that_cant_be_made_s
     v.shelf.unreachable = False
     await v.opens()
     account = await host.account()
-    assert (money_in(account).credits, money_in(account).refundable) == ("$13.44", "$8.47")
+    assert (money_in(account).credits, money_in(account).refundable) == ("$14.97", "$10.00")
     assert [receipt.total for receipt in money_in(account).receipts] == ["$0.03"]
 
 
@@ -128,9 +128,9 @@ async def test_a_database_that_cant_be_read_for_a_while_stops_neither_its_copies
     v: Voicewell, tmp_path: Path
 ) -> None:
     page = await v.signed_in("Sam")
-    await buys(v, page, 1, fee_cents=59)
+    await buys(v, page, 1)
     v.stripe.goes_out_of_reach()
-    await page.refunds("$8.47")
+    await page.refunds("$10.00")
     await v.passes(minutes=2)
     v.stripe.answers_again()
     copied = v.shelf.kept_at("")
@@ -147,7 +147,7 @@ async def test_a_database_that_cant_be_read_for_a_while_stops_neither_its_copies
         disk.execute("UPDATE accounts SET name = 'Samuel'")
 
     await v.passes(minutes=61)
-    assert v.stripe.refunds == {"pi_1": [847]}
+    assert v.stripe.refunds == {"pi_1": [1000]}
     assert v.shelf.kept_at("") != copied
 
 
@@ -191,16 +191,16 @@ async def test_a_refund_made_just_before_the_disk_was_lost_isnt_made_again(
     v: Voicewell, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     ann = await v.host("Ann", gift="0.01")
-    await buys(v, ann, 1, fee_cents=59)
+    await buys(v, ann, 1)
     await v.until(5)
     last_copy = dict(v.shelf.files)
-    await ann.refunds("$8.47")
+    await ann.refunds("$10.00")
     await v.until(5, seconds=30)
-    assert v.stripe.refunds == {"pi_1": [847]}
+    assert v.stripe.refunds == {"pi_1": [1000]}
     await goes_on_from(last_copy, v, disk=tmp_path_factory.mktemp("new-disk"))
 
-    again = await ann.refunds("$8.47")
+    again = await ann.refunds("$10.00")
     await v.passes(minutes=1)
     assert isinstance(again, page_asks.AccountShown)
     assert money_in(again).credits == "$0.01"
-    assert v.stripe.refunds == {"pi_1": [847]}
+    assert v.stripe.refunds == {"pi_1": [1000]}

@@ -3,7 +3,7 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import NewType, Protocol
+from typing import NewType, Protocol, overload
 
 from starlette.requests import Request
 from starlette.responses import Response
@@ -36,6 +36,7 @@ __all__ = [
     "VoiceChange",
     "VoiceForgotten",
     "VoiceId",
+    "VoicesAsRead",
     "keep_calling_in",
     "secret_header",
     "what_stands",
@@ -187,13 +188,37 @@ def what_stands(kept: KeptVoice | VoiceForgotten | None, change: VoiceChange) ->
         return kept
     match change:
         case KeepVoice(voice, version):
-            if kept is not None and (voice == kept.voice or version != kept.version):
+            if kept is not None and version != kept.version:
                 return kept
             return KeptVoice(voice, (version or 0) + 1)
         case ForgetVoice(_, version):
             if kept is not None and version not in (None, kept.version):
                 return kept
             return VoiceForgotten()
+
+
+class VoicesAsRead:
+    def __init__(self) -> None:
+        self._versions: dict[VoiceId, int] = {}
+
+    @overload
+    def reads(self, voice_id: VoiceId, stands: KeptVoice) -> EnrolledVoice: ...
+
+    @overload
+    def reads(self, voice_id: VoiceId, stands: KeptVoice | VoiceForgotten) -> EnrolledVoice | VoiceForgotten: ...
+
+    def reads(self, voice_id: VoiceId, stands: KeptVoice | VoiceForgotten) -> EnrolledVoice | VoiceForgotten:
+        if isinstance(stands, VoiceForgotten):
+            self._versions.pop(voice_id, None)
+            return stands
+        self._versions[voice_id] = stands.version
+        return stands.voice
+
+    def keeps(self, voice: EnrolledVoice) -> KeepVoice:
+        return KeepVoice(voice, self._versions.get(voice.id))
+
+    def forgets(self, voice_id: VoiceId) -> ForgetVoice:
+        return ForgetVoice(voice_id, self._versions.get(voice_id))
 
 
 type FromSession = SessionNow | ReadVoices | VoiceChange

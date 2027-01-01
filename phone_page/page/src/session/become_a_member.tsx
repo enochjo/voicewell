@@ -1,15 +1,9 @@
-import type { PageHeld } from "../core/held";
-import { type MembershipShown, membershipShown } from "../core/membership";
+import type { MembershipShown } from "../core/membership";
 import { GoogleButton, MainButton } from "../parts/parts";
 import { RowSays } from "../parts/rows";
 import { usePage } from "../world/page_given";
 
-export function BecomeAMember({ page }: { readonly page: PageHeld }) {
-  const shown = membershipShown(page);
-  if (shown === null) {
-    return null;
-  }
-  const { offer, note, button } = shown;
+export function BecomeAMember({ membership: { offer, note, button } }: { readonly membership: MembershipShown }) {
   return (
     <RowSays line={offer} note={note}>
       {button === null ? null : <Button button={button} />}

@@ -2,33 +2,33 @@ owner opens /
 owner taps Continue with a fake Google
 owner taps Account, $5.00
 owner taps Credits $5.00
-owner sees After Stripe's fee and Voicewell's 10%
+owner sees Prices include a 20% fee, which isn't refunded.
 owner pictures 1-offers
-owner taps $10 gets $8.47
+owner taps $12 gets $10
 owner turns to the new tab
 owner sees A fake Stripe
 owner taps Back
 owner sees Nothing was paid
 owner pictures 1-not-paid
 owner closes the tab
-owner taps $10 gets $8.47
+owner taps $12 gets $10
 owner turns to the new tab
 owner taps Pay
 owner sees Payment made
 owner pictures 1-paid
 owner closes the tab
-owner sees Refund $8.47
+owner sees Refund $10.00
 owner pictures 1-refund-offered
-owner taps Refund $8.47
-owner sees Confirm refund of $8.47
+owner taps Refund $10.00
+owner sees Confirm refund of $10.00
 owner pictures 1-refund-second-tap
 owner runs accounts
-owner taps Credits $13.47
-owner taps Credits $13.47
-owner sees Refund $8.47
-owner taps Refund $8.47
-owner taps Confirm refund of $8.47
-owner sees $8.47 refunded
+owner taps Credits $15.00
+owner taps Credits $15.00
+owner sees Refund $10.00
+owner taps Refund $10.00
+owner taps Confirm refund of $10.00
+owner sees $10.00 refunded
 owner pictures 1-refunded
 owner runs accounts
 jon opens /

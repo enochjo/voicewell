@@ -10,6 +10,7 @@ from voicewell.front_desk.main import assembled
 from voicewell.front_desk.website import asks
 from voicewell.hosting.groups import AccountId, Group, Groups
 from voicewell.hosting.page_asks import START_SESSION, StartSession
+from voicewell.session.messages import EndSession
 from voicewell.shared.desk_link import KeepVoice
 from voicewell.shared.wire import written
 from voicewell.test_front_desk.evening import ANN, BOB, Voicewell, a_key, buys, google_account
@@ -40,8 +41,9 @@ async def voicewell_stream(v: Voicewell) -> Host:
     groups = assembled(v.outside).groups
     groups.join(idas.account, trial.id)
     sams_other.group = ida.group = trial
-    v.owner_runs("gift", google_account("Ida").email, "5", "to host with")
-    await buys(v, sam, 0, fee_cents=45)
+    for host in ("Sam", "Ida"):
+        v.owner_runs("gift", google_account(host).email, "5", "to host with")
+    await buys(v, sam, 0)
     idas_key = a_key("Ida's")
 
     async def says_bob_is_hers() -> None:
@@ -53,7 +55,7 @@ async def voicewell_stream(v: Voicewell) -> Host:
         "their other phone starts a session with Trial": lambda: sams_other.starts(a_key("their other phone's")),
         "Ida removes them from Trial": lambda: ida.removes(sams),
         "Ida says the voice of Bob is hers": says_bob_is_hers,
-        "Stripe says they paid for $8 of Credits": lambda: buys(v, sam, 1, fee_cents=59),
+        "Stripe says they paid for $10 of Credits": lambda: buys(v, sam, 1),
     }
     for who in ("this phone", "Ida"):
         happenings |= {
@@ -85,8 +87,16 @@ def someones_own_machine(voicewell: ServedAtHome, web: httpx2.AsyncClient) -> Ho
         start = StartSession(machine.secret, trial.id, a_key("their other phone's"), None)
         await answer(START_SESSION.path, body=written(start))
 
+    async def is_ended_in_the_room() -> None:
+        async with voicewell.someone("this phone").joins(a_key("<their key>"), language="eng_Latn") as phone:
+            await phone.says(EndSession())
+            await phone.sees_it_end()
+
     return Host(
         {"<Sam's sign-in>": machine.secret, **_with_their_voices(machine.groups, trial=trial, book_club=book_club)},
-        {"their other phone starts a session with Trial": other_phone_starts},
+        {
+            "their other phone starts a session with Trial": other_phone_starts,
+            "the session of this phone is ended elsewhere": is_ended_in_the_room,
+        },
         answer,
     )

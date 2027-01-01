@@ -8,7 +8,7 @@ const host: Cast = {
   address: FRONT_DESK,
   languages: ["en-GB"],
   kept: { signIn: SAMS_SIGN_IN },
-  desk: { isOwnMachine: false, isTranslated: true },
+  desk: { isOwnMachine: false, isTranslated: true, sellsCredits: true },
   begins: [],
   orders: 600,
 };
@@ -26,6 +26,13 @@ const hostInSession: Cast = {
     "the session lets them in",
   ],
   orders: 600,
+};
+const hostWhoMayNotBuy: Cast = {
+  ...hostInSession,
+  who: "A Host who may not buy Credits, in a session",
+  begins: [...hostInSession.begins, "they tap Join session", "they tap the Menu's tab"],
+  desk: { ...host.desk, sellsCredits: false },
+  orders: 200,
 };
 const guest: Cast = {
   ...host,
@@ -76,9 +83,15 @@ const buyingDuringARefund: Cast = {
     "they tap the row credits",
     "they tap Refund $5.00",
     "they tap the red Confirm refund of $5.00",
-    "Stripe says they paid for $8 of Credits",
+    "Stripe says they paid for $10 of Credits",
     "see account: shown",
   ],
+  orders: 200,
+};
+const buyingDuringADeletion: Cast = {
+  ...atTheirAccount,
+  who: "Someone who buys Credits while the deletion of their Account waits for a tap to be kept",
+  begins: [...atTheirAccount.begins, "they tap the red Delete Account", "Stripe says they paid for $10 of Credits"],
   orders: 200,
 };
 const cancellingEarly: Cast = {
@@ -140,7 +153,7 @@ const guestOfOwnMachine: Cast = {
   ...guest,
   who: "A Guest of someone's own machine, in a session",
   begins: ["see account: they are signed out", IDA_STARTS, ...JOINED],
-  desk: { isOwnMachine: true, isTranslated: false },
+  desk: { isOwnMachine: true, isTranslated: false, sellsCredits: false },
   orders: 300,
 };
 const hostOfOwnMachine: Cast = {
@@ -148,7 +161,7 @@ const hostOfOwnMachine: Cast = {
   who: "The Host of their own machine",
   address: `${FRONT_DESK}#host=${SAMS_SIGN_IN}`,
   kept: {},
-  desk: { isOwnMachine: true, isTranslated: false },
+  desk: { isOwnMachine: true, isTranslated: false, sellsCredits: false },
   orders: 400,
 };
 
@@ -159,6 +172,7 @@ export const CASTS = [
   atTheirAccount,
   amongThoseRemembered,
   buyingDuringARefund,
+  buyingDuringADeletion,
   cancellingEarly,
   makingAGroup,
   guest,
@@ -167,4 +181,5 @@ export const CASTS = [
   guestSignedInAgain,
   hostOfOwnMachine,
   guestOfOwnMachine,
+  hostWhoMayNotBuy,
 ];

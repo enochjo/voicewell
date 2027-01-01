@@ -23,7 +23,7 @@ KOREAN: LanguageCode = "kor_Hang"
 _ENGLISH: LanguageCode = "eng_Latn"
 _CARD = CardWithoutDisk("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
-_BOUGHT = Decimal("8.47")
+_BOUGHT = Decimal("10.00")
 
 
 async def opens(voicewell: OnPhones, phone: HeldPhone, page: str) -> None:

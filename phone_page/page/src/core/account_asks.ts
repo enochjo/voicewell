@@ -1,8 +1,8 @@
-import type { AccountShown, SignInMark } from "../wire/front_desk_asks";
-import { type AnsweredTo, type AskEffect, asking } from "./front_desk";
+import type { AccountShown, EndSessionFirst, RefundableChanged, SignInMark } from "../wire/front_desk_asks";
+import { type AnsweredTo, ASKED_AGAIN_AFTER_SECONDS, type AskEffect, asking, askingLater } from "./front_desk";
 import type { AccountAskHappening } from "./happening";
 import { keeping } from "./kept";
-import { type AccountAnswered, newsIn, newsOfGroupMade } from "./overtaken";
+import { type AccountAnswered, isNewerAskOut, newsIn, newsOfGroupMade } from "./overtaken";
 import {
   deletingOnceTapsAreKept,
   isGoing,
@@ -12,7 +12,7 @@ import {
   tapUnanswered,
 } from "./own_voices";
 import { allPutBack, refundStillMeant, removalAnswered, removalTapped, stillAsked } from "./removal";
-import { type AccountAsks, asksChanged, type SignedIn, type SignInState } from "./sign_in";
+import { type AccountAsks, asksChanged, type RefundFailed, type SignedIn, type SignInState } from "./sign_in";
 import { askingForSpeechModels } from "./speech_models";
 import { type SignInAnswers, type SignInHandlers, type SignInStep, signedIn } from "./step";
 
@@ -31,7 +31,7 @@ export function accountTold(
   to: AccountAnswered,
 ): SignInStep & { readonly signIn: SignedIn } {
   const before = signIn.kind === "signed_in" ? signIn : null;
-  const { facts, isOvertaken } = newsIn(before, answer, to);
+  const { facts, asksAnew } = newsIn(before, answer, to);
   const { groups } = facts;
   return {
     signIn: {
@@ -46,9 +46,24 @@ export function accountTold(
     effects: [
       keeping({ signIn: answer.sign_in }),
       ...(before === null ? [askingForSpeechModels(answer)] : []),
-      ...(isOvertaken ? [askingAccount(answer.sign_in)] : []),
+      ...(asksAnew ? [askingAccount(answer.sign_in)] : []),
     ],
   };
+}
+
+export function accountSeen(
+  signIn: SignInState,
+  answer: AccountShown | null,
+  to: AnsweredTo<"see_account">,
+): SignInStep {
+  if (answer !== null) {
+    return accountTold(signIn, answer, to);
+  }
+  const effects = [askingLater(to.asked, ASKED_AGAIN_AFTER_SECONDS)];
+  if (signIn.kind !== "signed_in") {
+    return { signIn, effects };
+  }
+  return isNewerAskOut(signIn, to) ? { signIn, effects: [] } : { signIn: { ...signIn, askedAnewAt: to.at }, effects };
 }
 
 function asksOnceTold(asks: AccountAsks, { money, voices }: Pick<AccountShown, "money" | "voices">): AccountAsks {
@@ -95,7 +110,7 @@ export const askHandlers: SignInHandlers<AccountAskHappening> = {
     signIn: signIn.kind === "signed_in" ? asksChanged(signIn, allPutBack(signIn.asks)) : signIn,
     effects: [],
   }),
-  delete_account_tapped: signedIn(deletingOnceTapsAreKept),
+  delete_account_tapped: signedIn((account, { refundable }) => deletingOnceTapsAreKept(account, refundable)),
   own_voice_tapped: signedIn((account, { voice }) => ownVoiceTapped(account, voice)),
   group_named: signedIn((account, { name }) => {
     if (name.trim() === "" || account.asks.newGroup === "asking") {
@@ -123,26 +138,13 @@ export const askAnswers: SignInAnswers<
           effects: [askingAccount(account.sign_in)],
         },
   ),
-  refund: signedIn((account, answer, to) => {
-    switch (answer?.kind) {
-      case undefined:
-        return unreached(asksChanged(account, { refund: { stage: "offered", failed: "unreached" } }));
-      case "end_session_first":
-        return { signIn: asksChanged(account, { refund: { stage: "offered", failed: "hosting" } }), effects: [] };
-      case "account_shown":
-        return accountTold(asksChanged(account, { refund: null }), answer, to);
-      case "refundable_changed":
-        return accountTold(
-          asksChanged(account, { refund: { stage: "offered", failed: "changed" } }),
-          answer.account,
-          to,
-        );
-    }
-  }),
-  delete_account: signedIn((account, answer) =>
-    answer === null
-      ? unreached(asksChanged(account, { deletion: "unreached" }))
-      : { signIn: asksChanged(account, { deletion: "hosting" }), effects: [] },
+  refund: signedIn((account, answer, to) =>
+    answer?.kind === "account_shown"
+      ? accountTold(asksChanged(account, { refund: null }), answer, to)
+      : notRefunded(answer, to, (failed) => asksChanged(account, { refund: { stage: "offered", failed } })),
+  ),
+  delete_account: signedIn((account, answer, to) =>
+    notRefunded(answer, to, (failed) => asksChanged(account, { deletion: { stage: "offered", failed } })),
   ),
   remove_member: signedIn(hasRemoved),
   delete_voice: signedIn(hasRemoved),
@@ -155,6 +157,21 @@ export const askAnswers: SignInAnswers<
     return { signIn: next.signIn, effects: [...told.effects, ...next.effects] };
   }),
 };
+
+function notRefunded(
+  answer: RefundableChanged | EndSessionFirst | null,
+  to: AnsweredTo<"refund" | "delete_account">,
+  offeredAgain: (failed: RefundFailed) => SignedIn,
+): SignInStep {
+  switch (answer?.kind) {
+    case undefined:
+      return unreached(offeredAgain("unreached"));
+    case "end_session_first":
+      return { signIn: offeredAgain("hosting"), effects: [] };
+    case "refundable_changed":
+      return accountTold(offeredAgain("changed"), answer.account, to);
+  }
+}
 
 function hasRemoved(
   account: SignedIn,

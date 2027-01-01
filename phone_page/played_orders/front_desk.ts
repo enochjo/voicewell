@@ -16,6 +16,7 @@ type Ways = { readonly [Name in AskName]: (asked: Asked<Name>) => readonly Way<N
 export interface DeskGiven {
   readonly isOwnMachine: boolean;
   readonly isTranslated: boolean;
+  readonly sellsCredits: boolean;
 }
 
 const SIGNED_OUT = "they are signed out";
@@ -40,11 +41,13 @@ const OFFERED: SpeechModelsOffered = {
 export class PlayedFrontDesk {
   readonly sessions: SessionsHosted;
   readonly #isOwnMachine: boolean;
+  readonly #sellsCredits: boolean;
   readonly #groups: GroupsKept;
   #marks: readonly SignInMark[] = [SAMS_SIGN_IN];
   #marksGiven = 1;
   #refundable = 5;
   #refunded = 0;
+  #refundsOnDeletion: readonly (string | null)[] = [];
   readonly #creditsTold = new Map<string, number>();
 
   readonly #ways: Ways = {
@@ -102,29 +105,40 @@ export class PlayedFrontDesk {
         this.#refundable = 0;
       });
     },
-    delete_account: () =>
-      this.#owesForASession()
-        ? only("end the session first", () => ({ kind: "end_session_first" }))
-        : only("deleted", () => {
-            this.#groups.leaveAll();
-            this.#refundable = 0;
-            this.#refunded = 0;
-            this.#marks = [];
-            return this.#out;
-          }),
+    delete_account: ({ sign_in, refundable }) => {
+      if (this.#owesForASession()) {
+        return only("end the session first", () => ({ kind: "end_session_first" }));
+      }
+      if (refundable !== dollars(this.#refundable)) {
+        return only("the amount has changed", () => ({ kind: "refundable_changed", account: this.#shown(sign_in) }));
+      }
+      return only("deleted", () => {
+        this.#refundsOnDeletion = [...this.#refundsOnDeletion, dollars(this.#refundable)];
+        this.#groups.leaveAll();
+        this.#refundable = 0;
+        this.#refunded = 0;
+        this.#marks = [];
+        return this.#out;
+      });
+    },
     see_receipt: ({ host_key }) => {
       const receipt = this.sessions.receipt(host_key);
       return only(receipt.kind.replaceAll("_", " "), () => receipt);
     },
   };
 
-  constructor({ isOwnMachine, isTranslated }: DeskGiven) {
+  constructor({ isOwnMachine, isTranslated, sellsCredits }: DeskGiven) {
     this.#isOwnMachine = isOwnMachine;
+    this.#sellsCredits = sellsCredits;
     this.#groups = new GroupsKept({ hasMembers: !isOwnMachine });
     this.sessions = new SessionsHosted({
       kind: isOwnMachine ? ON_THEIR_OWN_MACHINE : ON_VOICEWELL_STREAM,
       isTranslated,
     });
+  }
+
+  get refundsOnDeletion(): readonly (string | null)[] {
+    return this.#refundsOnDeletion;
   }
 
   timesToldBy(credits: string): number {
@@ -140,8 +154,8 @@ export class PlayedFrontDesk {
     const runsOut = may({ sort: "a sign-in runs out", says: "their sign-in runs out" }, () => {
       this.#marks = [];
     });
-    const pays = may({ sort: "they bought Credits", says: "Stripe says they paid for $8 of Credits" }, () => {
-      this.#refundable += 8;
+    const pays = may({ sort: "they bought Credits", says: "Stripe says they paid for $10 of Credits" }, () => {
+      this.#refundable += 10;
     });
     return [
       ...(this.#isOwnMachine ? [] : [pays]),
@@ -210,7 +224,7 @@ export class PlayedFrontDesk {
       refundable: dollars(this.#refundable),
       refunded: dollars(this.#refunded),
       receipts: this.#refunded === 0 ? [] : [aReceipt],
-      buy_offers: [{ kind: "buy_offer", pays: "$10", gets: "$8" }],
+      buy_offers: this.#sellsCredits ? [{ kind: "buy_offer", pays: "$12", gets: "$10" }] : [],
     });
     return this.#isOwnMachine ? { ...shown, money: null } : shown;
   }

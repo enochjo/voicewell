@@ -3,7 +3,6 @@ import type { Answered } from "../page/src/core/front_desk";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
 import { pageShown } from "../page/src/core/joining";
-import { membershipShown } from "../page/src/core/membership";
 import { menuShown } from "../page/src/core/menu";
 import type { MenuRow, StartOpen } from "../page/src/core/place";
 import { sessionShown } from "../page/src/core/session";
@@ -13,13 +12,14 @@ import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/
 import type { Effect } from "../page/src/core/step";
 import type { SignInMark } from "../page/src/wire/front_desk_asks";
 import type { TurnId } from "../page/src/wire/session_messages";
+import { AccountTold, asksAnewOnce } from "./account_asks";
 import type { PlayedFrontDesk } from "./front_desk";
 import { answerTo, isAnswerTo, isTheirs, type OpensOrShuts, opensOrShuts } from "./happenings";
 import type { JustHappened, OpenedAgain, PhoneNow } from "./phone";
 import { keepsRefusals } from "./refusals";
 import { seenOn } from "./seen";
 import type { SessionsHosted } from "./sessions_hosted";
-import { accountRowsOn, buysCredits, isAtStart, languageShownOn, removalsOn } from "./taps";
+import { accountRowsOn, isAtStart, languageShownOn, removalsOn } from "./taps";
 import { waitsFor } from "./waits";
 
 export interface Broken {
@@ -40,7 +40,7 @@ function deletionGoesOn({ before, happening, phone: { page } }: JustHappened): s
     asked.kind === "say_whose_voice" &&
     answer?.kind === "account_shown" &&
     answer.voices.some(({ group, id, whose }) => group === asked.group && id === asked.voice && whose === "someones");
-  return answer === null || answer.kind === "end_session_first" || isSomeones
+  return answer === null || answer.kind === "end_session_first" || answer.kind === "refundable_changed" || isSomeones
     ? null
     : `it stopped, and says “${now.note}”`;
 }
@@ -111,10 +111,11 @@ function isChoosing(page: PageHeld): boolean {
 const isOriginalShown = (page: PageHeld, tapped: TurnId): boolean =>
   sessionShown(page).conversation?.feed.find(({ bubble: { id } }) => id === tapped)?.bubble.original?.shown ?? false;
 
+const buysCredits = (page: PageHeld): boolean => (accountShown(page)?.money?.buying ?? null) !== null;
+
 function hasMenuRow(page: PageHeld, row: MenuRow): boolean {
   const menu = menuShown(page);
-  const isEmpty = (row === "credits" && !buysCredits(page)) || (row === "member" && membershipShown(page) === null);
-  if (isEmpty) {
+  if (row === "credits" && !buysCredits(page)) {
     return false;
   }
   return menu?.out === true && menu.open === row && menu.rows.flat().some(({ name }) => name === row);
@@ -189,6 +190,21 @@ function refundsOneByOne(): (just: JustHappened) => string | null {
   };
 }
 
+const amountRead = (page: PageHeld) => accountShown(page)?.deletion?.line.match(/\$[\d.]+\d/)?.[0] ?? null;
+
+function refundsOnDeletionWhatWasRead(desk: PlayedFrontDesk): (just: JustHappened) => string | null {
+  let deletions = desk.refundsOnDeletion.length;
+  let read: string | null = null;
+  return ({ before, happening }) => {
+    const isDeleted = desk.refundsOnDeletion.length > deletions;
+    deletions = desk.refundsOnDeletion.length;
+    const refunded = desk.refundsOnDeletion.at(-1) ?? null;
+    const said = isDeleted && refunded !== read ? `${refunded} was refunded, where ${read} was read` : null;
+    read = happening.kind === "delete_account_tapped" ? amountRead(before) : read;
+    return said;
+  };
+}
+
 const stillTapped = (amount: string | null, page: PageHeld) => (amount === amountOffered(page) ? amount : null);
 
 function countsEachTap({ before, happening, effects, phone: { page } }: JustHappened): string | null {
@@ -239,6 +255,29 @@ function neverGoesBack(desk: PlayedFrontDesk): (just: JustHappened) => string | 
   };
 }
 
+const WAITS = {
+  sign_in_unanswered: { seconds: 3, begunBy: ["google_signed_in", "sign_out_tapped"] },
+  still_unanswered: { seconds: 3, begunBy: ["start_tapped"] },
+  copied_over: { seconds: 2, begunBy: ["link_copied", "link_not_copied"] },
+} as const satisfies Partial<
+  Record<Happening["kind"], { readonly seconds: number; readonly begunBy: readonly Happening["kind"][] }>
+>;
+
+const isWaitOver = (kind: Happening["kind"]): kind is keyof typeof WAITS => kind in WAITS;
+
+function waitsInFull(): (just: JustHappened) => string | null {
+  const last = new Map<Happening["kind"], number>();
+  return ({ before, happening: { kind }, at, phone: { page } }) => {
+    last.set(kind, at);
+    if (!isWaitOver(kind)) {
+      return null;
+    }
+    const { seconds, begunBy } = WAITS[kind];
+    const begunAt = Math.max(...begunBy.map((each) => last.get(each) ?? Number.NEGATIVE_INFINITY));
+    return at >= begunAt + seconds ? null : changeOf({ was: seenOn(before), now: seenOn(page) });
+  };
+}
+
 const groupChosenOn = (page: PageHeld) => (isAtStart(page) ? startShown(page).group?.name : undefined);
 
 function keepsGroupsMade(): (just: JustHappened) => string | null {
@@ -260,15 +299,19 @@ function keepsGroupsMade(): (just: JustHappened) => string | null {
 }
 
 export class PromisesKept {
+  readonly #told = new AccountTold();
   readonly #promises: Readonly<Record<string, (just: JustHappened) => string | null>>;
 
   constructor(desk: PlayedFrontDesk) {
     this.#promises = {
       "An older answer about the Account never undoes a newer one": neverGoesBack(desk),
+      "The Account isn't asked for anew while a newer such ask is on its way": asksAnewOnce(),
       "A Group just made stays chosen when an older answer comes": keepsGroupsMade(),
       "An answer to an earlier sign-in's ask changes nothing they see": keepsSignInsApart(),
+      "A wait changes nothing they see before its time is up": waitsInFull(),
       "A refusal stays until they tap something": keepsRefusals(),
       "Delete Account never stops over a voice that is gone": deletionGoesOn,
+      "Deleting the Account refunds the amount they read as they tapped it": refundsOnDeletionWhatWasRead(desk),
       "A tap opens or shuts what it says": doesWhatItSays,
       "What looks as if it can be tapped on Start, or turns the mic on or off, does something": countsEachTap,
       "A name they save reaches their session": savesNames(),
@@ -281,6 +324,7 @@ export class PromisesKept {
   }
 
   brokenAt(just: JustHappened): Broken | null {
+    this.#told.sees(just);
     const seen = Object.entries(this.#promises).map(([promise, sees]) => ({ promise, saw: sees(just) }));
     return seen.reduce<Broken | null>(
       (broken, { promise, saw }) => broken ?? (saw === null ? null : { promise, saw }),
@@ -299,6 +343,9 @@ export class PromisesKept {
     const waits = waitsFor(page);
     if (waits !== null) {
       return { promise: "Once all goes well, nothing is waited for", saw: `the page still waits for ${waits}` };
+    }
+    if (this.#told.isOldOn(page)) {
+      return { promise: "Once all goes well, the Account shown is the latest", saw: "one asked for before newer news" };
     }
     return isAtStart(page) && sessions.isHostedBy("this phone")
       ? {

@@ -2,10 +2,10 @@ import { accountShown } from "../page/src/core/account";
 import { accountRowsShown } from "../page/src/core/account_rows";
 import { endedShown } from "../page/src/core/ending";
 import type { PageHeld } from "../page/src/core/held";
+import { inviteShown } from "../page/src/core/invitation";
 import { pageShown } from "../page/src/core/joining";
 import { languagesShown } from "../page/src/core/languages";
 import { membersShown } from "../page/src/core/members";
-import { membershipShown } from "../page/src/core/membership";
 import { menuShown } from "../page/src/core/menu";
 import { sessionShown } from "../page/src/core/session";
 import { speechModelsShown } from "../page/src/core/speech_models";
@@ -37,7 +37,7 @@ export function seenOn(page: PageHeld): string {
         sessionShown(page),
         startUpShown(page, 0),
         menuShown(page),
-        menuShown(page) === null ? null : membershipShown(page),
+        inviteShown(page).copyLabel,
         accountShown(page),
         sessionShown(page).ended ? endedShown(page, true, inSeoul) : null,
       ]);

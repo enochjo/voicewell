@@ -9,27 +9,32 @@ import type {
 } from "../wire/front_desk_asks";
 import type { AskFailed } from "./front_desk";
 
+export interface Checking {
+  readonly kind: "checking";
+  readonly mark: SignInMark | null;
+  readonly untriedHostLink: HostLink | null;
+  readonly group: Group | null;
+  readonly speechModels: SpeechModels | null;
+  readonly silent: boolean;
+}
+
+interface SigningIn {
+  readonly kind: "signing_in";
+  readonly idToken: string;
+  readonly group: Group | null;
+  readonly speechModels: SpeechModels | null;
+  readonly silent: boolean;
+}
+
+export type SignInAwaited = Checking | SigningIn;
+
 export type SignInState =
-  | {
-      readonly kind: "checking";
-      readonly mark: SignInMark | null;
-      readonly untriedHostLink: HostLink | null;
-      readonly group: Group | null;
-      readonly speechModels: SpeechModels | null;
-      readonly silent: boolean;
-    }
+  | SignInAwaited
   | {
       readonly kind: "signed_out";
       readonly signsIn: SignInWay;
       readonly group: Group | null;
       readonly speechModels: SpeechModels | null;
-    }
-  | {
-      readonly kind: "signing_in";
-      readonly idToken: string;
-      readonly group: Group | null;
-      readonly speechModels: SpeechModels | null;
-      readonly silent: boolean;
     }
   | ({ readonly kind: "signed_in" } & Account);
 
@@ -39,6 +44,7 @@ export interface HostLink {
 
 export interface Account extends Omit<AccountShown, "kind"> {
   readonly toldAt: number;
+  readonly askedAnewAt: number | null;
   readonly group: Group | null;
   readonly speechModels: SpeechModels | null;
   readonly offered: SpeechModelsOffered | null;
@@ -48,11 +54,16 @@ export interface Account extends Omit<AccountShown, "kind"> {
 export interface AccountAsks {
   readonly refund: RefundAsked | null;
   readonly removals: readonly Removal[];
-  readonly deletion: "keeping_taps" | "asking" | "not_yours" | AskFailed | null;
+  readonly deletion: DeletionAsked | null;
   readonly ownTaps: readonly OwnTap[];
   readonly keepsTap: boolean;
   readonly newGroup: "asking" | "unreached" | null;
 }
+
+type DeletionAsked =
+  | { readonly stage: "keeping_taps"; readonly refundable: string | null }
+  | { readonly stage: "asking" }
+  | { readonly stage: "offered"; readonly failed: RefundFailed | "not_yours" };
 
 export type RefundFailed = AskFailed | "changed";
 

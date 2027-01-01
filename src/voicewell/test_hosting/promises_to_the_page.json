@@ -222,6 +222,125 @@
     ]
   },
   {
+    "promise": "A key whose session has ended begins no other, and ends none",
+    "hosts": ["voicewell.stream", "a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>" }
+      },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "kind": "session_over" } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their next key>", "guest_key": "<their next Guests' key>" }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>" }
+      },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "kind": "session_over" } },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      { "asks": { "kind": "follow_start", "key": "<their next key>" }, "answer": { "session": { "kind": "hosting" } } }
+    ]
+  },
+  {
+    "promise": "A start that comes after its own end joins no session that is on",
+    "hosts": ["voicewell.stream", "a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their next key>" }, "answer": { "kind": "billing_stopped" } },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "session": { "kind": "hosting" } } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their next key>" }
+      },
+      { "asks": { "kind": "follow_start", "key": "<their next key>" }, "answer": { "kind": "session_over" } },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "session": { "kind": "hosting" } } }
+    ]
+  },
+  {
+    "promise": "A Local session ended in its room leaves a key that begins no other",
+    "hosts": ["a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      { "happens": "the session of this phone is ended elsewhere" },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>" }
+      },
+      { "asks": { "kind": "follow_start", "key": "<their key>" }, "answer": { "kind": "session_over" } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their next key>", "guest_key": "<their next Guests' key>" }
+      }
+    ]
+  },
+  {
     "promise": "A Group's session started on their other phone is joined as a Guest",
     "hosts": ["voicewell.stream"],
     "steps": [
@@ -687,7 +806,7 @@
         "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
         "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>", "refunded": null } }
       },
-      { "happens": "Stripe says they paid for $8 of Credits" },
+      { "happens": "Stripe says they paid for $10 of Credits" },
       {
         "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
         "answer": {
@@ -723,7 +842,10 @@
         "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
         "answer": { "kind": "end_session_first" }
       },
-      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
+        "answer": { "kind": "end_session_first" }
+      },
       { "happens": "the session of this phone gets a GPU" },
       { "happens": "the session of this phone goes live" },
       { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
@@ -731,10 +853,13 @@
         "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
         "answer": { "kind": "end_session_first" }
       },
-      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
+        "answer": { "kind": "end_session_first" }
+      },
       { "happens": "the session of this phone has its Tab closed" },
       {
-        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
       }
     ]
@@ -743,8 +868,42 @@
     "promise": "An Account hosting on its other phone isn't deleted",
     "hosts": ["voicewell.stream"],
     "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>" } }
+      },
       { "happens": "their other phone starts a session with Trial" },
-      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } }
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
+        "answer": { "kind": "end_session_first" }
+      }
+    ]
+  },
+  {
+    "promise": "An Account is deleted with the refund it was shown, or not at all",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>" } }
+      },
+      { "happens": "Stripe says they paid for $10 of Credits" },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
+        "answer": { "kind": "refundable_changed", "account": { "money": { "refundable": "<the new amount>" } } }
+      },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": null },
+        "answer": { "kind": "refundable_changed", "account": { "money": { "refundable": "<the new amount>" } } }
+      },
+      {
+        "asks": {
+          "kind": "delete_account",
+          "sign_in": "<Sam's sign-in>",
+          "refundable": "<the new amount>"
+        },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      }
     ]
   },
   {
@@ -752,7 +911,11 @@
     "hosts": ["voicewell.stream"],
     "steps": [
       {
-        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>" } }
+      },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": "<the amount shown>" },
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
       },
       {
@@ -798,7 +961,7 @@
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
       },
       {
-        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>", "refundable": null },
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
       }
     ]

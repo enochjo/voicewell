@@ -1,7 +1,5 @@
 import { type Ref, useId, useRef } from "react";
 import { creditsRow } from "../account/account";
-import type { PageHeld } from "../core/held";
-import { languageShown } from "../core/languages";
 import { type MenuRowShown, type MenuShown, menuShown } from "../core/menu";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
@@ -32,11 +30,6 @@ import "./menu.css";
 
 const SLIDES = timed("--motion-slide", "--ease-let-go");
 
-interface MenuDrawn {
-  readonly page: PageHeld;
-  readonly shown: MenuShown;
-}
-
 export function Menu({
   under,
   dimming,
@@ -51,7 +44,7 @@ export function Menu({
   const whole = useRef<HTMLDivElement>(null);
   const tab = useRef<HTMLButtonElement>(null);
   const now = menuShown(page);
-  const [menu, slidAway] = useKeptUntilGone<MenuDrawn>(now === null ? null : { page, shown: now });
+  const [menu, slidAway] = useKeptUntilGone(now);
   const stands = standsAs(now);
   const out = stands === "out";
   const { lifted, pulledPast, pulled, letGo, landed } = useLifted(out);
@@ -98,7 +91,7 @@ export function Menu({
         aria-labelledby={title}
         ref={whole}
       >
-        <MenuTab out={out} micOn={menu.shown.micOn} pointsBack={pulledPast ?? out} tab={tab} />
+        <MenuTab out={out} micOn={menu.micOn} pointsBack={pulledPast ?? out} tab={tab} />
         <MenuCard out={out} menu={menu} title={title} />
       </div>
     </div>
@@ -148,19 +141,18 @@ function MenuTab({
 
 function MenuCard({
   out,
-  menu: { page: drawnFrom, shown },
+  menu: { group, status, speaks, micOn, rows, open },
   title,
 }: {
   readonly out: boolean;
-  readonly menu: MenuDrawn;
+  readonly menu: MenuShown;
   readonly title: string;
 }) {
-  const { page } = usePage();
   const card = useRef<HTMLDivElement>(null);
   const upper = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
-  const { folds } = useFolding(shown.open, { language: languageShown(drawnFrom) });
+  const { folds } = useFolding(open, { language: speaks });
   const half = () => (card.current?.offsetHeight ?? 0) / 2;
   useSent(
     () => [
@@ -181,13 +173,13 @@ function MenuCard({
       <div className="menu-list">
         <div className="menu-held" ref={held}>
           <h2 className="made-name" id={title}>
-            {shown.group}
+            {group}
           </h2>
-          <p className="quiet-line menu-status">{shown.status}</p>
+          <p className="quiet-line menu-status">{status}</p>
           <Rows
-            open={shown.open}
+            open={open}
             folds={folds}
-            cards={shown.rows.map((rows) => rows.flatMap((row) => rowOf(row, shown, { drawnFrom, now: page })))}
+            cards={rows.map((together) => together.map((row) => rowOf(row, { speaks, micOn })))}
           />
         </div>
       </div>
@@ -196,27 +188,31 @@ function MenuCard({
 }
 
 function rowOf(
-  { name, tapped }: MenuRowShown,
-  { speaks, micOn }: MenuShown,
-  { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
-): readonly RowShown<MenuRowShown["name"]>[] {
-  const row = (drawn: Pick<TappableRow<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
-    { ...drawn, name, danger: name === "end", tapped },
-  ];
-  switch (name) {
+  shown: MenuRowShown,
+  { speaks, micOn }: Pick<MenuShown, "speaks" | "micOn">,
+): RowShown<MenuRowShown["name"]> {
+  if (shown.name === "credits") {
+    return creditsRow(shown);
+  }
+  const { name, tapped } = shown;
+  const row = (drawn: Pick<TappableRow<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => ({
+    ...drawn,
+    name,
+    danger: name === "end",
+    tapped,
+  });
+  switch (shown.name) {
     case "language":
       return row({
         icon: <LanguageIcon />,
         label: "Language",
         end: speaks,
-        opens: <LanguageChoices page={drawnFrom} />,
+        opens: <LanguageChoices languages={shown.languages} />,
       });
     case "mic":
       return row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={micOn} />, opens: null });
     case "invite":
-      return row({ icon: <InviteIcon />, label: "Invite", end: null, opens: <InviteLink page={drawnFrom} /> });
-    case "credits":
-      return creditsRow(now, tapped);
+      return row({ icon: <InviteIcon />, label: "Invite", end: null, opens: <InviteLink invite={shown.invite} /> });
     case "end":
       return row({ icon: <EndSessionIcon />, label: "End session", end: null, opens: <EndSession /> });
     case "member":
@@ -224,7 +220,7 @@ function rowOf(
         icon: <BecomeMemberIcon />,
         label: "Become a Member",
         end: null,
-        opens: <BecomeAMember page={drawnFrom} />,
+        opens: <BecomeAMember membership={shown.membership} />,
       });
   }
 }

@@ -95,7 +95,11 @@ function firstBroken(desk: PlayedFrontDesk, steps: readonly Step[]): object | nu
 
 describe.each(["voicewell.stream", "a Local session"])("the played Front desk, for %s", (host) => {
   test.each(scripts.filter(({ hosts }) => hosts.includes(host)))("$promise", ({ steps }) => {
-    const desk = new PlayedFrontDesk({ isOwnMachine: host === "a Local session", isTranslated: true });
+    const desk = new PlayedFrontDesk({
+      isOwnMachine: host === "a Local session",
+      isTranslated: true,
+      sellsCredits: true,
+    });
 
     expect(firstBroken(desk, steps)).toBeNull();
   });

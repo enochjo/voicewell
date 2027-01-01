@@ -22,8 +22,11 @@ export const endingHandlers: Handlers<EndingHappening> = {
     const ended = sessionEnded(place, true);
     return { place: ended.place, effects: [askingToEnd(hostKey), telling, ...ended.effects] };
   },
-  receipt_slow: (place) =>
-    place.kind === "session_ended" && place.was.kind === "hosted" && place.was.receipt === "preparing"
+  receipt_slow: (place, { begunFor }) =>
+    place.kind === "session_ended" &&
+    place.was.kind === "hosted" &&
+    place.was.hostKey === begunFor &&
+    place.was.receipt === "preparing"
       ? { place: { ...place, was: { ...place.was, receipt: "slow" } }, effects: [] }
       : unchanged(place),
   done_tapped: (place) => {
@@ -82,7 +85,7 @@ export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): 
     effects: [
       ...lettingGoOf(place),
       asking({ kind: "see_receipt", host_key: hostKey }),
-      { kind: "later", seconds: RECEIPT_SLOW_AFTER_SECONDS, happening: { kind: "receipt_slow" } },
+      { kind: "later", seconds: RECEIPT_SLOW_AFTER_SECONDS, happening: { kind: "receipt_slow", begunFor: hostKey } },
     ],
   };
 }

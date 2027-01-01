@@ -2,7 +2,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from voicewell.session.ids import PhraseId, TurnId
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import LanguageCode, SpokenLanguage
+
+SPOKEN: SpokenLanguage = "eng_Latn"
 
 type How = Literal[
     "confirms the words",
@@ -61,6 +63,8 @@ class Settles:
     words: str
     carries_on: PhraseId | None = None
     seconds: float = 1.0
+    language: SpokenLanguage = SPOKEN
+    or_else: SpokenLanguage | None = None
 
 
 @dataclass(frozen=True)
