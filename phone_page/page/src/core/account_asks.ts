@@ -31,7 +31,7 @@ export function accountTold(
   to: AccountAnswered,
 ): SignInStep & { readonly signIn: SignedIn } {
   const before = signIn.kind === "signed_in" ? signIn : null;
-  const { facts, isOvertaken } = newsIn(before, answer, to);
+  const { facts, asksAnew } = newsIn(before, answer, to);
   const { groups } = facts;
   return {
     signIn: {
@@ -46,7 +46,7 @@ export function accountTold(
     effects: [
       keeping({ signIn: answer.sign_in }),
       ...(before === null ? [askingForSpeechModels(answer)] : []),
-      ...(isOvertaken ? [askingAccount(answer.sign_in)] : []),
+      ...(asksAnew ? [askingAccount(answer.sign_in)] : []),
     ],
   };
 }

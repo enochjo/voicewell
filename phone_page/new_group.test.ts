@@ -55,11 +55,11 @@ describe("Making a Group", () => {
 
   test("a Group just made stays chosen when an older answer about the Account comes without it", () => {
     const naming = pageAfter(samsPage(), { kind: "group_named", name: "Choir" }).page;
-    const made = pageAfter(naming, answered(makeChoir, { kind: "group_made", group: choir })).page;
-    const late = pageAfter(made, askedEarlier(answered(seeAccount, samsAccount())));
+    const made = pageAfter(naming, answered(makeChoir, { kind: "group_made", group: choir }));
+    const late = pageAfter(made.page, askedEarlier(answered(seeAccount, samsAccount())));
 
     expect(startShown(late.page)).toMatchObject({ group: { name: "Choir" } });
-    expect(late.effects).toContainEqual(asking(seeAccount));
+    expect(made.effects).toContainEqual(asking(seeAccount));
   });
 
   test("while a Group is named, Start session and what stands beneath it are gone, for a first Group and a further one", () => {

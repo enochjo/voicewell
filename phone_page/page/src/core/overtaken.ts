@@ -1,7 +1,9 @@
 import type { AccountShown, Group, Member } from "../wire/front_desk_asks";
 import type { AnsweredTo, Asked } from "./front_desk";
 import { isVoice } from "./own_voices";
-import type { Account } from "./sign_in";
+import { type Account, isAskAnew } from "./sign_in";
+
+type Told = Pick<Account, "toldAt" | "askedAnewAt">;
 
 type Facts = Pick<Account, "groups" | "members" | "voices" | "money">;
 
@@ -17,23 +19,28 @@ type AccountAsk =
 export type AccountAnswered = AnsweredTo<AccountAsk>;
 
 interface News {
-  readonly facts: Facts & Pick<Account, "toldAt">;
-  readonly isOvertaken: boolean;
+  readonly facts: Facts & Told;
+  readonly asksAnew: boolean;
 }
 
 export function newsIn(before: Account | null, answer: AccountShown, { asked, askedAt, at }: AccountAnswered): News {
+  const waitsSince = before === null || isAskAnew(before, { asked, askedAt }) ? null : before.askedAnewAt;
   if (before === null || askedAt >= before.toldAt) {
-    return { facts: { ...factsIn(answer), toldAt: at }, isOvertaken: false };
+    return { facts: { ...factsIn(answer), toldAt: at, askedAnewAt: waitsSince }, asksAnew: false };
   }
   const changed = changedBy(before, answer, asked);
   return {
-    facts: changed === null ? { ...factsIn(before), toldAt: before.toldAt } : { ...changed, toldAt: at },
-    isOvertaken: true,
+    facts: {
+      ...(changed ?? factsIn(before)),
+      toldAt: changed === null ? before.toldAt : at,
+      askedAnewAt: waitsSince ?? at,
+    },
+    asksAnew: waitsSince === null,
   };
 }
 
-export function newsOfGroupMade({ groups }: Account, made: Group, at: number): Pick<Account, "groups" | "toldAt"> {
-  return { groups: [...groups.filter(({ id }) => id !== made.id), made], toldAt: at };
+export function newsOfGroupMade({ groups }: Account, made: Group, at: number): Pick<Account, "groups"> & Told {
+  return { groups: [...groups.filter(({ id }) => id !== made.id), made], toldAt: at, askedAnewAt: at };
 }
 
 const factsIn = ({ groups, members, voices, money }: Facts): Facts => ({ groups, members, voices, money });

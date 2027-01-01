@@ -188,7 +188,7 @@ describe("A refund overtaken by other news of the Account", () => {
     const made = then(asked.page, answered(refund, once));
     const late = pageAfter(made, askedEarlier(accountOfSam({})));
 
-    expect(late.page).toEqual(made);
+    expect(refundOn(late.page)).toEqual(refundAfter(refunded));
     expect(late.effects).toContainEqual(asking(seeAccount));
   });
 
@@ -206,7 +206,6 @@ describe("A refund overtaken by other news of the Account", () => {
     const late = pageAfter(made, { ...told, askedAt: 4, at: 6 });
 
     expect(refundOn(late.page)).toEqual(refundAfter(refunded));
-    expect(late.effects).toContainEqual(asking(seeAccount));
   });
 
   test("a refund of an amount that has changed says so after newer news too, and the Account is asked for anew", () => {
