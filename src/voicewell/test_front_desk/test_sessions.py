@@ -1,5 +1,8 @@
+import math
 from dataclasses import asdict, replace
+from typing import override
 
+import httpx2
 import pytest
 
 from voicewell.front_desk.faked import Line, money_in
@@ -8,6 +11,7 @@ from voicewell.gpus.runpod.fake import Trouble
 from voicewell.hosting.page_asks import Hosting, Ready, SessionOver
 from voicewell.shared.desk_link import (
     HAIKU,
+    EnrolledVoice,
     HaikuUse,
     Orders,
     SessionNow,
@@ -323,3 +327,73 @@ async def test_the_newest_change_to_a_voice_stands_whoever_made_it(v: Voicewell)
     v.owner_runs("forget", "1", "Annie")
     assert await session.keep_voice(replace(ANN, name="Anne")) == VoiceForgotten()
     assert await session.voices() == (rob,)
+
+
+class _HoldsARequestUp(httpx2.AsyncBaseTransport):
+    def __init__(self, line: Line) -> None:
+        self.line = line
+        self._held: httpx2.Request | None = None
+        self.lets_through_first = math.inf
+
+    @override
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        if self.lets_through_first == 0:
+            self._held, self.lets_through_first = request, math.inf
+            raise httpx2.ReadTimeout("no answer came in time")
+        self.lets_through_first -= 1
+        return await self.line.handle_async_request(request)
+
+    async def lets_it_through(self) -> None:
+        assert self._held is not None, "no request is held up"
+        await self.line.handle_async_request(self._held)
+
+
+async def _that_kept_ann(v: Voicewell, way: _HoldsARequestUp) -> FrontDeskOverTheWeb:
+    host = await v.host()
+    await host.starts(FIRST)
+    await v.until(2)
+    session = FrontDeskOverTheWeb(v.sessions[0].order, lambda: way)
+    await session.keep_voice(ANN)
+    return session
+
+
+@pytest.mark.parametrize("last", [ANN, replace(ANN, name="Annie"), None], ids=["named back", "renamed", "forgotten"])
+@on_an_evening
+async def test_a_change_held_up_on_its_way_undoes_no_later_one(v: Voicewell, last: EnrolledVoice | None) -> None:
+    way = _HoldsARequestUp(Line(v))
+    session = await _that_kept_ann(v, way)
+    way.lets_through_first = 0
+    assert await session.keep_voice(replace(ANN, name="Anna")) is None
+
+    stands = await (session.forget_voice(ANN.id) if last is None else session.keep_voice(last))
+    await way.lets_it_through()
+
+    assert stands == (last or VoiceForgotten())
+    assert await session.voices() == (() if last is None else (last,))
+
+
+@on_an_evening
+async def test_a_name_given_back_after_two_changes_went_unanswered_is_the_one_kept(v: Voicewell) -> None:
+    way = _HoldsARequestUp(Line(v))
+    session = await _that_kept_ann(v, way)
+    anna = replace(ANN, name="Anna")
+    way.line.answers_to_lose = 1
+    assert await session.keep_voice(anna) is None
+    way.lets_through_first = 1
+    assert await session.keep_voice(replace(ANN, name="Annie")) is None
+
+    assert await session.keep_voice(anna) == anna
+    await way.lets_it_through()
+
+    assert await session.voices() == (anna,)
+
+
+@on_an_evening
+async def test_a_voice_is_forgotten_though_a_change_to_it_was_kept_unanswered(v: Voicewell) -> None:
+    way = _HoldsARequestUp(Line(v))
+    session = await _that_kept_ann(v, way)
+    way.line.answers_to_lose = 1
+    assert await session.keep_voice(replace(ANN, name="Anna")) is None
+
+    assert await session.forget_voice(ANN.id) == VoiceForgotten()
+    assert await session.voices() == ()

@@ -13,9 +13,7 @@ from voicewell.session.writer import Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     EnrolledVoice,
-    ForgetVoice,
     HostKey,
-    KeepVoice,
     KeptVoice,
     Orders,
     SessionKey,
@@ -24,6 +22,7 @@ from voicewell.shared.desk_link import (
     VoiceChange,
     VoiceForgotten,
     VoiceId,
+    VoicesAsRead,
 )
 from voicewell.shared.tasks import Work, first_done
 from voicewell.shared.translator import NoTranslator
@@ -45,23 +44,23 @@ class _GroupHere:
     def __init__(self, groups: Groups, group: Group) -> None:
         self._groups = groups
         self._group = group
+        self._as_read = VoicesAsRead()
 
     async def call_in(self, _now: SessionNow) -> Orders:
         return Orders(credits_low=False, end=False)
 
     async def voices(self) -> tuple[EnrolledVoice, ...]:
-        return tuple(kept.voice for kept in self._groups.voices(self._group.id))
+        return tuple(self._as_read.reads(kept) for kept in self._groups.voices(self._group.id))
 
     async def keep_voice(self, voice: EnrolledVoice) -> EnrolledVoice | VoiceForgotten:
-        versions = {kept.voice.id: kept.version for kept in self._groups.voices(self._group.id)}
-        return self._changed(KeepVoice(voice, versions.get(voice.id)))
+        return self._changed(self._as_read.keeps(voice))
 
     async def forget_voice(self, voice_id: VoiceId) -> EnrolledVoice | VoiceForgotten:
-        return self._changed(ForgetVoice(voice_id, version=None))
+        return self._changed(self._as_read.forgets(voice_id))
 
     def _changed(self, change: VoiceChange) -> EnrolledVoice | VoiceForgotten:
         now = self._groups.change_voice(self._group.id, change)
-        return now.voice if isinstance(now, KeptVoice) else now
+        return self._as_read.reads(now) if isinstance(now, KeptVoice) else now
 
 
 @dataclass(frozen=True)

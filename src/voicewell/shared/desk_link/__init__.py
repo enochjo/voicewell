@@ -36,6 +36,7 @@ __all__ = [
     "VoiceChange",
     "VoiceForgotten",
     "VoiceId",
+    "VoicesAsRead",
     "keep_calling_in",
     "secret_header",
     "what_stands",
@@ -187,13 +188,28 @@ def what_stands(kept: KeptVoice | VoiceForgotten | None, change: VoiceChange) ->
         return kept
     match change:
         case KeepVoice(voice, version):
-            if kept is not None and (voice == kept.voice or version != kept.version):
+            if kept is not None and version != kept.version:
                 return kept
             return KeptVoice(voice, (version or 0) + 1)
         case ForgetVoice(_, version):
             if kept is not None and version not in (None, kept.version):
                 return kept
             return VoiceForgotten()
+
+
+class VoicesAsRead:
+    def __init__(self) -> None:
+        self._versions: dict[VoiceId, int] = {}
+
+    def reads(self, kept: KeptVoice) -> EnrolledVoice:
+        self._versions[kept.voice.id] = kept.version
+        return kept.voice
+
+    def keeps(self, voice: EnrolledVoice) -> KeepVoice:
+        return KeepVoice(voice, self._versions.get(voice.id))
+
+    def forgets(self, voice_id: VoiceId) -> ForgetVoice:
+        return ForgetVoice(voice_id, self._versions.get(voice_id))
 
 
 type FromSession = SessionNow | ReadVoices | VoiceChange
