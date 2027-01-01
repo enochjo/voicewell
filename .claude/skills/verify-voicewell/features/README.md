@@ -12,7 +12,6 @@ What people do with Voicewell, and how to prove that each still works. Read this
 
 - Each feature has a `.steps` file that drives it whole. Run it as it is, or copy the lines you need.
 - Journeys with a session go one after another. `account.steps` has none, so it may run beside another.
-- Let only one phone in a session have its mic on, and the others tap `Mic On` in the Menu once they have joined, which turns it off. With two, every Turn shows twice, which is the faked mic's fault: [issue 15](https://github.com/enochjo/voicewell/issues/15).
 - Find things by the names in `.aria.txt`, never by where they are.
 
 ## Proof and skip reporting
