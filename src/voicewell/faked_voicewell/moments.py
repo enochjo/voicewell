@@ -207,6 +207,7 @@ async def _group_panel(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGen
         await member.becomes_a_member(started.guest_key)
     await signs_in(voicewell, phone)
     await phone.taps(tennis.name)
+    await phone.sees("Switch to")
     await phone.sees("Remove ida")
     yield
 

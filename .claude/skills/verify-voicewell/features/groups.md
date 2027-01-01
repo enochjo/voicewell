@@ -12,7 +12,7 @@ People who meet together share a Group. Someone signed in makes one, and a Guest
 
 ## How to get to it (user POV)
 
-- Start, signed in, with no Group: a new Group. With one: its name, then the + at the start of the row beneath it, named `Create Group`. Their other Groups follow it there, each a tap to choose.
+- Start, signed in, with no Group: a new Group. With one: its name, then the + at the start of the row beneath it, under "Switch to", named `Create Group`. Their other Groups follow it there, each a tap to choose.
 - In a session, as a Guest: the Menu, Become a Member. It asks them to sign in if they haven't.
 - Start: the Group's name. The other Members stand below, each with an X, and Leave Group under them. The last Member sees Delete Group.
 
