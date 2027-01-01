@@ -24,8 +24,10 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
   };
   const happened = (happening: FollowingHappening) => {
     const step = after(page, happening);
+    if (isPaused(step.page) !== isPaused(page)) {
+      paused(isPaused(step.page));
+    }
     page = step.page;
-    paused(isPaused(page));
     for (const move of step.moves) {
       makes(move);
     }
