@@ -197,7 +197,8 @@ const stillTapped = (amount: string | null, page: PageHeld) => (amount === amoun
 function countsEachTap({ before, happening, effects, phone: { page } }: JustHappened): string | null {
   const isBlankName = happening.kind === "group_named" && happening.name.trim() === "";
   const isButton = isTheirs(happening) && happening.kind !== "elsewhere_tapped" && !isBlankName;
-  return !(isAtStart(before) && isButton) || effects.length > 0 || seenOn(before) !== seenOn(page)
+  const isPromised = (isAtStart(before) && isButton) || happening.kind === "mic_tapped";
+  return !isPromised || effects.length > 0 || seenOn(before) !== seenOn(page)
     ? null
     : `nothing happened, on ${happening.kind}`;
 }
@@ -219,7 +220,7 @@ export class PromisesKept {
     "A refusal stays until they tap something": keepsRefusals(),
     "Delete Account never stops over a voice that is gone": deletionGoesOn,
     "A tap opens or shuts what it says": doesWhatItSays,
-    "What looks as if it can be tapped on Start does something": countsEachTap,
+    "What looks as if it can be tapped on Start, or turns the mic on or off, does something": countsEachTap,
     "A name they save reaches their session": savesNames(),
     "The mic is open only in a session, while its Menu says so": micIsAsShown,
     "They read the language the page shows": readsInTheirLanguage,

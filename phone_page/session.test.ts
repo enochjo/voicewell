@@ -167,6 +167,16 @@ describe("Recording", () => {
     expect([tapped.page, off.page].map(wrongOn)).toEqual([[], ["mic"]]);
   });
 
+  test("a tap on Mic while the phone still asks for permission turns it off, and another asks again", () => {
+    const asked = pageAfter(guestChoosing().page, { kind: "join_tapped" });
+    const off = pageAfter(asked.page, { kind: "mic_tapped" });
+    const again = pageAfter(off.page, { kind: "mic_tapped" });
+
+    expect(off.effects).toEqual([{ kind: "let_go", connection: "audio" }]);
+    expect(again.effects).toEqual([askingForTheMic]);
+    expect([asked, off, again].map(({ page }) => menuShown(page)?.micOn)).toEqual([true, false, true]);
+  });
+
   test("the session is told the Phone's rate and clock first, then hears each stretch", () => {
     const tapped = pageAfter(readyToRecord().page, { kind: "mic_tapped" });
 
