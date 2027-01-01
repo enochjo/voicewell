@@ -1,11 +1,8 @@
-import copy
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 import torch
 from transformers import AutoModelForCTC, AutoModelForMultimodalLM, Cache, OmniASRForConditionalGeneration
 
-from voicewell.session.listener.speech_models import Read
 from voicewell.session.listener.speech_models.eight_bits import put_in_eight_bits
 from voicewell.shared.speech_models import NvidiaPrecision
 
@@ -39,26 +36,16 @@ class NvidiaLlm:
         return _Cached(self._model, self._model(inputs_embeds=spoken[None], use_cache=True, logits_to_keep=1).cache)
 
 
-@dataclass(frozen=True)
 class _Cached:
-    model: OmniASRForConditionalGeneration
-    cache: Cache
+    def __init__(self, model: OmniASRForConditionalGeneration, cache: Cache) -> None:
+        self._model = model
+        self._cache = cache
+        self._sound = cache.get_seq_length()
 
-    def reads(self, tokens: Sequence[int]) -> Read:
-        cache = _of_its_own(self.cache)
-        written = self.model(input_ids=torch.tensor([[*tokens]], device=self.model.device), cache=cache)
-        return Read(written.logits[0].float(), _Cached(self.model, cache))
-
-    def without(self, *, last: int) -> "_Cached":
-        cache = _of_its_own(self.cache)
-        cache.crop(-last)
-        return _Cached(self.model, cache)
-
-
-def _of_its_own(cache: Cache) -> Cache:
-    another = copy.copy(cache)
-    another.layers = [copy.copy(layer) for layer in cache.layers]
-    return another
+    def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor:
+        self._cache.crop(self._sound + after - self._cache.get_seq_length())
+        written = self._model(input_ids=torch.tensor([[*tokens]], device=self._model.device), cache=self._cache)
+        return written.logits[0].float()
 
 
 def _put_on(device: torch.device, model: torch.nn.Module, precision: NvidiaPrecision) -> None:
