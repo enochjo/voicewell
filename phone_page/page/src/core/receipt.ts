@@ -7,7 +7,7 @@ export interface ReceiptShown extends Receipt {
   readonly session: string;
   readonly tokensIn: string;
   readonly tokensOut: string;
-  readonly models: string | null;
+  readonly models: string;
 }
 
 export interface TimeShown {
@@ -24,7 +24,7 @@ export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShow
     session: `Session, ${session_minutes} min`,
     tokensIn: counted.format(input_tokens),
     tokensOut: counted.format(output_tokens),
-    models: speech_models === null ? null : speechModelsNamed(speech_models),
+    models: speechModelsNamed(speech_models),
   };
 }
 

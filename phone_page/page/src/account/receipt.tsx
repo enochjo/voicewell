@@ -17,7 +17,7 @@ export function ReceiptPaper({ receipt: shown }: { readonly receipt: ReceiptShow
       <p className="receipt-middle">{shown.when}</p>
       <Rule double={false} />
       <Line kind="head" of="Graphics card" is={shown.graphics_card} />
-      {shown.models === null ? null : <Line kind="figure" of="Models" is={shown.models} />}
+      <Line kind="figure" of="Models" is={shown.models} />
       <Line kind="figure" of="Hourly rate" is={shown.hourly_price} />
       <Line kind="figure" of={shown.startUp} is={shown.start_up_cost} />
       <Line kind="figure" of={shown.session} is={shown.session_cost} />
