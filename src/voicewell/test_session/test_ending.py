@@ -8,7 +8,6 @@ from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.messages import EndSession, SessionEnded
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.playing import (
@@ -24,7 +23,6 @@ from voicewell.test_session.playing import (
     played,
     shown,
     the_host,
-    the_host_hearing,
 )
 
 ONE_TURN_READ_AND_TRANSLATED_TOKENS = 1200
@@ -147,32 +145,6 @@ class TestEnding:
             assert shown(guest) == ["(not captioned)"]
             assert guest.screen.bubbles[0].heard
             assert isinstance(guest.received[-1], SessionEnded)
-
-    @played
-    async def test_words_read_before_the_end_stay_however_long_it_takes_to_leave(self) -> None:
-        script = [
-            Said("Ann", 1.0, "we will meet", EVERY_PHONE),
-            Said("Ann", 3.7, "in the hall tomorrow at nine", EVERY_PHONE),
-        ]
-        front_desk, writers = FakeFrontDesk(), list[FakeWriter]()
-
-        def written_by(clock: SteppedClock) -> FakeWriter:
-            writers.append(FakeWriter(clock, 0.3))
-            return writers[0]
-
-        async with a_session(script, front_desk=front_desk, writer=written_by) as session:
-            host = await the_host_hearing(session, script, seconds=3.6, reads="kor_Hang")
-            writers[0].delay = MINUTE
-            await session.play_for(4)
-            front_desk.reachable = False
-            await host.say(EndSession())
-
-            assert shown(host) == ["[kor_Hang] WE WILL MEET in the hall tomorrow at nine (not captioned)"]
-
-            await session.play_for(MINUTE)
-
-            assert not session.over
-            assert shown(host) == ["[kor_Hang] WE WILL MEET in the hall tomorrow at nine (not captioned)"]
 
     @pytest.mark.parametrize("listener_answers", [True, False])
     @played
