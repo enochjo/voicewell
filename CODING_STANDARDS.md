@@ -22,7 +22,7 @@
 **6. Test what a person or caller would notice.** A test keeps passing when only the inside changes. Give each behaviour one test, named as a short sentence that says it, with its expected answers written out by hand. See a new test fail before you count on it, and say in the pull request how you did. Money and rented GPUs always keep their tests. What the Benchmark measures is left to it.
 *Breach:* a test that passes when nothing was measured; one that checks which calls were made, or exact wording; a second test of a behaviour that has one; an answer worked out the way the code does.
 
-**7. Put a file in the narrowest folder that holds everything that uses it.** Name the folder for its job. Move a file to a shared folder only once a second user exists (ADR 195).
+**7. Put a file in the narrowest folder that holds everything that uses it.** Name the folder for its job. Move a file to a shared folder only once a second user exists.
 *Breach:* a new file added to a folder that already holds several jobs, when it belongs to only one of them; a folder made for a single file; a folder whose name says nothing its parent's didn't.
 
 ## Fix or explain
@@ -36,13 +36,13 @@
 **10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter for each kind of outside system behind it, what they share written once, and at most one fake, all beside it in the module that owns it. Fake only what lies outside the program under test.
 *Breach:* code that asks which adapter it was given.
 
-**11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. In every other program, what decides is told what happened and hands back what to ask, and the shell does the waiting (ADR 217). Such code can be read alone and tried in every order of events. Let a handler change what is known, and work out what follows from that in one place.
+**11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. In every other program, what decides is told what happened and hands back what to ask, and the shell does the waiting. Such code can be read alone and tried in every order of events. Let a handler change what is known, and work out what follows from that in one place.
 *Breach:* a view that decides what to ask for, or when; a handler that lists by itself who must be told or asked.
 
 **12. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.
 *Breach:* a token borrowed because its value happens to match.
 
-**13. Test a program through its interface, in one file or folder beside it.** Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own (ADR 193).
+**13. Test a program through its interface, in one file or folder beside it.** Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own.
 *Breach:* a test filed with another program's.
 
 **14. Fix breaches, never list them.** The exception is one the owner has accepted, listed beside its check with the reason.

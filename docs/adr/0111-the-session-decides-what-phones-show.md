@@ -1,3 +1,0 @@
-# 111. The session decides what every Phone shows
-
-The session decides how every Bubble is shown, and a Phone draws what it is sent. The messages between them are written once, in `src/voicewell/session/messages.py`, and the Phone page's types are made from them.
