@@ -6,7 +6,8 @@ from results import COULDNT_RUN
 
 from voicewell.faked_voicewell.browser import BrowserPhone, Engine, browser_phone
 from voicewell.faked_voicewell.held_phone import NoPhone, NotOnTheScreen
-from voicewell.faked_voicewell.moments import MOMENTS, pictured
+from voicewell.faked_voicewell.moments import ANN, MOMENTS, opens, pictured
+from voicewell.faked_voicewell.served_at_home import served_at_home
 from voicewell.faked_voicewell.sessions import Played, played
 
 _HELD_IN: Mapping[str, Engine] = {"A whole session as its Host": "webkit", "A whole session as a Guest": "chromium"}
@@ -71,6 +72,34 @@ def test_words_folded_away_in_a_shut_panel_are_not_seen(engine: Engine) -> None:
             await phone.loses("Leave Group")
 
     shown_on(engine, shuts_the_panel)
+
+
+def test_an_invite_link_opens_in_a_tab_that_shows_start(engine: Engine) -> None:
+    async def follows_it(phone: BrowserPhone) -> str:
+        async with MOMENTS["Start"](phone) as voicewell:
+            host = voicewell.someone("host")
+            await host.signs_in()
+            started = await host.starts(await host.makes("Chess club"))
+            await phone.opens(f"{voicewell.address}/#key={started.guest_key}")
+            await phone.sees("Chess club")
+            return await phone.page.get_by_role("heading").inner_text()
+
+    assert shown_on(engine, follows_it).split() == ["Join", "Chess", "club"]
+
+
+def test_the_host_link_opens_in_a_tab_that_is_signed_out(engine: Engine) -> None:
+    async def follows_it(phone: BrowserPhone) -> str:
+        async with served_at_home(0, [], kept_in=None) as voicewell:
+            ann = voicewell.someone(ANN)
+            ann.opens_the_host_link(voicewell.host_link)
+            await ann.makes("Chess club")
+            await opens(voicewell, phone, "/")
+            await phone.sees("open the Host link")
+            await phone.opens(voicewell.host_link)
+            await phone.sees("Chess club")
+            return await phone.page.get_by_role("heading").inner_text()
+
+    assert shown_on(engine, follows_it).split() == ["Start", "a", "session", "with", "Chess", "club"]
 
 
 def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(whole_sessions: _WholeSessions) -> None:
