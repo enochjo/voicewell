@@ -7,6 +7,7 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from voicewell.front_desk.credits.cents import Cents
 from voicewell.front_desk.credits.ledger import Ledger
 from voicewell.front_desk.ids import SessionNumber
+from voicewell.gpus import card_shown
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId
 from voicewell.hosting.page_asks import Receipt
@@ -112,7 +113,7 @@ class Tabs:
                 group=tab.group,
                 started_at=cost.rented_at,
                 ended_at=ended_at,
-                graphics_card=cost.card.removeprefix("NVIDIA "),
+                graphics_card=card_shown(cost.card),
                 hourly_price=str(_whole_cents(cost.dollars_per_hour * 100)),
                 start_up_minutes=figures.start_up_minutes,
                 start_up_cost=str(figures.start_up),
@@ -174,7 +175,8 @@ class _Figures:
         session = _whole_cents(_gpu_cents(cost.dollars_per_hour, minutes)) - start_up
         price = _PRICES[haiku.model]
         translation = _whole_cents(
-            (haiku.input_tokens * price.input_dollars + haiku.output_tokens * price.output_dollars) * 100 / 1_000_000
+            _tokens_cents(haiku.input_tokens, price.input_dollars)
+            + _tokens_cents(haiku.output_tokens, price.output_dollars)
         )
         return cls(start_up_minutes, start_up, minutes - start_up_minutes, session, translation)
 
@@ -184,7 +186,18 @@ class _Figures:
 
 
 def _as_receipts(saved: Sequence[str]) -> tuple[Receipt, ...]:
-    return tuple(read_any_version(kept, Receipt) for kept in saved)
+    return tuple(_with_token_costs(read_any_version(kept, Receipt)) for kept in saved)
+
+
+def _with_token_costs(receipt: Receipt) -> Receipt:
+    tokens_in = _tokens_cents(receipt.input_tokens, _dollars(receipt.input_price))
+    tokens_out = _tokens_cents(receipt.output_tokens, _dollars(receipt.output_price))
+    into = _whole_cents(tokens_in)
+    return replace(receipt, input_cost=str(into), output_cost=str(_whole_cents(tokens_in + tokens_out) - into))
+
+
+def _dollars(price: str) -> Decimal:
+    return Decimal(price.removeprefix("$"))
 
 
 def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:
@@ -199,6 +212,10 @@ def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:
 
 def _gpu_cents(dollars_per_hour: Decimal, minutes: int) -> Decimal:
     return dollars_per_hour * 100 * minutes / 60
+
+
+def _tokens_cents(tokens: int, dollars_per_million: Decimal) -> Decimal:
+    return tokens * dollars_per_million * 100 / 1_000_000
 
 
 def _whole_cents(exact: Decimal) -> Cents:

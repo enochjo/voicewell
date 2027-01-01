@@ -18,7 +18,6 @@ export interface AccountShown {
   readonly members: readonly Member[] | null;
   readonly voices: readonly VoiceInGroup[];
   readonly money: Money | null;
-  readonly sound_goes: string;
 }
 
 export interface Group {
@@ -56,6 +55,7 @@ export interface Money {
   readonly credits: string;
   readonly refundable: string | null;
   readonly refunded: string | null;
+  readonly refund_days: number;
   readonly receipts: readonly Receipt[];
   readonly buy_offers: readonly BuyOffer[];
   readonly buy_terms: string;
@@ -83,6 +83,8 @@ export interface Receipt {
   readonly credits_after: string;
   readonly out_of_credits: boolean;
   readonly speech_models: SpeechModels | null;
+  readonly input_cost: string;
+  readonly output_cost: string;
 }
 
 export interface SpeechModels {
@@ -144,14 +146,20 @@ export interface SeeSpeechModels {
 export interface SpeechModelsOffered {
   readonly kind: "speech_models_offered";
   readonly usual: SpeechModels;
-  readonly highest_hourly_price: string;
-  readonly pairs: readonly PricedSpeechModels[];
+  readonly pairs: readonly PairOffered[];
 }
 
-export interface PricedSpeechModels {
-  readonly kind: "priced_speech_models";
+export interface PairOffered {
+  readonly kind: "pair_offered";
   readonly speech_models: SpeechModels;
-  readonly hourly_price: string | null;
+  readonly cards: readonly CardOffered[];
+}
+
+export interface CardOffered {
+  readonly kind: "card_offered";
+  readonly name: string;
+  readonly memory_gb: number;
+  readonly hourly_price: string;
 }
 
 export interface SpeechModelsNotOffered {
@@ -173,7 +181,6 @@ export interface Hosting {
   readonly host_key: HostKey;
   readonly guest_key: GuestKey;
   readonly group_name: string;
-  readonly sound_goes: string;
   readonly costs_credits: boolean;
 }
 
@@ -181,7 +188,6 @@ export interface Visiting {
   readonly kind: "visiting";
   readonly guest_key: GuestKey;
   readonly group_name: string;
-  readonly sound_goes: string;
 }
 
 export interface AllRoomsBusy {
@@ -306,12 +312,12 @@ export interface NoReceiptYet {
 
 const records: Records = {
   see_account: {"sign_in": {"orNone": "text"}},
-  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"orNone": {"list": {"records": ["member"]}}}, "voices": {"list": {"records": ["voice_in_group"]}}, "money": {"orNone": {"records": ["money"]}}, "sound_goes": "text"},
+  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"orNone": {"list": {"records": ["member"]}}}, "voices": {"list": {"records": ["voice_in_group"]}}, "money": {"orNone": {"records": ["money"]}}},
   group: {"id": "whole number", "name": "text"},
   member: {"group": "whole number", "account": "whole number", "name": "text", "you": "yes or no"},
   voice_in_group: {"group": "whole number", "id": "text", "name": "text", "whose": {"words": ["yours", "someones", "nobodys"]}},
-  money: {"credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
-  receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no", "speech_models": {"orNone": {"records": ["speech_models"]}}},
+  money: {"credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "refund_days": "whole number", "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
+  receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no", "speech_models": {"orNone": {"records": ["speech_models"]}}, "input_cost": "text", "output_cost": "text"},
   speech_models: {"ctc": {"words": ["300M", "1B", "3B", "7B"]}, "llm": {"words": ["300M", "1B", "3B", "7B"]}},
   buy_offer: {"pays": "text", "gets": "text"},
   signed_out: {"signs_in": {"records": ["by_google", "by_host_link"]}},
@@ -322,12 +328,13 @@ const records: Records = {
   group_made: {"group": {"records": ["group"]}},
   delete_voice: {"sign_in": "text", "group": "whole number", "voice": "text"},
   see_speech_models: {"sign_in": "text"},
-  speech_models_offered: {"usual": {"records": ["speech_models"]}, "highest_hourly_price": "text", "pairs": {"list": {"records": ["priced_speech_models"]}}},
-  priced_speech_models: {"speech_models": {"records": ["speech_models"]}, "hourly_price": {"orNone": "text"}},
+  speech_models_offered: {"usual": {"records": ["speech_models"]}, "pairs": {"list": {"records": ["pair_offered"]}}},
+  pair_offered: {"speech_models": {"records": ["speech_models"]}, "cards": {"list": {"records": ["card_offered"]}}},
+  card_offered: {"name": "text", "memory_gb": "whole number", "hourly_price": "text"},
   speech_models_not_offered: {},
   start_session: {"sign_in": "text", "group": "whole number", "host_key": "text", "speech_models": {"orNone": {"records": ["speech_models"]}}},
-  hosting: {"host_key": "text", "guest_key": "text", "group_name": "text", "sound_goes": "text", "costs_credits": "yes or no"},
-  visiting: {"guest_key": "text", "group_name": "text", "sound_goes": "text"},
+  hosting: {"host_key": "text", "guest_key": "text", "group_name": "text", "costs_credits": "yes or no"},
+  visiting: {"guest_key": "text", "group_name": "text"},
   all_rooms_busy: {"why": "text"},
   not_a_member: {},
   follow_start: {"key": "text"},

@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
-from voicewell.session.messages import EndSession, NameVoice, VoiceNamed, VoicesNotRead
+from voicewell.session.messages import EndSession, NameVoice, VoiceNamed
 from voicewell.session.writer import ToRead
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.desk_link import EnrolledVoice
@@ -470,7 +470,7 @@ class TestNamingAVoice:
             assert names_kept(front_desk) == ["Ann", "Ann"]
 
     @played
-    async def test_when_the_groups_voices_cant_be_read_the_host_is_told_and_none_is_changed(
+    async def test_when_the_groups_voices_cant_be_read_a_name_still_holds_for_the_session_and_none_is_changed(
         self,
     ) -> None:
         script = [Said("Ann", 1.0, "shall we start", EVERY_PHONE)]
@@ -484,7 +484,6 @@ class TestNamingAVoice:
             await host.say(naming(host, 1, "Ann", remember=True))
             await session.play_for(10)
 
-            assert (len(told(host, VoicesNotRead)), len(told(guest, VoicesNotRead))) == (1, 0)
             assert who_said(guest) == [("Ann", "shall we start")]
             assert names_kept(front_desk) == []
 

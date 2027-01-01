@@ -10,4 +10,4 @@ What follows stays in the Turn until its reading comes, or 8 seconds pass. Witho
 
 The Translator reads the whole Turn. Asked by Phrase, it ended up to 6 sentences in 14 too early. Settled words keep their letters, and what a reading leaves out stays as heard.
 
-The cost: a sentence may prove to be over after its speaker went on. Its newest words then move to a new Bubble, up to 18 in simulated talk.
+The cost is that a sentence may prove to be over after its speaker went on. Its newest words then move to a new Bubble, up to 18 in simulated talk.

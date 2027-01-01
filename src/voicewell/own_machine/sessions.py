@@ -99,10 +99,9 @@ class _Latest:
 
 
 class OneAtATime:
-    def __init__(self, groups: Groups, hears: Hears, *, sound_goes: str) -> None:
+    def __init__(self, groups: Groups, hears: Hears) -> None:
         self._groups = groups
         self._hears = hears
-        self.sound_goes = sound_goes
         self._latest = _Latest(hears.clock.now())
         self._work = Work()
 
@@ -159,4 +158,4 @@ class OneAtATime:
             self._latest.is_used(self._hears.clock.now())
 
     def _yours(self, on: _On, key: SessionKey) -> YourSession:
-        return let_in(key, on.keys, on.group, sound_goes=self.sound_goes, costs_credits=False)
+        return let_in(key, on.keys, on.group, costs_credits=False)

@@ -1,6 +1,6 @@
 # 226. A session has one Translator, or none
 
-Someone at home may not want Haiku: it needs a key, costs money and is sent every word. So a session is handed Haiku, any server that speaks OpenAI's `/v1/chat/completions`, or no Translator. voicewell.stream always hands over Haiku, as its Receipts use Haiku's prices.
+Someone at home may not want Haiku, as it needs a key, costs money and gets every word. So a session is handed Haiku, any server that speaks OpenAI's `/v1/chat/completions`, or no Translator. voicewell.stream always hands over Haiku, as its Receipts use Haiku's prices.
 
 One writer holds the prompts, and a Translator only fills in a form. Asking again and reading the form are written once.
 
@@ -15,4 +15,4 @@ We rejected:
 - **A Translator that always fails.** Bubbles blinked for up to 8 seconds, then carried a note.
 - **Renaming Haiku's use in what a session says.** Saved records hold that name, and only Haiku is paid for. Other Translators say Haiku used nothing.
 
-The cost: how well other models translate isn't measured.
+How well other models translate isn't measured.

@@ -1,4 +1,9 @@
-import { Children, type ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
+import { useChanged } from "../look/hooks/changed";
+import type { Timed } from "../look/hooks/looks";
+import { useSent } from "../look/hooks/sent";
+import { FOLDS } from "../look/motion";
+import { AboutIcon, PickIcon } from "./icons";
 import "./sentence.css";
 
 export function SentencePlace({
@@ -6,71 +11,86 @@ export function SentencePlace({
   sentence,
   line,
   button,
+  folds,
   children,
 }: {
   readonly corner: ReactNode;
   readonly sentence: ReactNode;
   readonly line: string | null;
   readonly button: ReactNode;
+  readonly folds: Timed;
   readonly children?: ReactNode;
 }) {
+  const place = useRef<HTMLElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const endsAt = () => (end.current === null ? 0 : end.current.offsetTop + end.current.offsetHeight);
+  useSent(
+    () => [
+      { part: place.current, line: "top", cuts: null },
+      { part: end.current, line: endsAt(), cuts: null },
+    ],
+    folds,
+    null,
+  );
   return (
-    <main className="place">
+    <main className="place" ref={place}>
       <header className="place-head">
         Voicewell
-        {corner}
+        <div className="place-corner">
+          <AboutLink />
+          {corner}
+        </div>
       </header>
       {sentence === null ? null : <h1 className="sentence">{sentence}</h1>}
       {children}
-      <div className="place-end">
+      <div className="place-end" ref={end}>
         {line === null ? null : (
           <p className="quiet-line" role="status">
             {line}
           </p>
         )}
         {button}
-        {button === null ? null : <AboutLink />}
       </div>
     </main>
   );
 }
 
 const AboutLink = () => (
-  <a className="about-link" href="/about/" target="_blank" rel="noopener">
-    Privacy and support
+  <a className="about-link" href="/about/" target="_blank" rel="noopener" aria-label="Privacy and support">
+    <AboutIcon />
   </a>
 );
 
-export function SentenceLine({ children }: { readonly children: ReactNode }) {
+export function SentenceLine({ words, children }: { readonly words: string; readonly children: ReactNode }) {
   return (
     <span className="sentence-line">
-      {Children.map(children, (part) =>
-        typeof part === "string" ? <span className="sentence-words">{part}</span> : part,
-      )}
+      <span className="sentence-words">{words}</span>
+      {children}
     </span>
   );
 }
 
+export const Named = ({ children }: { readonly children: string }) => (
+  <span className="sentence-named">{children}</span>
+);
+
 export function Pick({
   children,
-  madeName,
   open,
   onClick,
 }: {
   readonly children: string;
-  readonly madeName: boolean;
   readonly open: boolean;
-  readonly onClick: (() => void) | null;
+  readonly onClick: () => void;
 }) {
+  const arrow = useRef<HTMLSpanElement>(null);
+  useChanged(arrow, { look: "transform", ...FOLDS, there: null }, open);
   return (
-    <button
-      type="button"
-      className={madeName ? "sentence-pick made-name" : "sentence-pick"}
-      aria-expanded={open}
-      disabled={onClick === null}
-      onClick={onClick ?? undefined}
-    >
-      {children}
+    <button type="button" className="sentence-named sentence-pick" aria-expanded={open} onClick={onClick}>
+      <span className="sentence-picked">{children}</span>
+      <span className="sentence-arrow" ref={arrow}>
+        <PickIcon />
+      </span>
     </button>
   );
 }

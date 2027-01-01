@@ -1,32 +1,15 @@
 @import "../look/tokens.css";
 
-.panel {
-  flex: 1;
-  position: relative;
-  min-height: var(--panel-least);
-}
 .panel-room {
-  position: absolute;
-  inset: 0;
-  container-type: size;
-  overflow: clip;
-  border-top-left-radius: var(--panel-r);
-  border-top-right-radius: var(--panel-r);
+  clip-path: var(--panel-cut);
 }
 .panel-surface {
-  display: flex;
-  flex-direction: column;
-  max-height: var(--panel-room);
   overflow: clip;
   border-radius: var(--panel-r);
   background: var(--panel);
 }
 .panel-held {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
   position: relative;
-  min-height: 0;
 }
 .panel-leaf {
   position: absolute;
@@ -37,20 +20,9 @@
   opacity: 0;
 }
 .panel-leaf.open {
-  flex: 1 1 auto;
-  box-sizing: border-box;
   position: relative;
-  min-height: 0;
-  overflow-x: clip;
-  overflow-y: auto;
-  scroll-padding: var(--panel-in-end) 0;
   opacity: var(--shown);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .panel-leaf {
-    scroll-behavior: smooth;
-  }
-}
-.panel-leaf::-webkit-scrollbar {
-  display: none;
+.panel-leaf > .choices {
+  padding: var(--choices-in);
 }

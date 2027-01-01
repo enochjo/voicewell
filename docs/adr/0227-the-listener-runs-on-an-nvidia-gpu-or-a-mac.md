@@ -13,4 +13,4 @@ So that an M1 keeps up with talk without a pause:
 
 Languages are asked about one after another. The sound is read only once for all, so a batch would save little.
 
-The cost: on a Mac the Diarizer cuts turns a quarter of a second later, and two arithmetic parts must hear alike. Tests hold them against each other with small made-up models.
+The cost is that on a Mac the Diarizer cuts turns a quarter of a second later, and two arithmetic parts must hear alike. Tests hold them against each other with small made-up models.

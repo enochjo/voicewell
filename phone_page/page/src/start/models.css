@@ -2,14 +2,37 @@
 
 .sizes {
   display: grid;
-  grid-template-columns: var(--sizes-name) repeat(4, 1fr);
-  align-items: center;
-  min-width: 0;
-  margin: 0;
-  border: none;
-  padding: 0;
+  gap: var(--sizes-apart);
+  padding: var(--sizes-in);
 }
-.sizes-name {
-  font-size: var(--text-control);
+.cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card {
+  display: grid;
+  grid-template-columns: 1fr var(--card-memory) var(--card-price);
+  gap: var(--space-s);
+  align-items: center;
+  min-height: var(--card-row);
+  border-top: var(--hairline);
+}
+.card-memory {
+  color: var(--dim);
+  font-size: var(--text-small);
+  text-align: end;
+}
+.card-price {
+  font-variant-numeric: tabular-nums;
   font-weight: var(--weight-strong);
+  text-align: end;
+}
+.said-aloud {
+  position: absolute;
+  width: var(--unseen);
+  height: var(--unseen);
+  margin: 0;
+  overflow: hidden;
+  clip-path: var(--unseen-cut);
 }

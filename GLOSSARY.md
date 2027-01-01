@@ -65,15 +65,12 @@ _Avoid_: Bucket
 What one **Phone** hears from the tap that turns its mic on until the mic goes off. If the phone itself stops the mic, as for a call, that ends the Recording too, and the next tap begins another.
 
 **Target language**:
-The language a person reads a session in.
-
-**My language**:
-What the **Phone page** calls a person's own **Target language**.
+The language a person reads a session in. The **Phone page** calls it Language.
 
 ### Renting a GPU
 
 **Card**:
-A kind of GPU that RunPod rents out, with its memory and its price an hour. A session needs one with room for its **Speech models**.
+A kind of GPU that RunPod rents out, with its memory and its price an hour. A session needs one with room for its **Speech models**. The **Phone page** calls it a graphics card.
 
 ### People and money
 
@@ -111,7 +108,7 @@ What a session has cost its **Host** so far. It opens as the **Host** taps Start
 _Avoid_: Bill
 
 **Receipt**:
-What one session cost its **Host**, with every figure needed to check it.
+What one session cost its **Host**, and what for.
 _Avoid_: Bill, invoice
 
 ### Hearing a session
@@ -120,7 +117,7 @@ _Avoid_: Bill, invoice
 The models that hear a session: the two **Speech models** give the words, one is the **Diarizer**, and one says how each voice sounds.
 
 **Speech models**:
-The two Omnilingual models that write a session's words: the CTC writes them while someone talks, and the LLM corrects them at each pause. The **Host** chooses a **Size** for each. Start and the **Receipt** call them Models.
+The two Omnilingual models that write a session's words: the CTC writes them while someone talks, and the LLM corrects them at each pause. The **Host** chooses a **Size** for each. Start and the **Receipt** call them Models, and Start calls the CTC Live and the LLM Corrected.
 _Avoid_: LLM for Haiku, which only suggests and translates
 
 **Size**:
@@ -172,7 +169,7 @@ _Avoid_: Speaker, cluster
 The name someone gives a **Voice**. Two **Voices** given one name become one.
 
 **Enrolled voice**:
-A named voice a **Group** keeps between sessions, once someone chooses to remember it. A **Member** can say that one is their own, and it then goes with their **Account**. Those of someone's own machine are kept only there.
+A named voice a **Group** keeps between sessions. Naming a **Voice** makes one, unless “Remember this person” is switched off. Start calls them Remembered people. Whoever deletes their **Account** can say which are their own, and those go with it. Those of someone's own machine are kept only there.
 
 ### What was said
 

@@ -28,10 +28,6 @@ class Conversation:
             log.error("The Group's Enrolled voices couldn't be read, so none is recognised or remembered")
 
     @property
-    def voices_read(self) -> bool:
-        return self._group_voices is not None
-
-    @property
     def all_saved(self) -> bool:
         return self._group_voices is None or self._group_voices.all_saved
 

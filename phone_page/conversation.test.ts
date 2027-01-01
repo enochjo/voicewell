@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
-import { menuShown } from "./page/src/core/menu";
 import { sessionShown } from "./page/src/core/session";
 import { pageAfter } from "./page/src/core/whole_page";
 import { changesShown } from "./page/src/core/word_changes";
@@ -11,7 +10,7 @@ import {
   conversationOf,
   feedOf,
   hostRecording,
-  languagesChanged,
+  noticeOn,
   readyToRecord,
   saidBy,
   something,
@@ -45,9 +44,7 @@ describe("Showing Bubbles", () => {
     const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
     const after = later.reduce((page, happening) => pageAfter(page, happening).page, joined.page);
     const marked = (page: PageHeld) =>
-      conversationOf(page).feed.map(
-        (item) => item.kind === "bubble" && [item.bubble.voice?.name, item.bubble.voice?.corrected],
-      );
+      conversationOf(page).feed.map(({ bubble }) => [bubble.voice?.name, bubble.voice?.corrected]);
 
     expect(feedOf(conversationOf(joined.page))).toEqual(["좋은", "아침", "네", "그래요"]);
     expect(marked(joined.page)).toEqual([
@@ -64,28 +61,18 @@ describe("Showing Bubbles", () => {
     ]);
   });
 
-  test("the Host's feed says the Group's Voices couldn't be loaded", () => {
-    expect(feedOf(conversationOf(told(hostRecording().page, [{ kind: "voices_not_read" }]).page))).toEqual([something]);
+  test("nothing is said above the Bubbles, but that nothing is translated", () => {
+    const { page } = hostRecording();
+
+    expect(noticeOn(page)).toBeNull();
+    expect(noticeOn(told(page, [{ kind: "not_translated" }]).page)).toEqual(something);
   });
 
-  test("a session with no Translator says so, and never that it is translating", () => {
-    const { page } = told(hostRecording().page, [{ kind: "not_translated" }]);
+  test("what an older session still tells of people joining changes nothing", () => {
+    const { page } = hostRecording();
+    const joined = { kind: "languages_changed", change: "joined", language: "kor_Hang", yours: false };
 
-    expect(feedOf(conversationOf(page))).toEqual([something]);
-    expect(menuShown(page)?.status).not.toContain("Translating");
-    expect(menuShown(hostRecording().page)?.status).toContain("Translating");
-  });
-
-  test("the feed says who joined, changed language or left", () => {
-    const { page } = told(hostRecording().page, [
-      languagesChanged({ change: "joined", language: "kor_Hang", yours: false }),
-      languagesChanged({ change: "changed", language: "khm_Khmr", yours: true }),
-      languagesChanged({ change: "changed", language: "spa_Latn", yours: false }),
-      languagesChanged({ change: "left", language: "khm_Khmr", yours: false }),
-    ]);
-
-    const named = feedOf(conversationOf(page)).map((note) => note.match(/한국어|ខ្មែរ|English|Español/g));
-    expect(named).toEqual([["한국어"], ["ខ្មែរ"], ["Español"], ["ខ្មែរ"]]);
+    expect(told(page, [joined])).toEqual({ page, effects: [] });
   });
 });
 
@@ -94,7 +81,7 @@ const translation = ({ caption, heard }: { readonly caption: string; readonly he
   ({ ...bubbleOf({ id: 0, caption }), heard }) as const;
 const originalOn = (page: PageHeld) => {
   const [first] = sessionShown(page).conversation?.feed ?? [];
-  return first?.kind === "bubble" ? first.bubble.original : null;
+  return first?.bubble.original ?? null;
 };
 
 describe("What a Bubble says", () => {
@@ -130,7 +117,7 @@ describe("What a Bubble says", () => {
     expect(conversationOf(page).feed).toMatchObject([{ opensRun: true }, { opensRun: false }, { opensRun: true }]);
   });
 
-  test("a Bubble that got no caption says so, and no other does", () => {
+  test("a Bubble that couldn't be translated says so, and no other does", () => {
     const { page } = told(readyToRecord().page, [
       { ...saying("good morning"), progress: "not_captioned" },
       bubbleOf({ id: 1, caption: "안녕하세요" }),
@@ -141,19 +128,16 @@ describe("What a Bubble says", () => {
     expect(feed).toMatchObject([{ bubble: { notCaptioned: something } }, { bubble: { notCaptioned: null } }]);
   });
 
-  test("a caption the end of the session cut short stands, and isn't said to be the words as heard", () => {
+  test("a caption the end of the session cut short stands as it is", () => {
     const cutShort = { caption: "표가 15달러였어요. so i", heard: "the ticket was fifteen dollars so i" };
     const { page } = told(readyToRecord().page, [
       caughtUp,
       { ...bubbleOf({ id: 0, caption: cutShort.caption }), heard: cutShort.heard, progress: "not_captioned" },
-      { ...saying("good morning"), id: 1, progress: "not_captioned" },
     ]);
-    const [first, second] = conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.notCaptioned);
 
-    expect(feedOf(conversationOf(page))).toEqual([cutShort.caption, "good morning"]);
+    expect(feedOf(conversationOf(page))).toEqual([cutShort.caption]);
     expect(originalOn(page)).toEqual({ words: cutShort.heard, shown: false });
-    expect(first).toEqual(something);
-    expect(first).not.toBe(second);
+    expect(conversationOf(page).feed).toMatchObject([{ bubble: { notCaptioned: null } }]);
   });
 });
 
@@ -215,13 +199,13 @@ describe("Naming a voice", () => {
     const saved = pageAfter(naming(), { kind: "name_saved", name: "Mina" });
     const named = told(saved.page, [{ kind: "voice_named", voice: 2, name: "Mina" }]).page;
 
-    expect(cardOn(naming())).toEqual({ said: "네 좋아요", name: "", remember: false });
+    expect(cardOn(naming())).toEqual({ said: "네 좋아요", name: "", remember: true });
     expect(cardOn(saved.page)).toBeNull();
     expect(saved.effects).toEqual([
       {
         kind: "tell_session",
         connection: "text",
-        message: { kind: "name_voice", bubble: turn(4), name: "Mina", remember: false },
+        message: { kind: "name_voice", bubble: turn(4), name: "Mina", remember: true },
       },
     ]);
     expect(conversationOf(named).feed[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });
@@ -240,15 +224,15 @@ describe("Naming a voice", () => {
     expect(cardOn(translated)?.said).toBe("좋은 아침이에요");
   });
 
-  test("a Voice is remembered only when that is switched on, which it never is as the card opens", () => {
-    const on = pageAfter(naming(), { kind: "remember_tapped" }).page;
-    const saved = pageAfter(on, { kind: "name_saved", name: "Mina" });
+  test("a Voice is remembered unless that is switched off, and it is on again each time the card opens", () => {
+    const off = pageAfter(naming(), { kind: "remember_tapped" }).page;
+    const saved = pageAfter(off, { kind: "name_saved", name: "Mina" });
     const openedAgain = pageAfter(saved.page, { kind: "circle_tapped", bubble: turn(4) }).page;
 
-    expect(cardOn(on)?.remember).toBe(true);
-    expect(cardOn(pageAfter(on, { kind: "remember_tapped" }).page)?.remember).toBe(false);
-    expect(saved.effects).toMatchObject([{ message: { kind: "name_voice", name: "Mina", remember: true } }]);
-    expect(cardOn(openedAgain)?.remember).toBe(false);
+    expect(cardOn(off)?.remember).toBe(false);
+    expect(cardOn(pageAfter(off, { kind: "remember_tapped" }).page)?.remember).toBe(true);
+    expect(saved.effects).toMatchObject([{ message: { kind: "name_voice", name: "Mina", remember: false } }]);
+    expect(cardOn(openedAgain)?.remember).toBe(true);
   });
 
   test("shutting the card, its Bubble going or the session ending names no one", () => {

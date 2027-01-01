@@ -8,8 +8,8 @@ from starlette.types import ASGIApp
 
 from voicewell.front_desk.accounts.google.fake import FakeGoogleSignIn
 from voicewell.front_desk.command import desk_command
-from voicewell.front_desk.credits.stripe.fake import FakeStripe
-from voicewell.front_desk.main import Outside, assembled
+from voicewell.front_desk.credits.stripe.fake import FakeStripe, StripesCall
+from voicewell.front_desk.main import STRIPE_PATH, Outside, assembled
 from voicewell.front_desk.sessions.cloudflare.fake import FakeCloudflare
 from voicewell.gpus.runpod.fake import FakeRunPod
 from voicewell.hosting.page_asks import AccountShown, Member, Money
@@ -68,6 +68,9 @@ class FakedVoicewell:
 
     def owner_runs(self, *words: str) -> str:
         return desk_command(words, assembled(self.outside))
+
+    async def told_by_stripe(self, called: StripesCall) -> int:
+        return (await Line(self).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)).status_code
 
     async def carried(self, request: httpx2.Request) -> httpx2.Response:
         if self._app is None:

@@ -16,11 +16,10 @@ export interface TimeShown {
 }
 
 export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShown): ReceiptShown {
-  const { started_at, ended_at, start_up_minutes, session_minutes, input_tokens, output_tokens, speech_models } =
-    receipt;
+  const { started_at, start_up_minutes, session_minutes, input_tokens, output_tokens, speech_models } = receipt;
   return {
     ...receipt,
-    when: whenShown({ from: momentWritten(started_at), to: momentWritten(ended_at) }, zone),
+    when: whenShown(momentWritten(started_at), zone),
     startUp: `Start-up, ${start_up_minutes} min`,
     session: `Session, ${session_minutes} min`,
     tokensIn: counted.format(input_tokens),
@@ -31,10 +30,14 @@ export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShow
 
 const counted = new Intl.NumberFormat("en-US");
 
-function whenShown({ from, to }: { readonly from: number; readonly to: number }, timeZone: string): string {
-  const day = new Intl.DateTimeFormat("en-US", { timeZone });
-  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone });
-  const oneDay = day.format(from) === day.format(to);
-  const times = oneDay ? time.formatRange(from, to) : `${time.format(from)} – ${time.format(to)}`;
-  return `${day.format(from)}, ${times}`.replace(/\s/g, " ");
+function whenShown(moment: number, timeZone: string): string {
+  const written = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  });
+  return written.format(moment).replace(/\s/g, " ");
 }

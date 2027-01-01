@@ -61,7 +61,7 @@ name = "What every host of Voicewell shares imports one way"
 type = "layers"
 containers = ["voicewell.hosting"]
 exhaustive = true
-layers = ["letting_in", "page_asks | phone_page | where_sound_goes", "groups", "database"]
+layers = ["letting_in", "page_asks | phone_page", "groups", "database"]
 
 [[tool.importlinter.contracts]]
 name = "What decides on a session waits for nothing"

@@ -60,17 +60,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.row-label::after {
-  content: attr(data-strongest) / "";
-  display: block;
-  visibility: hidden;
-  overflow: hidden;
-  height: 0;
-  font-weight: var(--weight-strong);
-}
-.row-head[aria-expanded="true"] > .row-label {
-  font-weight: var(--weight-strong);
-}
 .row-end {
   display: grid;
   flex: 1 0 auto;
@@ -78,13 +67,15 @@
   align-self: stretch;
   width: var(--value-least);
   color: var(--dim);
+  font-size: var(--text-value);
   line-height: var(--line-value);
   text-align: end;
   white-space: normal;
   word-break: keep-all;
 }
-.row-end:not(:last-child) {
-  margin-right: calc(var(--space-m) + var(--icon-fold));
+.row-end:not(:last-child),
+div.row-head > .row-end {
+  margin-right: calc(var(--space-s) + var(--icon-fold));
 }
 .row-end > * {
   margin-left: auto;
@@ -108,14 +99,17 @@
 .row-under {
   padding: var(--row-under-in);
 }
+.row:is(:last-child, :has(+ .cards-apart)) .row-under {
+  padding: var(--row-under-in-last);
+}
 .row .main-button {
-  min-height: var(--button-quiet);
-  border-radius: var(--quiet-r);
+  min-height: var(--row-button);
+  border-radius: var(--row-button-r);
 }
 .row-says {
   display: flex;
   flex-direction: column;
-  gap: var(--space-s);
+  gap: var(--space-m);
 }
 .row-line {
   display: grid;
@@ -129,8 +123,5 @@
   margin: 0;
   color: var(--dim);
   font-size: var(--text-small);
-}
-.panel-leaf .row-head {
-  min-height: var(--row-inside);
-  font-size: var(--text-row-inside);
+  line-height: var(--line-small);
 }

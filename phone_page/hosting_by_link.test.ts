@@ -5,7 +5,8 @@ import type { Happening } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
 import { forgetting, keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
-import { groupsShown, startShown } from "./page/src/core/start";
+import { rememberedShown } from "./page/src/core/remembered";
+import { openShown, startShown } from "./page/src/core/start";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import type { SignInMark } from "./page/src/wire/front_desk_asks";
 import { named } from "./page/src/wire/read";
@@ -30,7 +31,6 @@ import {
   seeNobodys,
   seeReceipt,
   signedOut,
-  something,
   startAnswered,
   told,
   trial,
@@ -107,8 +107,10 @@ function hostingForFree() {
   const session = { ...yours(true), costs_credits: false };
   const going = startAnswered(hostStarting().page, session).page;
   const joining = progressed(going, { ...hostsWayIn, session }).page;
-  return recording(pageAfter(told(joining, [letIn]).page, { kind: "join_tapped", mic: true }).page).page;
+  return recording(pageAfter(told(joining, [letIn]).page, { kind: "join_tapped" }).page).page;
 }
+
+const rowsOn = (page: PageHeld) => menuShown(page)?.rows.map((rows) => rows.map(({ name }) => name));
 
 describe("Hosting by the Host link", () => {
   test("opening it signs in for good, once Voicewell says that people sign in by it", () => {
@@ -167,30 +169,24 @@ describe("Hosting by the Host link", () => {
 
   test("with no money and no Members, neither is spoken of, and a voice can only be deleted", () => {
     const signedIn = pageAfter(opened(FRONT_DESK, [], { signIn: SAMS_SIGN_IN }).page, alone).page;
-    const tapped = pageAfter(signedIn, { kind: "voice_tapped", voice: annsVoice }).page;
 
     expect(accountShown(signedIn)).toMatchObject({ money: null, deletion: null });
     expect(latestReceiptShown(signedIn, inSeoul)).toBeNull();
-    expect(groupsShown(signedIn).members).toBeNull();
-    expect(accountShown(tapped)?.voices[0]?.voices[0]?.chosen).toEqual({
-      line: something,
-      note: null,
-      claim: null,
-      ready: true,
-    });
+    expect(openShown(pageAfter(signedIn, { kind: "panel_tapped", opens: "groups" }).page).leaf).toBeNull();
+    expect(rememberedShown(signedIn)).toMatchObject([{ name: "Ann", removal: { stage: "offered" } }]);
   });
 
   test("the Menu offers its Host no Credits, and a Guest no Membership", () => {
     const guest = pageAfter(guestRecording(), answered(seeNobodys, byHostLink)).page;
 
-    expect(menuShown(hostingForFree())?.rows.map(({ name }) => name)).toEqual(["language", "mic", "invite", "end"]);
-    expect(menuShown(guest)?.rows.map(({ name }) => name)).toEqual(["language", "mic", "invite"]);
+    expect(rowsOn(hostingForFree())).toEqual([["language", "mic", "invite"], ["end"]]);
+    expect(rowsOn(guest)).toEqual([["language", "mic", "invite"]]);
     expect(memberOn(guest)).toBeNull();
   });
 
   test("a session that costs nothing ends without a receipt, asked for or awaited", () => {
     const ended = pageAfter(hostingForFree(), { kind: "end_confirmed" });
-    const another = pageAfter(ended.page, { kind: "start_another_tapped" });
+    const another = pageAfter(ended.page, { kind: "done_tapped" });
 
     expect(endOn(ended.page)).toEqual({ line: endedForAGuest, receipt: null });
     expect(ended.effects).toContainEqual(asking(endIt));

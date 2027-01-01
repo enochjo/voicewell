@@ -1,5 +1,4 @@
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from collections.abc import Set as AbstractSet
 from typing import Protocol
 
 from voicewell.session.asks import Asks, ItsSession
@@ -10,9 +9,7 @@ from voicewell.session.messages import (
     EndSession,
     FromPhoneLetIn,
     HostsCredits,
-    LanguageChange,
     LanguageChosen,
-    LanguagesChanged,
     LetIn,
     NameVoice,
     NotTranslated,
@@ -21,20 +18,16 @@ from voicewell.session.messages import (
     SessionEnded,
     ToPhone,
     VoiceNamed,
-    VoicesNotRead,
 )
 from voicewell.session.voices import Voices, WhoIsWho
 from voicewell.shared.desk_link import SessionKey, SessionKeys
-from voicewell.shared.languages import LanguageCode
 
 __all__ = ["Phones"]
 
 _ENDS_LEFT_EMPTY_SECONDS = 5 * 60
 
 
-type _Fact = (
-    LetIn | HostsCredits | NotTranslated | VoicesNotRead | VoiceNamed | SaidBy | PeopleHere | CaughtUp | SessionEnded
-)
+type _Fact = LetIn | HostsCredits | NotTranslated | VoiceNamed | SaidBy | PeopleHere | CaughtUp | SessionEnded
 
 
 class Phone(Protocol):
@@ -63,15 +56,7 @@ class _Here:
                         self._phone.tell(SaidBy(voice, news))
                 case VoiceNamed(voice):
                     self._knows(fact, about=(VoiceNamed, voice))
-                case (
-                    LetIn()
-                    | HostsCredits()
-                    | NotTranslated()
-                    | VoicesNotRead()
-                    | PeopleHere()
-                    | CaughtUp()
-                    | SessionEnded()
-                ):
+                case LetIn() | HostsCredits() | NotTranslated() | PeopleHere() | CaughtUp() | SessionEnded():
                     self._knows(fact, about=type(fact))
 
     def _knows(self, fact: _Fact, *, about: object) -> None:
@@ -115,7 +100,8 @@ class Phones:
     def heard_from(self, phone: Phone, message: FromPhoneLetIn) -> None:
         match message:
             case LanguageChosen(language):
-                self._chose(phone, language)
+                self._captions.read_by(phone, language)
+                self.bring_up_to_date()
             case NameVoice(bubble, name, remember):
                 self._voices.name(bubble, name, remember=remember)
             case EndSession():
@@ -123,14 +109,11 @@ class Phones:
                     self._session.end()
 
     def left(self, phone: Phone) -> None:
-        before, language = self._read_here(), self._captions.language_of(phone)
         self._captions.left_by(phone)
         del self._here[phone]
         if not self._here and not self._session.is_over:
             self._stop_waiting_for_someone = self._ends_left_empty()
         self.bring_up_to_date()
-        if language is not None:
-            self._tell_if_languages_changed(phone, "left", language, before=before)
 
     def follow(self, who: WhoIsWho) -> None:
         self._who = who
@@ -150,8 +133,6 @@ class Phones:
             yield NotTranslated()
         if hosts:
             yield HostsCredits(self._credits_low)
-            if not self._session.voices_read:
-                yield VoicesNotRead()
         for voice, name in self._who.names.items():
             yield VoiceNamed(voice, name)
         for by in dict.fromkeys(self._who.said.values()):
@@ -164,20 +145,3 @@ class Phones:
 
     def _ends_left_empty(self) -> Callable[[], object]:
         return self._asks.after(_ENDS_LEFT_EMPTY_SECONDS, self._session.end)
-
-    def _chose(self, phone: Phone, language: LanguageCode) -> None:
-        before, had_chosen = self._read_here(), self._captions.language_of(phone) is not None
-        self._captions.read_by(phone, language)
-        self.bring_up_to_date()
-        self._tell_if_languages_changed(phone, "changed" if had_chosen else "joined", language, before=before)
-
-    def _read_here(self) -> AbstractSet[LanguageCode]:
-        return {language for phone in self._here if (language := self._captions.language_of(phone)) is not None}
-
-    def _tell_if_languages_changed(
-        self, whose: Phone, change: LanguageChange, language: LanguageCode, *, before: AbstractSet[LanguageCode]
-    ) -> None:
-        if before and before != self._read_here():
-            for phone in self._here:
-                if self._captions.language_of(phone) is not None:
-                    phone.tell(LanguagesChanged(change, language, phone is whose))

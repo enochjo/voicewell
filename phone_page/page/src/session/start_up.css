@@ -3,29 +3,20 @@
 .start-up {
   position: relative;
   z-index: var(--layer-under);
-  margin: calc(-1 * var(--start-up-lap)) calc(-1 * var(--bubble-in-side)) calc(-1 * var(--bubble-in-bottom));
+  margin: calc(-1 * var(--start-up-lap)) calc(-1 * var(--bubble-in-side)) calc(-1 * var(--voicewell-in-bottom));
   pointer-events: none;
 }
 .start-up-surface {
   box-sizing: border-box;
   overflow: hidden;
-  padding: calc(var(--start-up-lap) + var(--space-l)) var(--bubble-in-side) var(--bubble-in-bottom);
+  padding: calc(var(--start-up-lap) + var(--start-up-gap)) var(--bubble-in-side) var(--voicewell-in-bottom);
   border-bottom-left-radius: var(--bubble-r);
   border-bottom-right-radius: var(--bubble-r);
   background: var(--bubble);
 }
-.start-up-asks {
-  text-wrap: pretty;
-  margin: 0 0 var(--space-m);
-  color: var(--dim);
-  font-size: var(--text-small);
-}
 .start-up-join {
   position: relative;
   height: var(--button);
-}
-.start-up-without {
-  margin-top: var(--space-m);
 }
 .start-up.folding {
   position: absolute;
@@ -39,30 +30,28 @@
   transform: translateY(calc(var(--bubble-r) - var(--own-size)));
 }
 .start-up.folding .start-up-held {
-  transform: translateY(calc(var(--own-size) + var(--space-l)));
+  transform: translateY(calc(var(--own-size) + var(--start-up-gap)));
 }
 .start-up-words {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-m);
   height: var(--start-up-words);
   color: var(--dim);
 }
 .start-up-words > [role="status"] {
-  font-size: var(--text-small);
+  font-size: var(--text-start-up);
 }
 .start-up-words.over {
   opacity: 0;
 }
 .start-up-cancel,
-.join-button,
-.start-up-without {
+.join-button {
   pointer-events: auto;
 }
 .start-up-cancel {
   position: relative;
-  align-self: stretch;
   font-size: var(--text-control);
   font-weight: var(--weight-strong);
   color: var(--accent);

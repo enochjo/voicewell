@@ -32,7 +32,6 @@ export function NamingCard({
 }) {
   const { happened } = usePage();
   const title = useId();
-  const keeps = useId();
   const room = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -59,22 +58,18 @@ export function NamingCard({
           ref={card}
         >
           <h2 id={title}>Who is this?</h2>
-          {said === "" ? null : <p className="naming-said">{`“${said}”`}</p>}
-          <NameField field={field} label="Their name" name={name} />
+          {said === "" ? null : <p className="quiet-line naming-said">{`“${said}”`}</p>}
+          <NameField field={field} label="Name" name={name} />
           <button
             type="button"
             className="naming-remember"
             role="switch"
             aria-checked={remember}
-            aria-describedby={keeps}
             onClick={() => happened({ kind: "remember_tapped" })}
           >
-            Remember this voice
+            Remember this person
             <Switch on={remember} />
           </button>
-          <p className="naming-keeps" id={keeps}>
-            Keeps a voiceprint for this Group's next sessions. Ask them first.
-          </p>
           <MainButton onClick={save}>Save</MainButton>
         </form>
       </div>

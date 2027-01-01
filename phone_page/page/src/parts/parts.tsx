@@ -38,12 +38,7 @@ export function GoogleButton({ shown: { clientId, stage } }: { readonly shown: G
   return stage === "offered" ? (
     <div ref={drawn} className="google-button" />
   ) : (
-    <>
-      <p className="quiet-line" role="status">
-        Google's sign-in button couldn't load.
-      </p>
-      <QuietButton onClick={() => happened({ kind: "google_again_tapped" })}>Try again</QuietButton>
-    </>
+    <QuietButton onClick={() => happened({ kind: "google_again_tapped" })}>Try again</QuietButton>
   );
 }
 
@@ -70,28 +65,21 @@ export function NameField({
   );
 }
 
-export function Choices({ children }: { readonly children: ReactNode }) {
+function Choices({ children }: { readonly children: ReactNode }) {
   return <div className="choices">{children}</div>;
 }
 
-export function Choice({
+function Choice({
   children,
   is,
-  madeName,
   onClick,
 }: {
   readonly children: string;
   readonly is: "chosen" | "another";
-  readonly madeName: boolean;
   readonly onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      className={madeName ? `choice made-name ${is}` : `choice ${is}`}
-      aria-pressed={is === "chosen"}
-      onClick={onClick}
-    >
+    <button type="button" className={`choice ${is}`} aria-pressed={is === "chosen"} onClick={onClick}>
       {children}
     </button>
   );
@@ -104,7 +92,6 @@ export function LanguageChoices({ page }: { readonly page: PageHeld }) {
       {languagesShown(page).map(({ code, name, chosen }) => (
         <Choice
           key={code}
-          madeName={false}
           is={chosen ? "chosen" : "another"}
           onClick={() => happened({ kind: "speaks_chosen", language: code })}
         >

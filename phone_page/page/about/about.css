@@ -10,6 +10,11 @@
 .about :is(h2, h3, p, ul, dl, dd) {
   margin: 0;
 }
+.about h1 {
+  margin: 0;
+  font-size: var(--text-about-title);
+  font-weight: var(--weight-strong);
+}
 .about h2 {
   margin-top: var(--about-section-gap);
   font-size: var(--text-title);

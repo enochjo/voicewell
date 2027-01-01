@@ -23,35 +23,14 @@ export function ReceiptPaper({ receipt: shown }: { readonly receipt: ReceiptShow
       <Line kind="figure" of={shown.session} is={shown.session_cost} />
       <Rule double={false} />
       <Line kind="head" of="Translation" is={shown.translator} />
-      <Line kind="figure" of={`${shown.tokensIn} tokens in`} is={`${shown.input_price}/million`} />
-      <Line kind="figure" of={`${shown.tokensOut} tokens out`} is={`${shown.output_price}/million`} />
-      <Line kind="figure" of="Cost" is={shown.translation_cost} />
+      <Line kind="figure" of={`${shown.tokensIn} tokens in`} is={shown.input_cost} />
+      <Line kind="figure" of={`${shown.tokensOut} tokens out`} is={shown.output_cost} />
       <Rule double={false} />
       <Line kind="total" of="Total" is={shown.total} />
       <Rule double={true} />
       <Line kind="figure" of="Credits before" is={shown.credits_before} />
       <Line kind="figure" of="Credits left" is={shown.credits_after} />
-      <Rule double={false} />
-      <p className="receipt-middle">Thank you for using Voicewell!</p>
     </section>
-  );
-}
-
-export function ReceiptInShort({ receipt: shown }: { readonly receipt: ReceiptShown }) {
-  return (
-    <div className="receipt-short">
-      <div>
-        <Line kind="head" of={shown.graphics_card} is={`${shown.hourly_price}/hour`} />
-        {shown.models === null ? null : <Line kind="figure" of="Models" is={shown.models} />}
-        <Line kind="figure" of={shown.startUp} is={shown.start_up_cost} />
-        <Line kind="figure" of={shown.session} is={shown.session_cost} />
-      </div>
-      <div>
-        <Line kind="head" of={shown.translator} is={shown.translation_cost} />
-        <Line kind="figure" of="Tokens in" is={shown.tokensIn} />
-        <Line kind="figure" of="Tokens out" is={shown.tokensOut} />
-      </div>
-    </div>
   );
 }
 

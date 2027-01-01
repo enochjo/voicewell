@@ -30,10 +30,10 @@ def make_keys(host_key: HostKey) -> SessionKeys:
     return SessionKeys(host_key, GuestKey(secrets.token_urlsafe(24)))
 
 
-def let_in(key: SessionKey, keys: SessionKeys, group: Group, *, sound_goes: str, costs_credits: bool) -> YourSession:
+def let_in(key: SessionKey, keys: SessionKeys, group: Group, *, costs_credits: bool) -> YourSession:
     if key == keys.host_key:
-        return Hosting(keys.host_key, keys.guest_key, group.name, sound_goes, costs_credits)
-    return Visiting(keys.guest_key, group.name, sound_goes)
+        return Hosting(keys.host_key, keys.guest_key, group.name, costs_credits)
+    return Visiting(keys.guest_key, group.name)
 
 
 def _is_a_key(key: str) -> bool:

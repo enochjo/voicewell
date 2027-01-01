@@ -55,7 +55,6 @@ async def _as_its_host(playing: _Playing) -> Phone:
     await _starts_with_a_new_group(playing)
     guest, key = voicewell.someone("guest"), await copies_key(voicewell, phone)
     async with guest.joins(key, language=KOREAN) as guests_phone:
-        await phone.sees("Someone joined, speaking 한국어.")
         voicewell.says("Ann", words=_MORNING)
         await phone.sees(_MORNING)
         await guests_phone.reads(_MORNING_IN_KOREAN)
@@ -92,7 +91,7 @@ async def _ends_for_everyone(playing: _Playing) -> None:
 
 
 async def _reads_the_receipt(playing: _Playing) -> None:
-    await playing.phone.sees("Here's your receipt.")
+    await playing.phone.sees("Credits left")
     await playing.phone.sees("$5.00")
     await playing.pictured("host-6-receipt")
     await playing.phone.swipes_down()
@@ -117,7 +116,7 @@ async def _as_a_guest(playing: _Playing) -> Phone:
         await ann.signs_in()
         await ann.becomes_a_member(started.guest_key)
         await hosts_phone.says(EndSession())
-        await phone.sees("The session has ended.")
+        await phone.sees("Session ended")
         await playing.pictured("guest-4-ended")
         await hosts_phone.sees_it_end()
     await _signs_in_once_google_loads(playing)
@@ -142,7 +141,7 @@ async def _joins_once_the_mic_is_allowed(playing: _Playing, guest_key: GuestKey)
 async def _loses_the_session_and_comes_back(playing: _Playing) -> None:
     voicewell, phone = playing.voicewell, playing.phone
     await voicewell.cut(ANN)
-    await phone.sees("Connection lost. Reconnecting.")
+    await phone.sees("Reconnecting")
     await playing.pictured("guest-3-connection-lost")
     voicewell.mend(ANN)
     await phone.taps("Turn on mic")
@@ -152,7 +151,7 @@ async def _loses_the_session_and_comes_back(playing: _Playing) -> None:
 
 async def _signs_in_once_google_loads(playing: _Playing) -> None:
     phone = playing.phone
-    await phone.taps("Go to Start")
+    await phone.taps("Done")
     await phone.sees("Try again")
     await playing.pictured("guest-5-google-blocked")
     playing.voicewell.blocks_google(ANN, blocked=False)

@@ -4,7 +4,6 @@ from voicewell.session.messages import (
     BubbleGone,
     CaughtUp,
     HostsCredits,
-    LanguagesChanged,
     LetIn,
     NotTranslated,
     PeopleHere,
@@ -12,7 +11,6 @@ from voicewell.session.messages import (
     SessionEnded,
     ToPhone,
     VoiceNamed,
-    VoicesNotRead,
 )
 from voicewell.shared.wire import read_exactly
 
@@ -46,6 +44,6 @@ class Screen:
                 self.names[voice] = name
             case SessionEnded():
                 self.ended = True
-            case CaughtUp() | PeopleHere() | LanguagesChanged() | NotTranslated() | VoicesNotRead() | HostsCredits():
+            case CaughtUp() | PeopleHere() | NotTranslated() | HostsCredits():
                 pass
         return message

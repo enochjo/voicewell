@@ -4,7 +4,7 @@
   display: flex;
   gap: var(--space-s);
 }
-.panel-leaf:has(> .new-group, > .groups) {
+.panel-leaf:has(> .new-group) {
   padding: var(--panel-in-field);
 }
 .new-group > .field {
@@ -12,23 +12,12 @@
   width: auto;
   min-width: 0;
   height: var(--field-beside);
-  border: none;
+  border-color: transparent;
+}
+.new-group > .field:focus {
+  border: var(--field-line-typing);
 }
 .new-group > .quiet-button {
   width: auto;
   padding: 0 var(--space-l);
-}
-.groups-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-s);
-}
-.groups-list {
-  max-height: round(down, var(--panel-room) - var(--groups-around), var(--choice));
-  margin: var(--groups-in);
-  overflow-x: clip;
-  overflow-y: auto;
-}
-.groups-list::-webkit-scrollbar {
-  display: none;
 }

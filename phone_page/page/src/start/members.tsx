@@ -1,39 +1,50 @@
-import { type MemberShown, membersShown } from "../core/members";
-import { openShown } from "../core/start";
+import { membersShown } from "../core/members";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
-import { PersonIcon, SignOutIcon } from "../parts/icons";
-import { DangerButton } from "../parts/parts";
-import { RowSays, type RowShown, Rows } from "../parts/rows";
+import { SignOutIcon, TrashIcon } from "../parts/icons";
+import { NamesWithX, RemovalNote, RemoveButton } from "../parts/removal";
+import { Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
+import "./members.css";
 
 export function Members() {
-  const { happened, page } = usePage();
+  const { page } = usePage();
   const [shown] = useKeptUntilGone(membersShown(page));
   if (shown === null) {
     return null;
   }
-  const row = (member: MemberShown): RowShown<number> => ({
-    name: member.account,
-    icon: member.you ? <SignOutIcon /> : <PersonIcon />,
-    label: member.you ? "Leave Group" : member.name,
-    danger: member.you,
-    end: null,
-    opens: (
-      <RowSays line={member.line} note={member.note}>
-        <DangerButton onClick={member.ready ? () => happened({ kind: "remove_member_tapped", member }) : null}>
-          {member.you ? "Leave Group" : "Remove from Group"}
-        </DangerButton>
-      </RowSays>
-    ),
-    tapped: { kind: "member_tapped", account: member.account },
-  });
-  const cards = [shown.filter(({ you }) => !you), shown.filter(({ you }) => you)];
+  const { others, own } = shown;
   return (
-    <Rows
-      open={openShown(page).member}
-      folds={FOLDS}
-      cards={cards.filter(({ length }) => length > 0).map((card) => card.map(row))}
-    />
+    <>
+      {others.length === 0 ? null : (
+        <>
+          <p className="quiet-line members-title">Members</p>
+          <NamesWithX names={others} />
+          <hr className="hairline" />
+        </>
+      )}
+      <RemovalNote note={own.note} />
+      {own.stage === "offered" ? (
+        <Rows
+          open={null}
+          folds={FOLDS}
+          cards={[
+            [
+              {
+                name: own.of.kind,
+                icon: own.of.kind === "delete_group" ? <TrashIcon /> : <SignOutIcon />,
+                label: own.says,
+                danger: true,
+                end: null,
+                opens: null,
+                tapped: { kind: "removal_tapped", of: own.of },
+              },
+            ],
+          ]}
+        />
+      ) : (
+        <RemoveButton removal={own} />
+      )}
+    </>
   );
 }

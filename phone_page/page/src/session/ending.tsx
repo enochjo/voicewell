@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ReceiptPaper, timeShown } from "../account/receipt";
-import { endedShown, type ReceiptToldShown } from "../core/ending";
+import { endedShown, type ToldShown } from "../core/ending";
 import { useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { GIVES_WAY, TAKES_OVER, timed } from "../look/motion";
@@ -27,9 +27,9 @@ export function Ending({ comes }: { readonly comes: boolean }) {
   return (
     <div {...markedAs("ending")}>
       <VoicewellsBubble rises={comes}>
-        <div className="voicewell-says ended-guest" role="status">
+        <div className="voicewell-says" role="status">
           <p>{line}</p>
-          <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
+          <MainButton onClick={() => happened({ kind: "done_tapped" })}>Done</MainButton>
         </div>
       </VoicewellsBubble>
     </div>
@@ -47,38 +47,30 @@ function HostsEnding({ comes }: { readonly comes: boolean }) {
           {VOICEWELLS_NAME}
           <div role="status">
             {line}
-            {receipt === null ? null : <Told receipt={receipt} />}
+            {receipt?.says ? <Told now={{ stage: receipt.stage, says: receipt.says }} /> : null}
           </div>
           {receipt?.stage === "come" ? <ReceiptPaper receipt={receipt.came} /> : null}
         </div>
         <div className="ended-foot" {...markedAs("foot")}>
-          <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Start another session</MainButton>
+          <MainButton onClick={() => happened({ kind: "done_tapped" })}>Done</MainButton>
         </div>
       </Message>
     </div>
   );
 }
 
-function Told({ receipt }: { readonly receipt: ReceiptToldShown }) {
-  const told = useEveryStage(receipt);
+function Told({ now }: { readonly now: ToldShown }) {
+  const told = useEveryStage(now);
   return (
     <div className="ended-told">
       {told.map((each, at) => (
-        <Line key={each.stage} told={each} first={at === 0} over={each.stage !== receipt.stage} />
+        <Line key={each.stage} told={each} first={at === 0} over={each.stage !== now.stage} />
       ))}
     </div>
   );
 }
 
-function Line({
-  told,
-  first,
-  over,
-}: {
-  readonly told: ReceiptToldShown;
-  readonly first: boolean;
-  readonly over: boolean;
-}) {
+function Line({ told, first, over }: { readonly told: ToldShown; readonly first: boolean; readonly over: boolean }) {
   const line = useRef<HTMLParagraphElement>(null);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
   useChanged(line, { look: "opacity", ...GIVES_WAY, there: null }, over);

@@ -1,4 +1,10 @@
-import type { ModelSize, SpeechModels, SpeechModelsNotOffered, SpeechModelsOffered } from "../wire/front_desk_asks";
+import type {
+  CardOffered,
+  ModelSize,
+  SpeechModels,
+  SpeechModelsNotOffered,
+  SpeechModelsOffered,
+} from "../wire/front_desk_asks";
 import { ASKED_AGAIN_AFTER_SECONDS, type AskEffect, askingLater } from "./front_desk";
 import { type PageHeld, pageIn } from "./held";
 import type { Account, ModelKind, SignedIn } from "./sign_in";
@@ -33,14 +39,14 @@ export function sizeChosen(account: SignedIn, of: ModelKind, size: ModelSize): S
 }
 
 export function speechModelsAsked({ speechModels, offered }: Account): SpeechModels | null {
-  return offered !== null && pricedIn(offered, speechModels) === undefined ? null : speechModels;
+  return offered !== null && offeredIn(offered, speechModels) === undefined ? null : speechModels;
 }
 
 function chosenOf(speechModels: SpeechModels | null, offered: SpeechModelsOffered): SpeechModels {
-  return pricedIn(offered, speechModels)?.speech_models ?? offered.usual;
+  return offeredIn(offered, speechModels)?.speech_models ?? offered.usual;
 }
 
-function pricedIn({ pairs }: SpeechModelsOffered, pair: SpeechModels | null) {
+function offeredIn({ pairs }: SpeechModelsOffered, pair: SpeechModels | null) {
   return pairs.find(({ speech_models: { ctc, llm } }) => ctc === pair?.ctc && llm === pair.llm);
 }
 
@@ -49,44 +55,55 @@ export function speechModelsNamed({ ctc, llm }: SpeechModels): string {
 }
 
 export interface SpeechModelsShown {
-  readonly named: string;
   readonly kinds: readonly SizesShown[];
-  readonly price: string;
+  readonly cards: CardsShown | null;
 }
 
 export interface SizesShown {
   readonly kind: ModelKind;
   readonly name: string;
-  readonly sizes: readonly { readonly size: ModelSize; readonly chosen: boolean }[];
+  readonly model: string;
+  readonly sizes: readonly ModelSize[];
+  readonly chosen: ModelSize;
 }
 
-function priceSays(price: string, { highest_hourly_price: highest }: SpeechModelsOffered): string {
-  return `About ${price} an hour, or up to ${highest} if cheaper cards are taken, plus translation.`;
+export interface CardsShown {
+  readonly counted: string;
+  readonly from: string;
+  readonly each: readonly CardOffered[];
 }
 
 const KINDS = [
-  { kind: "ctc", name: "CTC" },
-  { kind: "llm", name: "LLM" },
+  { kind: "ctc", name: "Live", model: "CTC" },
+  { kind: "llm", name: "Corrected", model: "LLM" },
 ] as const;
 
 export function speechModelsShown(page: PageHeld): SpeechModelsShown | null {
   const { signIn } = pageIn(page);
-  if (signIn.kind !== "signed_in" || signIn.offered === null) {
+  if (signIn.kind !== "signed_in" || signIn.group === null || signIn.offered === null) {
     return null;
   }
   const { speechModels, offered } = signIn;
   const chosen = chosenOf(speechModels, offered);
-  const price = pricedIn(offered, chosen)?.hourly_price ?? null;
   return {
-    named: speechModelsNamed(chosen),
-    kinds: KINDS.map(({ kind, name }) => ({
+    kinds: KINDS.map(({ kind, name, model }) => ({
       kind,
       name,
-      sizes: [...new Set(offered.pairs.map((pair) => pair.speech_models[kind]))].map((size) => ({
-        size,
-        chosen: size === chosen[kind],
-      })),
+      model,
+      sizes: [...new Set(offered.pairs.map((pair) => pair.speech_models[kind]))],
+      chosen: chosen[kind],
     })),
-    price: price === null ? "The price can't be shown right now." : priceSays(price, offered),
+    cards: cardsShown(offeredIn(offered, chosen)?.cards ?? []),
   };
+}
+
+function cardsShown(cards: readonly CardOffered[]): CardsShown | null {
+  const [cheapest] = cards;
+  return cheapest === undefined
+    ? null
+    : {
+        counted: cards.length === 1 ? "1 graphics card" : `${cards.length} graphics cards`,
+        from: `from ${cheapest.hourly_price}`,
+        each: cards,
+      };
 }

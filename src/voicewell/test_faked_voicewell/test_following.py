@@ -387,7 +387,7 @@ def test_a_browsers_scroll_behind_the_naming_card_or_menu_is_undone_once_it_clos
     async def reads(conversation: Conversation) -> dict[str, Watched]:
         following = await closes(conversation, "Menu")
         await conversation.phone.swipes_down()
-        return {**following, **await closes(conversation, "Name Voice 1")}
+        return {**following, **await closes(conversation, "Name Voice 0")}
 
     watched = followed(reads)
 

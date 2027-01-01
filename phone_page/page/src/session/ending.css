@@ -1,6 +1,6 @@
 @import "../look/tokens.css";
 
-.bubble:has(> .ended-sheet) {
+.message.voicewell > .bubble:has(> .ended-sheet) {
   padding: 0;
   background: none;
 }
@@ -17,10 +17,7 @@
   position: relative;
   margin-top: calc(-1 * var(--seam));
   border-radius: 0 0 var(--bubble-r) var(--bubble-r);
-  padding: var(--space-m) var(--bubble-in-side) var(--bubble-in-bottom);
-}
-.voicewell-says.ended-guest {
-  gap: var(--space-m);
+  padding: var(--space-l) var(--bubble-in-side) var(--voicewell-in-bottom);
 }
 .ended-told {
   display: grid;
@@ -44,4 +41,7 @@
   height: var(--waiting-dot);
   border-radius: var(--round);
   background: var(--accent);
+}
+.ended-sheet > .receipt {
+  margin-top: var(--space-s);
 }

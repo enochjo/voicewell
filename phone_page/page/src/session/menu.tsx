@@ -17,8 +17,8 @@ import {
   TabMicIcon,
   TabMicOffIcon,
 } from "../parts/icons";
-import { DangerButton, LanguageChoices, MainButton, Switch } from "../parts/parts";
-import { RowSays, type RowShown, Rows } from "../parts/rows";
+import { DangerButton, LanguageChoices, Switch } from "../parts/parts";
+import { type RowShown, Rows, type TappableRow } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
 import { drawsInTo } from "./beside_the_tab";
@@ -183,11 +183,11 @@ function MenuCard({
           <h2 className="made-name" id={title}>
             {shown.group}
           </h2>
-          <p className="menu-status">{shown.status}</p>
+          <p className="quiet-line menu-status">{shown.status}</p>
           <Rows
             open={shown.open}
             folds={folds}
-            cards={[shown.rows.flatMap((row) => rowOf(row, shown, { drawnFrom, now: page }))]}
+            cards={shown.rows.map((rows) => rows.flatMap((row) => rowOf(row, shown, { drawnFrom, now: page })))}
           />
         </div>
       </div>
@@ -197,26 +197,24 @@ function MenuCard({
 
 function rowOf(
   { name, tapped }: MenuRowShown,
-  { speaks, micOn, micAsks }: MenuShown,
+  { speaks, micOn }: MenuShown,
   { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
 ): readonly RowShown<MenuRowShown["name"]>[] {
-  const row = (drawn: Pick<RowShown<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
+  const row = (drawn: Pick<TappableRow<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
     { ...drawn, name, danger: name === "end", tapped },
   ];
   switch (name) {
     case "language":
       return row({
         icon: <LanguageIcon />,
-        label: "My language",
+        label: "Language",
         end: speaks,
         opens: <LanguageChoices page={drawnFrom} />,
       });
     case "mic":
-      return micAsks === null
-        ? row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={micOn} />, opens: null })
-        : row({ icon: <MicIcon />, label: "Mic", end: "Off", opens: <TurnOnMic asks={micAsks} /> });
+      return row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={micOn} />, opens: null });
     case "invite":
-      return row({ icon: <InviteIcon />, label: "Invite people", end: null, opens: <InviteLink page={drawnFrom} /> });
+      return row({ icon: <InviteIcon />, label: "Invite", end: null, opens: <InviteLink page={drawnFrom} /> });
     case "credits":
       return creditsRow(now, tapped);
     case "end":
@@ -239,20 +237,7 @@ function MicSwitch({ on }: { readonly on: boolean }) {
   );
 }
 
-function TurnOnMic({ asks }: { readonly asks: string }) {
-  const { happened } = usePage();
-  return (
-    <RowSays line={asks} note={null}>
-      <MainButton onClick={() => happened({ kind: "turn_on_mic_tapped" })}>Turn on mic</MainButton>
-    </RowSays>
-  );
-}
-
 function EndSession() {
   const { happened } = usePage();
-  return (
-    <RowSays line="This ends it for everyone." note={null}>
-      <DangerButton onClick={() => happened({ kind: "end_confirmed" })}>End for everyone</DangerButton>
-    </RowSays>
-  );
+  return <DangerButton onClick={() => happened({ kind: "end_confirmed" })}>End for everyone</DangerButton>;
 }

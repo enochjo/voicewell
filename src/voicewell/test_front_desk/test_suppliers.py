@@ -354,7 +354,8 @@ async def test_bigger_models_are_asked_of_runpod_with_a_disk_that_holds_them_whi
     suppliers.rents = {"NVIDIA A40": RENTED}
     host = await signed_in_with_credits(v)
     biggest = SpeechModels("7B", "7B")
-    prices = {pair.speech_models: pair.hourly_price for pair in (await speech_models_offered_to(host)).pairs}
+    offered = await speech_models_offered_to(host)
+    prices = {pair.speech_models: pair.cards[0].hourly_price for pair in offered.pairs}
     assert (prices[SpeechModels()], prices[biggest]) == ("$0.26", "$0.60")
     await host.starts(FIRST, biggest)
     await v.until(1)

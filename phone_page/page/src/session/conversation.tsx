@@ -10,13 +10,13 @@ import { GLIDES } from "./gliding";
 import { useDrawnBefore } from "./hooks/drawn_before";
 import { useTapped } from "./hooks/tapped";
 import { useWhileItStands } from "./hooks/while_it_stands";
-import { Message, VoicewellsBubble } from "./message";
+import { Message } from "./message";
 import { markedAs } from "./session_parts";
 import { Words } from "./words";
 import "./conversation.css";
 
 export function Conversation({
-  conversation: { listening, feed: said },
+  conversation: { notice, feed: said },
   bubbleTapped,
   circleTapped,
 }: {
@@ -29,27 +29,21 @@ export function Conversation({
   const justSaid = useDrawnBefore();
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
-      {listening === null ? null : (
-        <li {...markedAs("bubble row")}>
-          <VoicewellsBubble rises={true}>{listening}</VoicewellsBubble>
+      {notice === null ? null : (
+        <li className="notice" {...markedAs("bubble row")}>
+          {notice}
         </li>
       )}
-      {said.map((item) =>
-        item.kind === "note" ? (
-          <li key={`note-${item.id}`} className="note" {...markedAs("bubble row")}>
-            <span className="note-words">{item.text}</span>
-          </li>
-        ) : (
-          <Said
-            key={item.bubble.id}
-            bubble={item.bubble}
-            opensRun={item.opensRun}
-            justSaid={justSaid}
-            bubbleTapped={bubbleTapped}
-            circleTapped={circleTapped}
-          />
-        ),
-      )}
+      {said.map(({ bubble, opensRun }) => (
+        <Said
+          key={bubble.id}
+          bubble={bubble}
+          opensRun={opensRun}
+          justSaid={justSaid}
+          bubbleTapped={bubbleTapped}
+          circleTapped={circleTapped}
+        />
+      ))}
     </ol>
   );
 }

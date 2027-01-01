@@ -1,41 +1,38 @@
 import type { InvitedShown } from "../core/joining";
 import { languageShown } from "../core/languages";
-import { LanguageChoices, MainButton, QuietButton } from "../parts/parts";
-import { Pick, SentencePlace } from "../parts/sentence";
+import { useFolding } from "../look/motion";
+import { LanguageChoices, MainButton } from "../parts/parts";
+import { Named, Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { usePage } from "../world/page_given";
 import { Panel } from "./panel";
-import "./invited.css";
 
 export function Invited({ shown }: { readonly shown: InvitedShown }) {
   const { happened, page } = usePage();
   const { group, speaks, choosing, line, ready } = shown;
-  const language = languageShown(page);
-  const joins = (mic: boolean) => (ready ? () => happened({ kind: "join_tapped", mic }) : null);
+  const open = choosing ? "languages" : null;
+  const folding = useFolding(open, { languages: languageShown(page) });
   return (
     <SentencePlace
       corner={null}
       sentence={
         <>
-          <span className="invited-to made-name">Join {group},</span>
-          <span className={language === null ? "invited-reading unchosen" : "invited-reading"}>
-            <span className="sentence-words">reading in </span>
-            <Pick madeName={false} open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
+          <SentenceLine words="Join">
+            <Named>{group}</Named>
+          </SentenceLine>
+          <SentenceLine words="reading in">
+            <Pick open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
               {speaks}
             </Pick>
-          </span>
+          </SentenceLine>
         </>
       }
       line={line}
-      button={
-        <>
-          <MainButton onClick={joins(true)}>Join session</MainButton>
-          <QuietButton onClick={joins(false)}>Join without mic</QuietButton>
-        </>
-      }
+      button={<MainButton onClick={ready ? () => happened({ kind: "join_tapped" }) : null}>Join session</MainButton>}
+      folds={folding.folds}
     >
       <Panel
-        open={choosing ? "languages" : null}
-        chosen={{ languages: language }}
+        open={open}
+        folding={folding}
         holds={{
           languages: <LanguageChoices page={page} />,
         }}

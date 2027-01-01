@@ -1,9 +1,10 @@
+import { moneyShown } from "./account";
 import { namingShown, namingShut } from "./conversation";
 import type { Happening, MenuHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
 import { membershipShown } from "./membership";
-import { micWanted, whereSoundGoes } from "./mic";
+import { micWanted } from "./mic";
 import { type MenuPart, type MenuRow, type Place, rowTapped } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
 
@@ -35,41 +36,45 @@ export interface MenuShown {
   readonly status: string;
   readonly speaks: string;
   readonly micOn: boolean;
-  readonly micAsks: string | null;
-  readonly rows: readonly MenuRowShown[];
+  readonly rows: readonly (readonly MenuRowShown[])[];
   readonly open: MenuRow | null;
 }
 
 export function menuShown(page: PageHeld): MenuShown | null {
-  const shown = menuOf(pageIn(page).place);
-  return shown === null || membershipShown(page) !== null
-    ? shown
-    : { ...shown, rows: shown.rows.filter(({ name }) => name !== "member") };
+  const { place, signIn } = pageIn(page);
+  const shown = menuOf(place);
+  if (shown === null) {
+    return null;
+  }
+  const missing: readonly MenuRow[] = [
+    ...(membershipShown(page) === null ? (["member"] as const) : []),
+    ...(moneyShown(signIn) === null ? (["credits"] as const) : []),
+  ];
+  return { ...shown, rows: shown.rows.map((rows) => rows.filter(({ name }) => !missing.includes(name))) };
 }
 
 export function menuOf(place: Place): MenuShown | null {
   if (place.kind !== "in_session" || place.recorder.kind === "waiting") {
     return null;
   }
-  const { here } = place;
-  const doing = place.conversation.translated ? "Translating" : "Listening";
   return {
     out: place.menu.out,
     group: place.session.group_name,
-    status: here === 0 ? doing : `${doing} · ${here} here`,
+    status: `${place.here} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     micOn: micWanted(place.recorder),
-    micAsks: place.recorder.kind === "reading" ? whereSoundGoes(place.session) : null,
     rows:
       place.session.kind === "hosting"
         ? [
-            opening("language"),
-            micRow,
-            opening("invite"),
-            ...(place.session.costs_credits ? [opening("credits")] : []),
-            opening("end"),
+            [
+              opening("language"),
+              micRow,
+              opening("invite"),
+              ...(place.session.costs_credits ? [opening("credits")] : []),
+            ],
+            [opening("end")],
           ]
-        : [opening("language"), micRow, opening("invite"), opening("member")],
+        : [[opening("language"), micRow, opening("invite"), opening("member")]],
     open: place.menu.row,
   };
 }

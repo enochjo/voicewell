@@ -122,7 +122,7 @@
 .menu-list {
   position: relative;
 }
-@container (max-height: 31em) {
+@container (max-height: 43em) {
   .menu-list {
     min-height: 0;
     overflow-x: clip;
@@ -141,7 +141,18 @@
   font-weight: var(--weight-strong);
 }
 .menu-status {
-  margin: 0 0 var(--space-s);
-  color: var(--dim);
-  font-size: var(--text-small);
+  margin-bottom: var(--menu-title-after);
+}
+.menu-held .cards-apart {
+  height: 0;
+  margin: var(--menu-parts-apart) 0;
+  border-top: var(--hairline);
+  background: none;
+}
+.menu-held .cards-apart::before,
+.menu-held .cards-apart::after {
+  content: none;
+}
+.menu-held .row:has(+ .cards-apart) {
+  --row-under-in-last: var(--menu-row-under-in);
 }

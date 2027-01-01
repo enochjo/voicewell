@@ -110,9 +110,9 @@ export function phoneConnections(happened: Happened): PhoneConnections {
             whileHeld<void>(connection, its, () => happened({ kind: "recorder_stopped" })),
           );
         }),
-        whileHeld(connection, opening, (failure) => {
+        whileHeld<unknown>(connection, opening, () => {
           letGo(connection);
-          happened({ kind: "recorder_failed", why: failure instanceof MicNotAllowed ? "not_allowed" : "failed" });
+          happened({ kind: "recorder_failed" });
         }),
       );
     },
@@ -157,14 +157,6 @@ function stopped(mic: MediaStream): void {
   }
 }
 
-class MicNotAllowed extends Error {}
-
-function micOpened(ask: MediaTrackConstraints): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({ audio: ask }).catch((refused: DOMException) => {
-    throw refused.name === "NotAllowedError" ? new MicNotAllowed() : refused;
-  });
-}
-
 const AUDIO_STARTS_WITHIN_SECONDS = 2;
 
 async function openRecorder(
@@ -172,7 +164,7 @@ async function openRecorder(
   lettingGo: AbortController,
 ): Promise<OpenRecorder> {
   const { signal } = lettingGo;
-  const mic = await micOpened(ask);
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: ask });
   if (signal.aborted) {
     stopped(mic);
     throw signal.reason;

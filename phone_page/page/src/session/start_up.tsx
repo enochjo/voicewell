@@ -1,12 +1,10 @@
 import { type ReactNode, useRef } from "react";
 import { type FillingShown, isShownFilling, startUpShown } from "../core/start_up";
-import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { useSent } from "../look/hooks/sent";
 import { GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
-import { QuietButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { GLIDES } from "./gliding";
@@ -17,7 +15,6 @@ import "./start_up.css";
 const FILLS = timed("--motion-fill", "--ease-steady");
 const GROWS = timed("--motion-grow", "--ease-growing");
 const SAYS_ITS_OWN = timedAfter({ waits: "--motion-grown-enough", lasts: "--motion-take-over" }, "--ease-gently");
-const COMES_BESIDE_IT: Arrival = { from: { opacity: 0 }, ...SAYS_ITS_OWN };
 const fillStep = () => tokenNumber("--fill-step");
 const eachFillStep = (step: () => void) => clock.every(fillStep(), step);
 
@@ -48,14 +45,13 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
     <div className={waits ? "start-up" : "start-up folding"} inert={!waits}>
       <div className="start-up-surface" ref={surface}>
         <div className="start-up-held" ref={held}>
-          {shown.micAsks === null ? null : <p className="start-up-asks">{shown.micAsks}</p>}
           <div className="start-up-join">
             <WhileFilling filling={filling} over={ready} />
             <button
               type="button"
               className={ready ? "join-button ready" : "join-button"}
               inert={!grown}
-              onClick={() => happened({ kind: "join_tapped", mic: true })}
+              onClick={() => happened({ kind: "join_tapped" })}
             >
               <LoadingBar ready={ready} filled={filled} />
               <span className="join-label" ref={label}>
@@ -63,7 +59,6 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
               </span>
             </button>
           </div>
-          {ready ? <JoinWithoutMic /> : null}
         </div>
       </div>
     </div>
@@ -82,17 +77,6 @@ function WhileFilling({ filling, over }: { readonly filling: FillingShown | null
           Cancel
         </button>
       ) : null}
-    </div>
-  );
-}
-
-function JoinWithoutMic() {
-  const { happened } = usePage();
-  const button = useRef<HTMLDivElement>(null);
-  useCameIn(button, COMES_BESIDE_IT);
-  return (
-    <div className="start-up-without" ref={button}>
-      <QuietButton onClick={() => happened({ kind: "join_tapped", mic: false })}>Join without mic</QuietButton>
     </div>
   );
 }

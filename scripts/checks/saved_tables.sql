@@ -13,3 +13,4 @@ CREATE TABLE session_cap (cap INTEGER NOT NULL);
 CREATE TABLE hashed_sign_ins (mark_hash TEXT PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE, last_used TEXT NOT NULL);
 CREATE TABLE own_voices (group_id INTEGER NOT NULL, id TEXT NOT NULL, account INTEGER NOT NULL, PRIMARY KEY (group_id, id), FOREIGN KEY (group_id, id) REFERENCES voices ON DELETE CASCADE);
 CREATE TABLE forgotten_voices (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, id TEXT NOT NULL, PRIMARY KEY (group_id, id));
+CREATE TABLE refunds_made (key TEXT PRIMARY KEY, account INTEGER NOT NULL, cents INTEGER NOT NULL, made_at TEXT NOT NULL);

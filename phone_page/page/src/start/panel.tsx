@@ -3,23 +3,22 @@ import { useChanged } from "../look/hooks/changed";
 import { useLastDrawn } from "../look/hooks/last_drawn";
 import type { Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
-import { useFolding } from "../look/motion";
+import type { Folding } from "../look/motion";
 import { useResized } from "./hooks/resized";
 import "./panel.css";
 
 export function Panel<Name extends string>({
   open,
   holds,
-  chosen,
+  folding: { folds, givesWay, takesOver },
 }: {
   readonly open: Name | null;
   readonly holds: Readonly<Record<Name, ReactNode>>;
-  readonly chosen: Partial<Readonly<Record<Name, string | number | null>>>;
+  readonly folding: Folding;
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const was = useLastDrawn(open);
-  const { folds, givesWay, takesOver } = useFolding(open, chosen);
   const swaps = open !== null && was !== null;
   const height = () => (surface.current === null ? 0 : ownHeight(surface.current));
   useResized(height, ({ before, now }) => hang({ surface, held }, { up: before - now, tall: before }));
@@ -64,6 +63,7 @@ function ownHeight(surface: HTMLElement): number {
 function hang({ surface, held }: PanelDrawn, { up, tall }: { readonly up: number; readonly tall: number }): void {
   if (surface.current !== null && held.current !== null) {
     surface.current.style.height = up > 0 ? `${tall}px` : "";
+    surface.current.style.marginBottom = up > 0 ? `${-up}px` : "";
     surface.current.style.transform = up > 0 ? `translateY(${-up}px)` : "";
     held.current.style.transform = up > 0 ? `translateY(${up}px)` : "";
   }

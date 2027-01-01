@@ -6,7 +6,6 @@ from collections.abc import Callable, Coroutine
 from pathlib import Path
 
 import httpx2
-import pytest
 
 from voicewell.faked_voicewell.moments import KOREAN
 from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
@@ -133,27 +132,37 @@ async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> Non
         assert (shown.groups, shown.money, shown.members) == ((family,), None, None)
         assert isinstance(started, Hosting)
         assert not started.costs_credits
-        assert started.sound_goes == shown.sound_goes
-        assert "own computer" in started.sound_goes
-        assert "rented" not in started.sound_goes
 
 
-@pytest.mark.parametrize(
-    ("translator", "words_go"),
-    [
-        (Haiku("sk-ant-1"), "Anthropic"),
-        (OpenAiCompatible("https://llm.example.com/v1", "gemma", None), "llm.example.com"),
-        (OpenAiCompatible("http://localhost:11434/v1", "gemma", None), "may send"),
-        (NoTranslator(), "no further"),
-    ],
-)
-def test_everyone_is_told_where_their_words_go(tmp_path: Path, translator: TranslatorChoice, words_go: str) -> None:
+@at_home
+async def test_the_privacy_page_names_whoever_the_words_go_to_and_tells_each_translator_apart(tmp_path: Path) -> None:
+    pages = [
+        await _privacy_page(tmp_path, translator)
+        for translator in (
+            Haiku("sk-ant-1"),
+            OpenAiCompatible("https://llm.example.com/v1", "gemma", None),
+            OpenAiCompatible("http://localhost:11434/v1", "gemma", None),
+            NoTranslator(),
+        )
+    ]
+
+    named = [[each for each in ("Anthropic", "llm.example.com") if each in page] for page in pages]
+    assert named == [["Anthropic"], ["llm.example.com"], [], []]
+    assert len(set(pages)) == len(pages)
+
+
+async def _privacy_page(tmp_path: Path, translator: TranslatorChoice) -> str:
     clock = SystemClock()
     reached = OnTheWifi(tmp_path / "certificates", FakeNetwork("192.168.1.5"), clock, port=8443)
-    outside = Outside(FakeListener([]), NoTranslator(), clock, reached, tmp_path, tmp_path)
+    page = tmp_path / "about/index.html"
+    page.parent.mkdir(exist_ok=True)
+    page.touch()
+    machine = assembled(Outside(FakeListener([]), NoTranslator(), clock, reached, tmp_path, tmp_path), translator)
 
-    told = assembled(outside, translator).sessions.sound_goes
-    assert [each for each in ("Anthropic", "llm.example.com", "may send", "no further") if each in told] == [words_go]
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(machine.web_app), base_url=reached.addresses[0]
+    ) as web:
+        return html.unescape((await web.get("/about/")).text)
 
 
 @at_home
@@ -250,7 +259,7 @@ async def test_the_page_reaches_only_this_machine_and_its_warning_can_be_clicked
 
         assert "strict-transport-security" not in page.headers
         assert "google" not in page.headers["content-security-policy"]
-        assert voicewell.machine.sessions.sound_goes in html.unescape(about.text)
+        assert about.status_code == httpx2.codes.OK
         assert "Credits" not in about.text
         assert same.text == about.text
 

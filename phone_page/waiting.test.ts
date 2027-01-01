@@ -164,6 +164,17 @@ describe("Finding a start again", () => {
 });
 
 describe("How far a start has got", () => {
+  test("every stage of a start says the same", () => {
+    const stages = [
+      hostStarting().page,
+      progressed(hostStartingUp().page, settingUpFor("renting", { expected: 180, elapsed: 5 }), 5).page,
+      progressed(hostStartingUp().page, settingUpFor("setting_up", { expected: 180, elapsed: 50 }), 50).page,
+      hostJoining().page,
+    ];
+
+    expect(new Set(stages.map((page) => statusOn(page))).size).toBe(1);
+  });
+
   test("how far a start has got never goes back", () => {
     const filledOn = (page: PageHeld, at: number) => {
       const shown = startUpShown(page, at);
@@ -184,7 +195,7 @@ describe("How far a start has got", () => {
 describe("An early Guest", () => {
   test("waits as the Host does but can't cancel, then taps once more to start the mic", () => {
     const early = earlyGuest();
-    const waiting = pageAfter(early.page, { kind: "join_tapped", mic: true });
+    const waiting = pageAfter(early.page, { kind: "join_tapped" });
     const settingUp = progressed(
       waiting.page,
       settingUpFor("setting_up", { expected: 200, elapsed: 10, hosting: false }),
@@ -192,17 +203,15 @@ describe("An early Guest", () => {
     );
     const sentIn = progressed(settingUp.page, guestsWayIn, 20);
     const ready = told(sentIn.page, [letIn]);
-    const tapped = pageAfter(ready.page, { kind: "join_tapped", mic: true });
+    const tapped = pageAfter(ready.page, { kind: "join_tapped" });
 
     expect(invitedOn(early.page)).toMatchObject({ group: "Book club", speaks: "한국어", ready: true });
     expect(startUpShown(early.page, 1)).toBeNull();
     expect(early.effects).toEqual([asking(followAsGuest, 2)]);
     expect(waiting.effects).toEqual([]);
-    const waits = [waiting.page, settingUp.page, sentIn.page];
-    for (const page of waits) {
+    for (const page of [waiting.page, settingUp.page, sentIn.page]) {
       expect(startUpShown(page, 20)).toMatchObject({ kind: "filling", cancellable: false });
     }
-    expect(new Set(waits.map((page) => statusOn(page, 20))).size).toBe(3);
     expect(startUpShown(ready.page, 30)).toMatchObject({ kind: "ready" });
     expect(tapped.effects).toEqual([tellingLanguage("kor_Hang"), askingForTheMic]);
     expect(startUpShown(tapped.page, 30)).toBeNull();
@@ -217,10 +226,10 @@ describe("An early Guest", () => {
 
   test("whose Host ends the session while it starts, or whose start fails, is told which", () => {
     const early = earlyGuest().page;
-    const waiting = pageAfter(early, { kind: "join_tapped", mic: true }).page;
+    const waiting = pageAfter(early, { kind: "join_tapped" }).page;
 
     const over = [early, waiting].map((page) => progressed(page, isOver).page);
-    const couldNotStart = progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." }).page;
+    const couldNotStart = progressed(waiting, { kind: "start_failed", why: "No GPU available." }).page;
     const opensLate = progressed(opened(INVITE_LINK, ["ko-KR"]).page, isOver).page;
     const sleptThroughIt = progressed(waiting, { ...isOver, was_live: true }).page;
 

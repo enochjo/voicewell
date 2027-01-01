@@ -45,7 +45,7 @@ The second name is the evidence's folder. Steps come in on stdin, one to a line;
 | `ann opens /` | Opens a page on Ann's phone. Each name is a phone and a person of its own. |
 | `ben follows ann` | Opens the Invite link that Ann last copied, on Ben's phone. |
 | `ann taps Start session` | Taps the first button, link, field or switch with exactly this name. |
-| `ann confirms Leave Group` | Taps the second button with this name, once there is one: a row and the button it opens often share it. |
+| `ann confirms Become a Member` | Taps the second button with this name, once there is one: a row and the button it opens often share it. |
 | `ann types Book club` | Types into the field that has the focus. |
 | `ann sees 2 here` | Waits up to 20 seconds for these words, or a label with them. |
 | `ann loses Who is this?` | Waits up to 20 seconds until they are gone. |

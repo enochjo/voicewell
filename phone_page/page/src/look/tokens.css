@@ -26,6 +26,7 @@
   --dim: #686c75;
   --separator: rgba(20, 25, 40, 0.12);
   --track: #dfe2ea;
+  --on-track: #444851;
   --disabled: #dfe2ea;
   --bar-rest: #d4d6dc;
 
@@ -37,13 +38,14 @@
   --on-danger: #fff;
   --mic-on: #1f8f49;
   --switch-on: #2fb15a;
-
   --tab: #dfe2ea;
+  --name-x-fill: #f1f2f5;
 
   --dimmed-by: 32%;
   --veil: rgb(0 0 0 / var(--dimmed-by));
   --page-dimmed: color-mix(in srgb, #000 var(--dimmed-by), var(--page));
   --over-shadow: 0 6px 28px rgba(0, 0, 0, 0.2);
+  --size-thumb-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
   --menu-shadow: drop-shadow(-6px 0 14px rgba(0, 0, 0, 0.2));
   --menu-shadow-room: 36px;
   --latest-shadow: 0 1px 10px rgba(0, 0, 0, 0.2);
@@ -80,79 +82,97 @@
   --text-small: 0.824em;
   --text-name: 0.882em;
   --text-control: 0.882em;
-  --text-row-inside: 0.941em;
+  --text-value: 0.882em;
+  --text-start-up: 0.882em;
   --text-title: 1.176em;
+  --text-about-title: min(1.706em, 7.9vw);
   --text-receipt: round(0.706em, 1px);
   --text-receipt-total: round(0.941em, 1px);
   --text-receipt-name: round(1.176em, 1px);
   --font-page: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-receipt: ui-monospace, "SF Mono", Menlo, monospace;
   --line-receipt: round(1.5em, 1px);
-  --line-receipt-rule: round(1.17em, 1px);
-  --text-sentence: min(1.706em, 7.9vw);
-  --text-invitation: min(2.4em, 10.4vw);
-  --text-unchosen: min(1em, 8vw);
+  --text-sentence: min(2.235em, 9.7vw);
   --text-input: max(16px, 1em);
   --line: 1.35;
-  --line-sentence: 1.42;
-  --sentence-line: calc(var(--line-sentence) * 1em);
-  --line-pick: 1.3;
-  --pick-line-gap: calc((var(--line-sentence) - var(--line-pick)) / 2 * 1em);
-  --line-buy: 1.2;
+  --line-small: 1.43;
+  --line-sentence: 1.16;
+  --line-sentence-words: 1.41;
   --line-value: 1.15;
-  --sentence-letter-spacing: -0.4px;
+  --sentence-letter-spacing: -0.02em;
   --receipt-letter-spacing: 4px;
+  --weight-sentence: 700;
   --weight-strong: 600;
   --weight-plain: 400;
 
   --space-s: 8px;
   --space-m: 12px;
   --space-l: 20px;
-  --place-gap: 18px;
-  --message-gap: var(--space-m);
+  --place-gap: 20px;
+  --sentence-gap: 20px;
+  --sentence-after: 4px;
+  --sentence-words-gap: 4px;
+  --pick-arrow: 0.79em;
+  --pick-arrow-icon: 0.42em;
+  --pick-arrow-gap: 0.26em;
+  --pick-arrow-sits: -0.026em;
+  --message-gap: 16px;
   --run-gap: 4px;
   --bubble-in-side: 14px;
   --bubble-in-bottom: 10px;
+  --voicewell-in-bottom: 14px;
   --bubble-in: 9px var(--bubble-in-side) var(--bubble-in-bottom);
   --told-gap: 4px;
-  --panel-in-end: 10px;
+  --panel-in-end: 6px;
   --panel-in-side: 14px;
   --panel-in: var(--panel-in-end) var(--panel-in-side);
   --panel-in-field: calc(var(--panel-r) - var(--field-r));
-  --groups-in-top: max(0px, var(--panel-in-end) - var(--panel-in-field));
-  --groups-in: var(--groups-in-top) calc(var(--panel-in-side) - var(--panel-in-field)) var(--space-m);
-  --groups-around: calc(2 * var(--panel-in-field) + var(--groups-in-top) + var(--space-m) + var(--button-quiet));
-  --panel-room: 100cqh;
-  --panel-least: calc(var(--groups-around) + 3 * var(--choice));
-  --choice-gap: 10px;
-  --card-gap: var(--space-m);
+  --panel-cut: inset(0 0 -400vmax round var(--panel-r) var(--panel-r) 0 0);
+  --choice-gap: var(--space-s);
+  --choices-in: 4px 0;
+  --card-gap: var(--space-l);
+  --members-title: 8px 0 6px;
+  --name-in: 14px;
+  --name-in-end: calc((var(--name) - var(--name-x)) / 2);
+  --name-x-gap: 6px;
+  --name-x-tap-room: -8px -6px;
+  --removal-note: var(--space-m) 0;
+  --swiped-in: 14px;
+  --swiped-after: var(--place-gap);
+  --swiped-end: 44px;
+  --swiped-fades: linear-gradient(90deg, transparent, #000 var(--page-left), #000 calc(100% - 56px), transparent);
   --choice-in: 4px;
-  --sizes-name: 2.8em;
-  --pick-in: 7px;
-  --row-under-in: 2px 0 12px;
-  --buy-gap: 6px;
-  --buy-least: clamp(4.2em, (17em - 100%) * 99, 45%);
-  --voices-apart: var(--space-m);
-  --voices-group-gap: 4px;
-  --chosen-voice-in: var(--space-s) 0 var(--space-m);
-  --about-link: var(--head);
-  --about-link-in: 13px;
-  --about-link-apart: var(--space-s);
+  --sizes-in: 10px 0;
+  --sizes-apart: 28px;
+  --size-words-gap: 4px;
+  --size-track-in: 3px;
+  --card-memory: 3em;
+  --card-price: 3.4em;
+  --row-under-in: 2px 0 22px;
+  --row-under-in-last: 2px 0 8px;
+  --buy-least: max(7em, 40%);
+  --buy-columns: minmax(0, 5fr) 1.53em minmax(3.6em, 7fr);
+  --buy-arrow: 1.06em;
+  --which-is-you: 8px 0;
+  --which-group-gap: 6px;
+  --which-groups-apart: 20px;
+  --name-pick-in: 16px;
   --about-section-gap: 26px;
-  --balance-in: 13px;
-  --balance-gap: 7px;
+  --balance-in: 14px;
+  --balance-gap: var(--space-s);
 
-  --receipt-in: 12px 10px;
+  --receipt-in: 14px;
   --receipt-gap: 8px;
-  --receipt-halves: 18px;
-  --receipt-half-least: min(100%, 11em);
+  --receipt-rule-gap: 6px;
+  --receipt-rule: 1px dashed var(--ink);
+  --receipt-rule-double: 3px double var(--ink);
   --seam: 1px;
 
   --over-in: 16px;
-  --title-gap: 4px;
-  --field-gap: var(--space-m) 0 var(--space-s);
-  --naming-remember: var(--row-inside);
-  --naming-card: 270px;
+  --field-gap: 16px 0 4px;
+  --naming-remember: var(--row);
+  --naming-save-gap: 16px;
+  --naming-card: 290px;
   --grown-from: 0.06;
   --circle-tap-room: -6px;
 
@@ -163,7 +183,10 @@
 
   --menu-card: 318px;
   --menu-in-top: 20px;
-  --menu-in: var(--menu-in-top) 18px;
+  --menu-in: var(--menu-in-top) 18px 14px;
+  --menu-title-after: 14px;
+  --menu-parts-apart: 10px;
+  --menu-row-under-in: 2px 0 12px;
   --menu-tab-wide: 16px;
   --menu-tab-high: 84px;
   --menu-tab-room: -10px 0 -10px -14px;
@@ -175,8 +198,8 @@
     var(--menu-in-top) +
     (var(--text-title) + var(--text-small)) *
     var(--line) +
-    var(--space-s) +
-    4 *
+    var(--menu-title-after) +
+    3 *
     var(--row)
   );
 
@@ -197,6 +220,10 @@
   --ink-clear: 1.125;
   --ink-spreads: 184px;
   --ink-in-once-melted: 2px;
+  --hairline: 1px solid var(--separator);
+  --hairline-above: 14px;
+  --hairline-below: 6px;
+  --focus-line: 2px solid var(--accent);
   --field-line: 1.5px solid var(--separator);
   --field-line-typing: 1.5px solid var(--accent);
 
@@ -207,11 +234,12 @@
   --over-r: 22px;
   --button-r: 14px;
   --quiet-r: 12px;
+  --row-button-r: var(--quiet-r);
   --field-r: 12px;
   --qr-r: 12px;
   --glow-r: 4px;
-  --pick-r: 10px;
-  --choice-r: 9px;
+  --choice-r: 12px;
+  --size-track-r: 12px;
   --receipt-r: 10px;
   --menu-tab-r: 10px 0 0 10px;
   --round: 999px;
@@ -220,11 +248,16 @@
   --button: 50px;
   --field: 46px;
   --button-quiet: 44px;
+  --row-button: var(--button-quiet);
   --field-beside: var(--button-quiet);
-  --choice: 34px;
+  --choice: 40px;
+  --name: 40px;
+  --name-x: 28px;
+  --name-x-icon: 12px;
+  --size-track: 44px;
+  --card-row: 40px;
   --head: 38px;
-  --row: 48px;
-  --row-inside: 40px;
+  --row: 44px;
   --icon: 22px;
   --icon-small: 1.2em;
   --switch-wide: 50px;
@@ -234,9 +267,12 @@
   --icon-fold: 15px;
   --value-least: min-content;
   --qr: 132px;
+  --unseen: 1px;
+  --unseen-cut: inset(50%);
   --waiting-dot: 9px;
-  --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
-  --start-up-words: 36px;
+  --start-up-gap: var(--space-l);
+  --start-up-lap: calc(var(--bubble-r) - var(--voicewell-in-bottom));
+  --start-up-words: calc(var(--button) - var(--bar-high) - var(--space-s));
   --cue-wide: 2px;
   --cue-high: 1em;
   --cue-from-word: 2px;
@@ -254,7 +290,7 @@
   --under-wide: max-content;
   --translated-icon-room: calc(var(--translated-icon) + 0.4em);
   --translated-icon-sits: -0.08em;
-  --cancel-tap-room: -12px -12px 0;
+  --cancel-tap-room: -16px -12px calc(-1 * var(--space-s));
   --bar-high: 6px;
   --bar-hidden: calc(var(--button) - var(--bar-high));
   --bar-corner: tan(atan2(var(--bar-high) / 2, var(--button-r)));
@@ -336,25 +372,25 @@
 }
 
 :root.tight {
-  --text-sentence: min(1.47em, 7.9vw);
-  --text-invitation: min(1.67em, 10.4vw);
-  --line-sentence: 1.38;
-  --place-gap: 12px;
+  --text-sentence: min(1.765em, 9.7vw);
+  --place-gap: 14px;
+  --sentence-gap: 12px;
   --head: 34px;
   --row: 40px;
-  --row-inside: 32px;
-  --choice: 30px;
+  --choice: 34px;
+  --sizes-apart: 20px;
+  --size-track: 40px;
   --panel-in-end: 4px;
-  --card-gap: var(--space-s);
-  --row-under-in: 0 0 8px;
+  --card-gap: 16px;
+  --row-under-in: 0 0 14px;
   --menu-in-top: 12px;
   --menu-shadow: drop-shadow(-4px 0 5px rgba(0, 0, 0, 0.2));
   --menu-shadow-room: 13px;
   --edge-top: 16px;
   --edge-bottom: 14px;
   --line-receipt: round(1.36em, 1px);
-  --line-receipt-rule: round(0.92em, 1px);
   --receipt-in: 6px 10px;
+  --receipt-rule-gap: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

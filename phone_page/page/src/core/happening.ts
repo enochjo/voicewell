@@ -1,8 +1,8 @@
-import type { AccountId, Group, Member, ModelSize, VoiceInGroup } from "../wire/front_desk_asks";
+import type { Group, ModelSize, VoiceInGroup } from "../wire/front_desk_asks";
 import type { HostKey } from "../wire/keys";
 import type { LanguageCode, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
-import type { AccountRow, MenuRow, StartOpen } from "./place";
+import type { AccountRow, MenuRow, Removable, StartOpen } from "./place";
 import type { ModelKind } from "./sign_in";
 
 export type Connection = "text" | "audio";
@@ -16,7 +16,7 @@ export type PlaceHappening =
   | Answered
   | LanguageHappening
   | StartHappening
-  | MembersHappening
+  | RemovalHappening
   | JoiningHappening
   | MicHappening
   | ConversationHappening
@@ -38,27 +38,27 @@ export interface LanguageHappening {
 export type StartHappening =
   | { readonly kind: "panel_tapped"; readonly opens: StartOpen }
   | { readonly kind: "account_row_tapped"; readonly row: AccountRow }
+  | { readonly kind: "cards_tapped" }
   | GroupChosen;
 
-export type MembersHappening =
-  | { readonly kind: "member_tapped"; readonly account: AccountId }
-  | { readonly kind: "remove_member_tapped"; readonly member: Member };
+export type RemovalHappening =
+  | { readonly kind: "removal_tapped"; readonly of: Removable }
+  | { readonly kind: "elsewhere_tapped" };
 
 export type JoiningHappening =
   | { readonly kind: "start_tapped"; readonly key: HostKey; readonly at: number }
   | { readonly kind: "cancel_tapped" }
   | { readonly kind: "still_unanswered" }
-  | { readonly kind: "join_tapped"; readonly mic: boolean }
+  | { readonly kind: "join_tapped" }
   | { readonly kind: "invited_languages_tapped" }
   | { readonly kind: "connection_closed"; readonly connection: Connection };
 
 export type MicHappening =
   | { readonly kind: "recorder_started"; readonly rate: number; readonly at: number }
-  | { readonly kind: "recorder_failed"; readonly why: "not_allowed" | "failed" }
+  | { readonly kind: "recorder_failed" }
   | { readonly kind: "recorder_stopped" }
   | { readonly kind: "mic_heard"; readonly samples: Float32Array }
-  | { readonly kind: "mic_tapped" }
-  | { readonly kind: "turn_on_mic_tapped" };
+  | { readonly kind: "mic_tapped" };
 
 export type ConversationHappening =
   | { readonly kind: "just_corrected_over"; readonly correction: number }
@@ -84,7 +84,7 @@ export type InvitationHappening =
 export type EndingHappening =
   | { readonly kind: "end_confirmed" }
   | { readonly kind: "receipt_slow" }
-  | { readonly kind: "start_another_tapped" };
+  | { readonly kind: "done_tapped" };
 
 export interface MembershipHappening {
   readonly kind: "become_member_tapped";
@@ -103,9 +103,7 @@ export type AccountHappening =
   | { readonly kind: "buy_tapped"; readonly offer: number }
   | { readonly kind: "refund_tapped" }
   | { readonly kind: "delete_account_tapped" }
-  | { readonly kind: "voice_tapped"; readonly voice: VoiceInGroup }
-  | { readonly kind: "whose_voice_tapped" }
-  | { readonly kind: "delete_voice_tapped" }
+  | { readonly kind: "own_voice_tapped"; readonly voice: VoiceInGroup }
   | GroupChosen
   | { readonly kind: "model_size_chosen"; readonly of: ModelKind; readonly size: ModelSize }
   | { readonly kind: "group_named"; readonly name: string };

@@ -18,7 +18,7 @@ export interface LanguageChosen {
   readonly language: LanguageCode;
 }
 
-export type LanguageCode = "eng_Latn" | "spa_Latn" | "por_Latn" | "ita_Latn" | "fra_Latn" | "ind_Latn" | "deu_Latn" | "arb_Arab" | "zho_Hans" | "kor_Hang" | "jpn_Jpan" | "hin_Deva" | "ben_Beng" | "swh_Latn" | "yor_Latn" | "khm_Khmr";
+export type LanguageCode = "eng_Latn" | "spa_Latn" | "zho_Hans" | "jpn_Jpan" | "kor_Hang" | "khm_Khmr" | "arb_Arab" | "rus_Cyrl" | "fra_Latn" | "ukr_Cyrl" | "por_Latn" | "ita_Latn" | "ind_Latn" | "deu_Latn" | "hin_Deva" | "ben_Beng" | "swh_Latn" | "yor_Latn";
 
 export interface NameVoice {
   readonly kind: "name_voice";
@@ -42,7 +42,7 @@ export interface TappedToRecord {
 
 export type AudioKey = Named<string, "AudioKey">;
 
-export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | LanguagesChanged | NotTranslated | VoicesNotRead | HostsCredits | SessionEnded;
+export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | NotTranslated | HostsCredits | SessionEnded;
 
 export interface LetIn {
   readonly kind: "let_in";
@@ -87,21 +87,8 @@ export interface PeopleHere {
   readonly count: number;
 }
 
-export interface LanguagesChanged {
-  readonly kind: "languages_changed";
-  readonly change: LanguageChange;
-  readonly language: LanguageCode;
-  readonly yours: boolean;
-}
-
-export type LanguageChange = "joined" | "left" | "changed";
-
 export interface NotTranslated {
   readonly kind: "not_translated";
-}
-
-export interface VoicesNotRead {
-  readonly kind: "voices_not_read";
 }
 
 export interface HostsCredits {
@@ -121,9 +108,7 @@ const records: Records = {
   voice_named: {"voice": "whole number", "name": "text"},
   caught_up: {},
   people_here: {"count": "whole number"},
-  languages_changed: {"change": {"words": ["joined", "left", "changed"]}, "language": {"words": ["eng_Latn", "spa_Latn", "por_Latn", "ita_Latn", "fra_Latn", "ind_Latn", "deu_Latn", "arb_Arab", "zho_Hans", "kor_Hang", "jpn_Jpan", "hin_Deva", "ben_Beng", "swh_Latn", "yor_Latn", "khm_Khmr"]}, "yours": "yes or no"},
   not_translated: {},
-  voices_not_read: {},
   hosts_credits: {"low": "yes or no"},
   session_ended: {},
 };
@@ -132,42 +117,38 @@ export const TEXT_PATH = "/phone";
 
 export const AUDIO_PATH = "/phone/audio";
 
-export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "languages_changed", "not_translated", "voices_not_read", "hosts_credits", "session_ended"]);
+export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "not_translated", "hosts_credits", "session_ended"]);
 
 export const targetLanguages = {
   "eng_Latn": "English",
   "spa_Latn": "Español",
+  "zho_Hans": "中文",
+  "jpn_Jpan": "日本語",
+  "kor_Hang": "한국어",
+  "khm_Khmr": "ខ្មែរ",
+  "arb_Arab": "العربية",
+  "rus_Cyrl": "Русский",
+  "fra_Latn": "Français",
+  "ukr_Cyrl": "Українська",
   "por_Latn": "Português",
   "ita_Latn": "Italiano",
-  "fra_Latn": "Français",
   "ind_Latn": "Bahasa Indonesia",
   "deu_Latn": "Deutsch",
-  "arb_Arab": "العربية",
-  "zho_Hans": "中文",
-  "kor_Hang": "한국어",
-  "jpn_Jpan": "日本語",
   "hin_Deva": "हिन्दी",
   "ben_Beng": "বাংলা",
   "swh_Latn": "Kiswahili",
   "yor_Latn": "Yorùbá",
-  "khm_Khmr": "ខ្មែរ",
 } as const;
 
-export const targetLanguageDeviceTags = {
+export const readableLanguageDeviceTags = {
   "eng_Latn": "en",
   "spa_Latn": "es",
-  "por_Latn": "pt",
-  "ita_Latn": "it",
-  "fra_Latn": "fr",
-  "ind_Latn": "id",
-  "deu_Latn": "de",
-  "arb_Arab": "ar",
   "zho_Hans": "zh",
-  "kor_Hang": "ko",
   "jpn_Jpan": "ja",
-  "hin_Deva": "hi",
-  "ben_Beng": "bn",
-  "swh_Latn": "sw",
-  "yor_Latn": "yo",
+  "kor_Hang": "ko",
   "khm_Khmr": "km",
+  "arb_Arab": "ar",
+  "rus_Cyrl": "ru",
+  "fra_Latn": "fr",
+  "ukr_Cyrl": "uk",
 } as const;

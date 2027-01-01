@@ -1,35 +1,30 @@
+import { moneyShown } from "./account";
 import type { Happening } from "./happening";
 import { menuOf } from "./menu";
-import type { PlaceOf, RecorderPart } from "./place";
+import type { PlaceOf } from "./place";
+import type { SignInState } from "./sign_in";
 
 export interface ProblemShown {
   readonly kind: "credits" | "mic";
-  readonly line: string;
-  readonly button: { readonly label: string; readonly tapped: Happening | null };
+  readonly line: string | null;
+  readonly button: { readonly label: string; readonly tapped: Happening | null } | null;
 }
 
-type WhyOff = Extract<RecorderPart, { readonly kind: "off_but_wanted" }>["why"];
-
-const MIC_OFF = "Your mic is off, so nobody can read what you say.";
-
-const MIC_LINES: Readonly<Record<WhyOff, string>> = {
-  not_allowed:
-    "Your browser isn't allowed to use the mic, so nobody can read what you say. Allow it when you're asked, or in the browser's settings.",
-  failed: MIC_OFF,
-  stopped: MIC_OFF,
+const MIC_OFF: ProblemShown = {
+  kind: "mic",
+  line: null,
+  button: { label: "Turn on mic", tapped: { kind: "mic_tapped" } },
 };
 
-export function problemsShown(place: PlaceOf<"in_session">): readonly ProblemShown[] {
+export function problemsShown(place: PlaceOf<"in_session">, signIn: SignInState): readonly ProblemShown[] {
   const { creditsLow, recorder } = place;
   const low: ProblemShown = {
     kind: "credits",
-    line: "Credits are running low. The session ends when they run out.",
-    button: { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
+    line: "Credits are running low.",
+    button:
+      (moneyShown(signIn)?.buying ?? null) === null
+        ? null
+        : { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
   };
-  const micProblem = (why: WhyOff): ProblemShown => ({
-    kind: "mic",
-    line: MIC_LINES[why],
-    button: { label: "Turn on mic", tapped: { kind: "mic_tapped" } },
-  });
-  return [...(creditsLow ? [low] : []), ...(recorder.kind === "off_but_wanted" ? [micProblem(recorder.why)] : [])];
+  return [...(creditsLow ? [low] : []), ...(recorder.kind === "off" ? [MIC_OFF] : [])];
 }

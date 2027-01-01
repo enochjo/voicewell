@@ -23,29 +23,69 @@
 .buys {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--buy-least), 1fr));
-  gap: var(--buy-gap);
+  gap: var(--space-s);
+  margin-bottom: var(--space-s);
 }
 .buys > .quiet-button {
   padding: 0;
-  line-height: var(--line-buy);
 }
-.buy-gets {
-  display: block;
-  font-size: var(--text-caption);
+.buy {
+  display: grid;
+  grid-template-columns: var(--buy-columns);
+  align-items: center;
+  white-space: nowrap;
+}
+.buy > .buy-pays {
+  text-align: end;
+}
+.buy > .icon {
+  justify-self: center;
+  width: var(--buy-arrow);
+  height: var(--buy-arrow);
+}
+.buy > .buy-gets {
   font-weight: var(--weight-plain);
+  text-align: start;
 }
-.groups-voices + .groups-voices {
-  margin-top: var(--voices-apart);
+.refund-says:not(:last-child) > p {
+  margin-bottom: var(--space-m);
 }
-.voices-group {
-  margin: 0 0 var(--voices-group-gap);
-  font-size: var(--text-small);
+.which-is-you {
+  margin: var(--which-is-you);
+}
+.which-is-you > h2 {
+  margin: 0 0 var(--space-s);
+  font-size: inherit;
   font-weight: var(--weight-strong);
 }
-.choices:has(> .chosen-voice) {
-  grid-auto-flow: dense;
+.which-is-you > h3 {
+  margin-bottom: var(--which-group-gap);
+  font-weight: var(--weight-plain);
 }
-.chosen-voice {
-  grid-column: 1 / -1;
-  padding: var(--chosen-voice-in);
+.which-is-you > .names + h3 {
+  margin-top: var(--which-groups-apart);
+}
+.name-pick {
+  max-width: 100%;
+  height: var(--name);
+  border-radius: var(--round);
+  padding: 0 var(--name-pick-in);
+  background: var(--surface);
+  color: var(--ink);
+}
+.name-pick > .made-name {
+  display: block;
+}
+.name-pick > .made-name::after {
+  content: attr(data-widest);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  visibility: hidden;
+}
+.name-pick[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--weight-strong);
 }

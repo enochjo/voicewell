@@ -1,0 +1,62 @@
+@import "../look/tokens.css";
+
+.size-switch-words {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-s);
+  margin: 0 0 var(--size-words-gap);
+}
+.size-switch-name {
+  font-weight: var(--weight-strong);
+}
+.size-switch-counts {
+  margin-left: auto;
+}
+.size-track {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--size-track);
+  margin: 0;
+  border: none;
+  border-radius: var(--size-track-r);
+  padding: var(--size-track-in);
+  background: var(--track);
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.size-thumb {
+  position: absolute;
+  z-index: var(--layer-under);
+  inset: 0;
+  grid-area: 1 / 1 / 2 / 2;
+  border-radius: calc(var(--size-track-r) - var(--size-track-in));
+  background: var(--surface);
+  box-shadow: var(--size-thumb-shadow);
+}
+.size {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: calc(var(--size-track-r) - var(--size-track-in));
+  color: var(--on-track);
+  font-size: var(--text-control);
+}
+.size.chosen {
+  color: var(--accent);
+  font-weight: var(--weight-strong);
+}
+.size:has(:focus-visible) {
+  outline: var(--focus-line);
+}
+.size > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}

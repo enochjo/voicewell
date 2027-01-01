@@ -8,6 +8,7 @@ from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
 from voicewell.test_front_desk.evening import ANN, BOB, FIRST, SECOND, Page, Voicewell, on_an_evening, voices_shown_to
 
 ANN_LATER = replace(ANN, voiceprint=(0.75, 0.5))
+CHO = replace(BOB, id=VoiceId("cho"), name="Cho")
 
 
 async def says_whose_voice(page: Page, group: Group, voice: EnrolledVoice, *, mine: bool) -> None:
@@ -58,15 +59,15 @@ async def test_members_alone_see_and_delete_their_groups_voices(v: Voicewell) ->
 @on_an_evening
 async def test_a_voice_deleted_during_a_session_isnt_saved_by_it_again(v: Voicewell) -> None:
     enoch = (await with_ann_and_bob(v)).enoch
-    session, cho = v.sessions[0], replace(BOB, id=VoiceId("cho"), name="Cho")
+    session = v.sessions[0]
     session.line.answers_to_lose = 1
-    assert await session.front_desk.keep_voice(cho) is None
+    assert await session.front_desk.keep_voice(CHO) is None
 
-    for voice in (ANN, cho):
+    for voice in (ANN, CHO):
         await deletes_voice(enoch, enoch.group, voice)
 
     assert await session.front_desk.keep_voice(ANN_LATER) == VoiceForgotten()
-    assert await session.front_desk.keep_voice(cho) == VoiceForgotten()
+    assert await session.front_desk.keep_voice(CHO) == VoiceForgotten()
     assert await voices_shown_to(enoch) == [(enoch.group.id, "Bob", "nobodys")]
 
 
@@ -111,8 +112,12 @@ async def test_deleting_an_account_takes_its_own_voice_from_every_group_and_no_o
     ours, theirs = v.sessions
     theirs.line.answers_to_lose = 1
     assert await theirs.front_desk.keep_voice(ANN) is None
+    for untapped in (BOB, CHO):
+        await theirs.front_desk.keep_voice(untapped)
     for group in (enoch.group, sam.group):
         await says_whose_voice(ann, group, ANN, mine=True)
+    for mine in (True, False):
+        await says_whose_voice(ann, sam.group, CHO, mine=mine)
     await says_whose_voice(enoch, enoch.group, BOB, mine=True)
     (herself,) = [member for member in members_in(await ann.account()) if member.you and member.group == enoch.group.id]
     await ann.removes(herself)
@@ -122,4 +127,4 @@ async def test_deleting_an_account_takes_its_own_voice_from_every_group_and_no_o
     for session in (ours, theirs):
         assert await session.front_desk.keep_voice(ANN_LATER) == VoiceForgotten()
     assert await voices_shown_to(enoch) == [(enoch.group.id, "Bob", "yours")]
-    assert await voices_shown_to(sam) == []
+    assert await voices_shown_to(sam) == [(sam.group.id, "Bob", "nobodys"), (sam.group.id, "Cho", "nobodys")]

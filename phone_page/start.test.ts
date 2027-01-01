@@ -54,7 +54,7 @@ const tapped = (page: PageHeld, opens: StartOpen) => pageAfter(page, { kind: "pa
 const tappedRow = (page: PageHeld, row: AccountRow) => pageAfter(page, { kind: "account_row_tapped", row });
 
 describe("Starting a session", () => {
-  test("a returning Host starts with one tap for the remembered Group and My language", () => {
+  test("a returning Host starts with one tap for the remembered Group and language", () => {
     const { page } = signedInAsSam({}, { lastStart });
 
     expect(startShown(page)).toEqual({
@@ -72,10 +72,8 @@ describe("Starting a session", () => {
     const chosen = pageAfter(open.page, { kind: "group_chosen", group: trial }).page;
 
     expect(open.effects).toEqual([asking(seeAccount)]);
-    expect(groupsShown(listed).groups).toEqual([
-      { ...trial, chosen: false },
-      { ...bookClub, chosen: true },
-    ]);
+    expect(groupsShown(open.page).others).toEqual([trial]);
+    expect(groupsShown(tapped(chosen, "groups").page).others).toEqual([bookClub]);
     expect(openShown(chosen).panel).toBeNull();
     expect(startedOn(chosen)).toEqual(startingWith(1));
   });
@@ -116,7 +114,7 @@ describe("Making a Group", () => {
 
     expect(startShown(none)).toMatchObject({
       group: { opens: "new_group" },
-      problem: something,
+      problem: null,
       button: { kind: "start", ready: false },
     });
     expect(pageAfter(none, { kind: "group_named", name: "   " }).effects).toEqual([]);
@@ -156,7 +154,7 @@ describe("Start's panel", () => {
       startShown(
         panels.reduce<PageHeld>((soFar, opens) => pageAfter(soFar, { kind: "panel_tapped", opens }).page, samsPage()),
       ).group?.open;
-    expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "members")]).toEqual([
+    expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "new_group")]).toEqual([
       false,
       true,
       true,
@@ -169,7 +167,7 @@ describe("Why a session couldn't start", () => {
   test("why a session couldn't start shows on Start until the next start or signing out", () => {
     const renting = progressed(hostStartingUp().page, settingUpFor("renting", { expected: 180, elapsed: 3 }), 3).page;
     const noCredits = "Starting a session needs $0.14 of Credits. You have $0.00.";
-    const noGpu = "No GPU is free right now.";
+    const noGpu = "No GPU available.";
     const steps = [
       [progressed(renting, { kind: "start_failed", why: noCredits }), noCredits],
       [progressed(renting, { kind: "start_failed", why: noGpu }), noGpu],
@@ -191,12 +189,11 @@ describe("Why a session couldn't start", () => {
     const noGroups = pageAfter(busy, answered(seeAccount, samsAccount({ groups: [] }))).page;
     const again = pageAfter(unmade, { kind: "start_tapped", key: HOST_KEY, at: 0 }).page;
     const busyAgain = startAnswered(again, everyRoomBusy).page;
-    const [failed, unreached, first] = [busy, unmade, noGroups].map((page) => startShown(page).problem);
+    const [failed, unreached, withNoGroup] = [busy, unmade, noGroups].map((page) => startShown(page).problem);
 
     expect(unreached).toEqual(something);
     expect(unreached).not.toBe(failed);
-    expect(first).toBe(startShown(signedInAsSam({ groups: [] }).page).problem);
-    expect(first).not.toBe(failed);
+    expect(withNoGroup).toBeNull();
     expect(startShown(pageAfter(noGroups, answered(seeAccount, samsAccount())).page).problem).toBe(failed);
     expect(startShown(busyAgain).problem).toBe(failed);
   });
@@ -233,7 +230,7 @@ describe("Signing in", () => {
     });
   });
 
-  test("a Google button that couldn't load says so and is offered again on a tap, at Start or in a session", () => {
+  test("a Google button that couldn't load is offered again on a tap, at Start or in a session", () => {
     const guests = pageAfter(guestRecording(), answered(seeNobodys, signedOut)).page;
 
     for (const [page, buttonOn] of [
@@ -329,7 +326,7 @@ describe("Back at Start", () => {
     const guests = told(guestRecording(), [{ kind: "session_ended" }]).page;
     const cancelled = pageAfter(hostStartingUp().page, { kind: "cancel_tapped" });
     const confirmed = pageAfter(cancelled.page, answered(endIt, { kind: "billing_stopped" }));
-    const another = { kind: "start_another_tapped" } as const;
+    const another = { kind: "done_tapped" } as const;
 
     expect(pageAfter(kept, another).effects).toEqual([asking(seeAccount)]);
     expect(pageAfter(guests, another).effects).toEqual([{ kind: "leave_link" }]);

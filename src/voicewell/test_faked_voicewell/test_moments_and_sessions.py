@@ -10,10 +10,11 @@ from results import COULDNT_RUN
 from voicewell.faked_voicewell.browser import BrowserPhone, DoesNotFillTheScreen, Engine, browser_phone
 from voicewell.faked_voicewell.filling import Fault
 from voicewell.faked_voicewell.held_phone import FromTheTab, NoPhone
-from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
+from voicewell.faked_voicewell.moments import ANN, GROUP, MOMENTS, Scrolled, pictured
 from voicewell.faked_voicewell.sessions import played
 
 _CIRCLE_MOVES_PX = 14
+_BROUGHT_INTO_VIEW_AND_TAPPED = "(one) => { one.scrollIntoView({ block: 'nearest' }); one.click(); }"
 _LONG_PAGE = (
     '<!doctype html><meta name="viewport" content="width=device-width, viewport-fit=cover">'
     "<style>body { margin: 0; padding: 80px 20px 100px }</style>"
@@ -113,6 +114,39 @@ def test_the_lists_of_languages_and_groups_open(engine: Engine) -> None:
     assert guests_languages >= {"한국어", "Español"}
 
 
+def test_a_button_below_the_screen_is_swiped_to_and_tapped(engine: Engine) -> None:
+    async def started(phone: BrowserPhone) -> list[set[str]]:
+        async with MOMENTS["Models with its Cards"](phone) as voicewell:
+            before = await voicewell.shown_on(ANN)
+            await phone.taps("Start session")
+            await phone.sees("Join session")
+            after = await voicewell.shown_on(ANN)
+        return [{thing["says"] for thing in shown.things} for shown in (before, after)]
+
+    before, after = shown_on(engine, started)
+
+    assert "Start session" not in before
+    assert "Copy link" in after
+
+
+def test_a_language_chosen_while_the_menus_list_still_opens_leaves_nothing_drawn_over_the_menu(
+    engine: Engine, tmp_path: Path
+) -> None:
+    async def looks_the_same_after(phone: BrowserPhone) -> bool:
+        async with MOMENTS["In session"](phone):
+            await phone.taps("Menu")
+            title = phone.page.get_by_role("heading", name=GROUP)
+            await phone.pictured(tmp_path / "before.png")
+            before = await title.screenshot()
+            for tapped in ("Language English", "한국어"):
+                await phone.page.get_by_role("button", name=tapped, exact=True).evaluate(_BROUGHT_INTO_VIEW_AND_TAPPED)
+            await phone.page.get_by_role("button", name="Language 한국어", exact=True).wait_for()
+            await phone.pictured(tmp_path / "after.png")
+            return before == await title.screenshot()
+
+    assert shown_on(engine, looks_the_same_after)
+
+
 def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(engine: Engine) -> None:
     session = shown_on(engine, lambda phone: played("A whole session as its Host", phone))
 
@@ -122,7 +156,7 @@ def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(e
     assert "Copy link" in inviting
     assert "We're here." in talking
     assert "End session" in menu
-    assert "receipt" in receipt
+    assert "Credits left" in receipt
     assert "Good morning." in reading_back
     assert session.other_phone.captions == ("[kor_Hang] GOOD MORNING.", "[kor_Hang] WE'RE HERE.")
     assert session.other_phone.screen.ended
@@ -134,11 +168,11 @@ def test_a_guest_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google(eng
 
     invited, mic_refused, talking, connection_lost, ended, google_blocked, start = session.screens.values()
     assert "Book club" in invited
-    assert "isn't allowed to use the mic" in mic_refused
+    assert "Turn on mic" in mic_refused
     assert "Good morning." in talking
-    assert "Connection lost" in connection_lost
-    assert "has ended" in ended
-    assert "couldn't load" in google_blocked
+    assert "Reconnecting" in connection_lost
+    assert "Session ended" in ended
+    assert "Try again" in google_blocked
     assert "Start a session" in start
     assert "[kor_Hang] GOOD MORNING." in session.other_phone.captions
     assert session.other_phone.screen.ended

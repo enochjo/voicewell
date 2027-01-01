@@ -2,9 +2,8 @@ import stylelint from "stylelint";
 
 const APPROVED = {
   scrolls: {
-    ".panel-leaf.open": "what an open panel holds can be too long for it",
-    ".groups-list": "a person's Groups can be too many for the panel",
     ".menu-list": "the Menu is pinned, and its rows can be too many for it",
+    ".swiped": "the other Groups are one row that swipes sideways, and it is as high as what it holds",
   },
   pinned: {
     ".naming": "a Voice is named above the keyboard, over whatever the page shows (ADR 194)",

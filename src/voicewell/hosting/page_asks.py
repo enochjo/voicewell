@@ -64,6 +64,8 @@ class Receipt:
     credits_after: str
     out_of_credits: bool
     speech_models: SpeechModels | None = None
+    input_cost: str = ""
+    output_cost: str = ""
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class Money:
     credits: str
     refundable: str | None
     refunded: str | None
+    refund_days: int
     receipts: tuple[Receipt, ...]
     buy_offers: tuple[BuyOffer, ...]
     buy_terms: str
@@ -89,7 +92,6 @@ class AccountShown:
     members: tuple[Member, ...] | None
     voices: tuple[VoiceInGroup, ...]
     money: Money | None
-    sound_goes: str
 
 
 @dataclass(frozen=True)
@@ -129,16 +131,22 @@ class SeeSpeechModels(BySomeoneSignedIn):
 
 
 @dataclass(frozen=True)
-class PricedSpeechModels:
+class CardOffered:
+    name: str
+    memory_gb: int
+    hourly_price: str
+
+
+@dataclass(frozen=True)
+class PairOffered:
     speech_models: SpeechModels
-    hourly_price: str | None
+    cards: tuple[CardOffered, ...]
 
 
 @dataclass(frozen=True)
 class SpeechModelsOffered:
     usual: SpeechModels
-    highest_hourly_price: str
-    pairs: tuple[PricedSpeechModels, ...]
+    pairs: tuple[PairOffered, ...]
 
 
 @dataclass(frozen=True)
@@ -158,7 +166,6 @@ class Hosting:
     host_key: HostKey
     guest_key: GuestKey
     group_name: str
-    sound_goes: str
     costs_credits: bool
 
 
@@ -166,7 +173,6 @@ class Hosting:
 class Visiting:
     guest_key: GuestKey
     group_name: str
-    sound_goes: str
 
 
 type YourSession = Hosting | Visiting

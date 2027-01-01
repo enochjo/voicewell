@@ -8,6 +8,9 @@
   padding: 0;
   margin: 0;
 }
+.feed:empty {
+  display: none;
+}
 .feed > .continues {
   margin-top: calc(var(--run-gap) - var(--message-gap));
 }
@@ -75,14 +78,11 @@
   opacity: 0;
 }
 .not-captioned,
-.note-words {
+.notice {
   font-size: var(--text-caption);
   color: var(--dim);
 }
-.note-words {
-  display: block;
-}
-.note {
+.notice {
   margin-block: var(--space-s);
   padding-right: calc(var(--circle-column) + var(--space-s));
   text-align: center;

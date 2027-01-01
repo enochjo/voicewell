@@ -39,16 +39,17 @@ export interface Account extends Omit<AccountShown, "kind"> {
   readonly group: Group | null;
   readonly speechModels: SpeechModels | null;
   readonly offered: SpeechModelsOffered | null;
-  readonly chosenVoice: ChosenVoice | null;
   readonly buyNote: string | null;
   readonly refund: RowAsk;
-  readonly deletion: RowAsk;
+  readonly deletion: RowAsk | "keeping_taps" | "not_yours";
+  readonly ownTaps: readonly OwnTap[];
+  readonly keepsTap: boolean;
   readonly newGroup: Exclude<RowAsk, "hosting">;
 }
 
-export interface ChosenVoice {
+interface OwnTap {
   readonly voice: VoiceInGroup;
-  readonly ask: Exclude<RowAsk, "hosting">;
+  readonly mine: boolean;
 }
 
 export type SignedIn = Extract<SignInState, { readonly kind: "signed_in" }>;

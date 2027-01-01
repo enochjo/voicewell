@@ -3,6 +3,7 @@ import html
 import re
 import secrets
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -64,6 +65,20 @@ _STYLES = re.compile(r'<link rel="stylesheet"[^>]*>')
 _SIGNED_OUT = SignedOut(ByHostLink())
 
 
+@dataclass(frozen=True)
+class Pages:
+    phone_page: Path
+    sound_goes: str
+
+    def about(self) -> str:
+        shipped = (self.phone_page / "about/index.html").read_text()
+        return (
+            _ABOUT.replace("{styles}", "\n    ".join(_STYLES.findall(shipped)))
+            .replace("{sound_goes}", html.escape(self.sound_goes, quote=False))
+            .replace("{trust}", _TRUST.replace("{certificate}", _CERTIFICATE_PATH))
+        )
+
+
 class Website:
     def __init__(
         self,
@@ -72,13 +87,13 @@ class Website:
         reached: OnTheWifi,
         *,
         secret: SignInMark,
-        phone_page: Path,
+        pages: Pages,
     ) -> None:
         self._groups = groups
         self._sessions = sessions
         self._secret = secret
         self._reached = reached
-        self._phone_page = phone_page
+        self._pages = pages
 
     def web_app(self) -> ASGIApp:
         page = Starlette(routes=[*self._routes()], max_body_size=MOST_BYTES_ASKED)
@@ -105,7 +120,7 @@ class Website:
             answered(END_OR_CANCEL, self._end_or_cancel),
             Route("/about/{anything:path}", self._about),
             Route(_CERTIFICATE_PATH, self._hand_out_certificate),
-            Mount("/", StaticFiles(directory=self._phone_page, html=True)),
+            Mount("/", StaticFiles(directory=self._pages.phone_page, html=True)),
         ]
 
     def _answered_to_the_host[Asked: BySomeoneSignedIn, Answer: Record](
@@ -155,12 +170,7 @@ class Website:
         return BillingStopped()
 
     async def _about(self, _request: Request) -> Response:
-        shipped = (self._phone_page / "about/index.html").read_text()
-        return HTMLResponse(
-            _ABOUT.replace("{styles}", "\n    ".join(_STYLES.findall(shipped)))
-            .replace("{sound_goes}", html.escape(self._sessions.sound_goes, quote=False))
-            .replace("{trust}", _TRUST.replace("{certificate}", _CERTIFICATE_PATH))
-        )
+        return HTMLResponse(self._pages.about())
 
     async def _hand_out_certificate(self, _request: Request) -> Response:
         return Response(self._reached.certificates.authority, media_type="application/x-x509-ca-cert")
@@ -172,5 +182,4 @@ class Website:
             members=None,
             voices=self._groups.voices_known_to(_THE_HOST),
             money=None,
-            sound_goes=self._sessions.sound_goes,
         )

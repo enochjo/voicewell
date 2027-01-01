@@ -41,7 +41,7 @@ const FOLDS_ONCE_CHOSEN = timedAfter({ waits: "--motion-chosen", lasts: "--motio
 const GIVES_WAY_ONCE_CHOSEN = timedAfter({ waits: "--motion-chosen", lasts: "--motion-give-way" }, "--ease-gently");
 const TAKES_OVER_ONCE_CHOSEN = timedAfter({ waits: "--motion-chosen", lasts: "--motion-take-over" }, "--ease-gently");
 
-interface Folding {
+export interface Folding {
   readonly folds: Timed;
   readonly givesWay: Timed;
   readonly takesOver: Timed;

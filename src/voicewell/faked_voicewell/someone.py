@@ -68,6 +68,16 @@ class Someone:
         async with arrives(over_the_web(on.address, self._cookie), key=key, language=language) as phone:
             yield phone
 
+    async def ends(self, started: Started) -> None:
+        await self._asks(page_asks.END_OR_CANCEL, page_asks.EndOrCancel(started.host_key))
+        while await self._asks(asks.SEE_RECEIPT, asks.SeeReceipt(started.host_key)) == asks.NoReceiptYet():
+            await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
+
+    async def opens_checkout(self, offer: int) -> str:
+        opened = await self._asks(asks.BUY, asks.Buy(self._sign_in, offer))
+        assert isinstance(opened, asks.CheckoutOpened)
+        return opened.address
+
     async def _asks[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         answer = await self._web.post(ask.path, content=written(asked))
         read = read_exactly(answer.text, ask.answers)

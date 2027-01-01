@@ -19,7 +19,6 @@ export function Invitation() {
   return (
     <div {...markedAs("invitation")}>
       <VoicewellsBubble rises={false}>
-        Invite people to join
         <InviteLink page={page} />
         <StartUp />
       </VoicewellsBubble>

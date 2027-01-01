@@ -13,4 +13,4 @@ We rejected:
 - **Cents as a `NewType`.** Python's sums give back plain numbers, so the ledger needed about 20 unchecked conversions. A class with sums of its own needs none.
 - **mypy's ban on every untyped expression.** Many of its 574 finds are in the types of numpy, torch and Python's own library, which we can't mend.
 
-The cost: a page left open while this is launched can't read the Front desk's new answers, and must be loaded again.
+The cost is that a page left open while this is launched can't read the Front desk's new answers, and must be loaded again.

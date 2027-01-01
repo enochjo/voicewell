@@ -51,9 +51,6 @@ class ItsSession(Protocol):
     @property
     def is_over(self) -> bool: ...
 
-    @property
-    def voices_read(self) -> bool: ...
-
     def end(self) -> None: ...
 
 

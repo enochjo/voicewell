@@ -65,9 +65,13 @@ receipt.ended_at: datetime
 receipt.graphics_card: str
 receipt.group: str
 receipt.hourly_price: str
+receipt.input_cost: may be missing
+receipt.input_cost: str
 receipt.input_price: str
 receipt.input_tokens: int
 receipt.out_of_credits: bool
+receipt.output_cost: may be missing
+receipt.output_cost: str
 receipt.output_price: str
 receipt.output_tokens: int
 receipt.session_cost: str

@@ -1,23 +1,36 @@
 import { Fragment, useRef } from "react";
 import {
-  type AccountPanelShown,
   accountShown,
-  type ChosenVoiceShown,
+  type BuyingShown,
+  type DeletionShown,
   latestReceiptShown,
   type MoneyShown,
+  type RefundShown,
 } from "../core/account";
 import type { Happened, Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
+import { rememberedShown } from "../core/remembered";
+import type { NameShown } from "../core/removal";
 import type { OpenShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
-import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIcon, VoicesIcon } from "../parts/icons";
-import { Choice, Choices, DangerButton, QuietButton } from "../parts/parts";
-import { RowSays, type RowShown, Rows } from "../parts/rows";
+import {
+  CreditsIcon,
+  GetsIcon,
+  PersonIcon,
+  ReceiptIcon,
+  RefundIcon,
+  RememberedIcon,
+  SignOutIcon,
+  TrashIcon,
+} from "../parts/icons";
+import { DangerButton, QuietButton } from "../parts/parts";
+import { NamesWithX } from "../parts/removal";
+import { RowLine, RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { useBroughtIntoView } from "./hooks/brought_into_view";
-import { ReceiptInShort, timeShown } from "./receipt";
+import { ReceiptPaper, timeShown } from "./receipt";
 import "./account.css";
 
 export function Balance({ open }: { readonly open: boolean }) {
@@ -41,43 +54,48 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
   const { happened, page, world } = usePage();
   const signedInTo = accountShown(page);
   const latestReceipt = latestReceiptShown(page, timeShown(world));
-  const [shown] = useKeptUntilGone(signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, open });
+  const people = rememberedShown(page);
+  const [shown] = useKeptUntilGone(
+    signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, people, open },
+  );
   if (shown === null) {
     return null;
   }
-  const { account, latest } = shown;
-  const { money, voices, deletion } = account;
+  const { money, deletion } = shown.account;
   const moneyRows =
     money === null
       ? []
       : [
           creditsRowOf(money, { kind: "account_row_tapped", row: "credits" }),
-          ...(latest === null ? [] : [receiptRow(latest)]),
-          refundRow(money, happened),
+          ...(shown.latest === null ? [] : [receiptRow(shown.latest)]),
+          ...(money.refund === null ? [] : [refundRow(money.refund, happened)]),
         ];
   const ownRows = [
     signOutRow,
-    ...(voices.length === 0 ? [] : [voicesRow(account)]),
+    ...(shown.people.length === 0 ? [] : [rememberedRow(shown.people)]),
     ...(deletion === null ? [] : [deleteRow(deletion, shown.open === "delete_account")]),
   ];
   return <Rows open={shown.open} folds={FOLDS} cards={[moneyRows, ownRows].filter((card) => card.length > 0)} />;
 }
 
-function refundRow({ refund }: MoneyShown, happened: Happened): RowShown<"refund"> {
+function refundRow({ refundable, says, ready }: RefundShown, happened: Happened): RowShown<"refund"> {
   return {
     name: "refund",
     icon: <RefundIcon />,
     label: "Refund",
     danger: false,
-    end: null,
+    end: refundable,
     opens: (
-      <RowSays line={refund.line} note={refund.note}>
-        {refund.button === null ? null : (
-          <DangerButton onClick={refund.button.ready ? () => happened({ kind: "refund_tapped" }) : null}>
-            {refund.button.says}
+      <>
+        <div className="refund-says" role="status">
+          {says === null ? null : <p className="quiet-line">{says}</p>}
+        </div>
+        {refundable === null ? null : (
+          <DangerButton onClick={ready ? () => happened({ kind: "refund_tapped" }) : null}>
+            Refund {refundable}
           </DangerButton>
         )}
-      </RowSays>
+      </>
     ),
     tapped: { kind: "account_row_tapped", row: "refund" },
   };
@@ -112,80 +130,37 @@ function receiptRow(receipt: ReceiptShown): RowShown<"receipt"> {
     label: "Latest receipt",
     danger: false,
     end: receipt.total,
-    opens: <ReceiptInShort receipt={receipt} />,
+    opens: <ReceiptPaper receipt={receipt} />,
     tapped: { kind: "account_row_tapped", row: "receipt" },
   };
 }
 
-function voicesRow(account: AccountPanelShown): RowShown<"voices"> {
+function rememberedRow(people: readonly NameShown[]): RowShown<"remembered"> {
   return {
-    name: "voices",
-    icon: <VoicesIcon />,
-    label: "Voices",
+    name: "remembered",
+    icon: <RememberedIcon />,
+    label: "Remembered people",
     danger: false,
     end: null,
-    opens: <Voices account={account} />,
-    tapped: { kind: "account_row_tapped", row: "voices" },
+    opens: <NamesWithX names={people} />,
+    tapped: { kind: "account_row_tapped", row: "remembered" },
   };
 }
 
-function Voices({ account: { voicesLine, voices } }: { readonly account: AccountPanelShown }) {
-  const { happened } = usePage();
-  return (
-    <RowSays line={voicesLine} note={null}>
-      {voices.map(({ group, voices: groupsVoices }) => (
-        <section key={group.id} className="groups-voices" aria-label={group.name}>
-          <h2 className="voices-group made-name">{group.name}</h2>
-          <Choices>
-            {groupsVoices.map(({ voice, chosen }) => (
-              <Fragment key={voice.id}>
-                <Choice
-                  madeName={true}
-                  is={chosen === null ? "another" : "chosen"}
-                  onClick={() => happened({ kind: "voice_tapped", voice })}
-                >
-                  {voice.name}
-                </Choice>
-                {chosen === null ? null : <ChosenVoice chosen={chosen} />}
-              </Fragment>
-            ))}
-          </Choices>
-        </section>
-      ))}
-    </RowSays>
-  );
-}
-
-function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen: ChosenVoiceShown }) {
-  const { happened } = usePage();
-  const offered = useRef<HTMLDivElement>(null);
-  useBroughtIntoView(offered, true);
-  return (
-    <div className="chosen-voice" ref={offered}>
-      <RowSays line={line} note={note}>
-        {claim === null ? null : (
-          <QuietButton onClick={ready ? () => happened({ kind: "whose_voice_tapped" }) : null}>{claim}</QuietButton>
-        )}
-        <DangerButton onClick={ready ? () => happened({ kind: "delete_voice_tapped" }) : null}>
-          Delete voice
-        </DangerButton>
-      </RowSays>
-    </div>
-  );
-}
-
-type DeletionShown = NonNullable<AccountPanelShown["deletion"]>;
-
-const DELETING_DOES =
-  "Your bought Credits go back to your card. Voices you said are yours go too, and so do Groups with no other Member. Delete any other voice under Voices first. Records of payments and sessions stay, with the Group's name but not yours. This can't be undone.";
-
-function Deletion({ open, deletion: { note, ready } }: { readonly open: boolean; readonly deletion: DeletionShown }) {
+function Deletion({
+  open,
+  deletion: { line, note, ready, whichIsYou },
+}: {
+  readonly open: boolean;
+  readonly deletion: DeletionShown;
+}) {
   const { happened } = usePage();
   const says = useRef<HTMLDivElement>(null);
   useBroughtIntoView(says, open);
   return (
     <div ref={says}>
-      <RowSays line={DELETING_DOES} note={note}>
+      <RowSays line={line} note={note}>
+        {whichIsYou.length === 0 ? null : <WhichIsYou groups={whichIsYou} ready={ready} />}
         <DangerButton onClick={ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
           Delete Account
         </DangerButton>
@@ -194,37 +169,62 @@ function Deletion({ open, deletion: { note, ready } }: { readonly open: boolean;
   );
 }
 
+function WhichIsYou({ groups, ready }: { readonly groups: DeletionShown["whichIsYou"]; readonly ready: boolean }) {
+  const { happened } = usePage();
+  return (
+    <section className="which-is-you">
+      <h2>Which one is you?</h2>
+      {groups.map(({ id, heading, people }) => (
+        <Fragment key={id}>
+          {heading === null ? null : <h3 className="quiet-line made-name">{heading}</h3>}
+          <div className="names">
+            {people.map(({ voice, isYou }) => (
+              <button
+                key={voice.id}
+                type="button"
+                className="name-pick"
+                aria-pressed={isYou}
+                disabled={!ready}
+                onClick={() => happened({ kind: "own_voice_tapped", voice })}
+              >
+                <span className="made-name" data-widest={voice.name}>
+                  {voice.name}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Fragment>
+      ))}
+    </section>
+  );
+}
+
 export function creditsRow(page: PageHeld, tapped: Happening): readonly RowShown<"credits">[] {
   const money = accountShown(page)?.money ?? null;
   return money === null ? [] : [creditsRowOf(money, tapped)];
 }
 
-function creditsRowOf(money: MoneyShown, tapped: Happening): RowShown<"credits"> {
-  return {
-    name: "credits",
-    icon: <CreditsIcon />,
-    label: "Credits",
-    danger: false,
-    end: money.credits,
-    opens: <BuyCredits money={money} />,
-    tapped,
-  };
+function creditsRowOf({ credits, buying }: MoneyShown, tapped: Happening): RowShown<"credits"> {
+  const says = { name: "credits", icon: <CreditsIcon />, label: "Credits", end: credits } as const;
+  return buying === null
+    ? { ...says, tapped: null }
+    : { ...says, danger: false, opens: <BuyCredits buying={buying} />, tapped };
 }
 
-function BuyCredits({ money: { buys, buyLine, buyNote } }: { readonly money: MoneyShown }) {
+function BuyCredits({ buying: { offers, terms, note } }: { readonly buying: BuyingShown }) {
   const { happened } = usePage();
   return (
-    <RowSays line={buyLine} note={buyNote}>
-      {buys.length === 0 ? null : (
-        <div className="buys">
-          {buys.map(({ pays, gets }, offer) => (
-            <QuietButton key={pays} onClick={() => happened({ kind: "buy_tapped", offer })}>
-              {pays}
-              <span className="buy-gets">get {gets}</span>
-            </QuietButton>
-          ))}
-        </div>
-      )}
-    </RowSays>
+    <>
+      <div className="buys">
+        {offers.map(({ pays, gets }, offer) => (
+          <QuietButton key={pays} onClick={() => happened({ kind: "buy_tapped", offer })}>
+            <span className="buy">
+              <span className="buy-pays">{pays}</span> <GetsIcon /> <span className="buy-gets">{gets}</span>
+            </span>
+          </QuietButton>
+        ))}
+      </div>
+      <RowLine line={terms} note={note} />
+    </>
   );
 }

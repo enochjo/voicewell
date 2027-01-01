@@ -11,6 +11,12 @@ What wins is what was said, for everyone. Below minus a nat a letter it ends in 
 
 With true cuts, letters wrong fell from 12.7% to 8.2%. Unchecked, Haiku made "Ninety dollars" into "Ninety dollars, that's what we need to pay".
 
-Tried and dropped: averaging Phones letter by letter; letting Haiku choose the language; six readings; CTC with no turns, as it drops whatever isn't in the language it settles on; and letting Haiku think, which got 7.1% wrong but changed captions five seconds after they were read.
+Tried and dropped:
 
-The cost: another question each turn.
+- Averaging Phones letter by letter.
+- Letting Haiku choose the language.
+- Six readings.
+- CTC with no turns, as it drops what isn't in the language it settles on.
+- Letting Haiku think, which got 7.1% wrong but changed captions five seconds after they were read.
+
+It costs another question each turn.

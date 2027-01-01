@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP
 from typing import Literal
 
 from voicewell.front_desk.credits import Cents, Tabs
@@ -12,15 +12,16 @@ from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
-from voicewell.gpus import HIGHEST_DOLLARS_PER_HOUR
+from voicewell.gpus import NO_GPU_AVAILABLE, Card, card_shown
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, Groups
 from voicewell.hosting.letting_in import let_in
 from voicewell.hosting.page_asks import (
     AllRoomsBusy,
+    CardOffered,
     Hosting,
     OnItsWay,
-    PricedSpeechModels,
+    PairOffered,
     Ready,
     Receipt,
     SessionOver,
@@ -28,7 +29,6 @@ from voicewell.hosting.page_asks import (
     StartFailed,
     YourSession,
 )
-from voicewell.hosting.where_sound_goes import to_be_captions, where_sound_goes
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     GuestKey,
@@ -45,14 +45,12 @@ from voicewell.shared.speech_models import CTC, LLM, SpeechModels
 
 __all__ = [
     "FIRST_START_SECONDS",
-    "SOUND_GOES",
     "Rentals",
     "Sessions",
     "StartSettings",
 ]
 
 _FIRST_CAP = 5
-SOUND_GOES = where_sound_goes("a rented computer", words_go=to_be_captions("Anthropic"))
 
 
 @dataclass(frozen=True)
@@ -128,7 +126,7 @@ class Sessions:
                     return _yours(session, session.keys.guest_key)
             why = self._tabs.none_affordable(host, first_minutes=life.start_limit_minutes(speech_models))
             if why is None and len(on) >= self.cap:
-                return AllRoomsBusy("Every computer is busy. Try again in a few minutes.")
+                return AllRoomsBusy(NO_GPU_AVAILABLE)
             started = self._kept.add(host, group, host_key, speech_models=speech_models)
             if why is not None:
                 self._kept.change(started.number, life.NeverBegun(why))
@@ -138,14 +136,12 @@ class Sessions:
 
     async def speech_models_offered(self) -> SpeechModelsOffered:
         pairs = [SpeechModels(ctc, llm) for ctc, llm in itertools.product(CTC, LLM)]
-        prices = await self._rentals.expected_prices(pairs)
-        highest_hourly_price = _hourly_price(HIGHEST_DOLLARS_PER_HOUR)
+        cards_for_each = await self._rentals.cards_for(pairs)
         return SpeechModelsOffered(
             SpeechModels(),
-            highest_hourly_price,
             pairs=tuple(
-                PricedSpeechModels(pair, None if price is None else _hourly_price(price))
-                for pair, price in zip(pairs, prices, strict=True)
+                PairOffered(pair, tuple(dict.fromkeys(_offered(card) for card in cards)))
+                for pair, cards in zip(pairs, cards_for_each, strict=True)
             ),
         )
 
@@ -219,9 +215,10 @@ class Sessions:
         self._alarms.ring(number)
 
 
-def _hourly_price(dollars: Decimal) -> str:
-    return str(Cents.rounded(dollars * 100, ROUND_HALF_UP))
+def _offered(card: Card) -> CardOffered:
+    hourly_price = Cents.rounded(card.dollars_per_hour * 100, ROUND_HALF_UP)
+    return CardOffered(card_shown(card.name), card.memory_gb, str(hourly_price))
 
 
 def _yours(session: Session, key: SessionKey) -> YourSession:
-    return let_in(key, session.keys, session.group, sound_goes=SOUND_GOES, costs_credits=True)
+    return let_in(key, session.keys, session.group, costs_credits=True)
