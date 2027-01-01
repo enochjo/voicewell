@@ -5,7 +5,7 @@ import pytest
 from voicewell.front_desk.faked import Line, money_in
 from voicewell.gpus import GpuState
 from voicewell.gpus.runpod.fake import Trouble
-from voicewell.hosting.page_asks import Hosting, Ready, SessionOver
+from voicewell.hosting.page_asks import Hosting, OnItsWay, Ready, SessionOver, StartFailed
 from voicewell.shared.desk_link import (
     HAIKU,
     HaikuUse,
@@ -18,7 +18,9 @@ from voicewell.test_front_desk.evening import (
     ANN,
     BOB,
     FIRST,
+    NEVER,
     SECOND,
+    Page,
     Voicewell,
     a_key,
     a_receipt,
@@ -219,6 +221,86 @@ async def test_no_live_session_is_ended_for_what_runpod_or_a_lost_call_makes_it_
     assert v.sessions[0].told_to_end_at is None
     assert len(v.runpod.still_rented) == len(v.runpod.gpus) == 1
     assert money_in(await host.account()).credits == "$4.80"
+
+
+@on_an_evening
+async def test_a_silent_session_is_over_once_runpod_has_left_its_gpu_out_for_2_minutes(v: Voicewell) -> None:
+    host = await hosts_one_out_of_sight_from_5_minutes(v)
+
+    await v.until(7, seconds=55)
+    assert isinstance(await host.follows(FIRST), Ready)
+    await v.until(8, seconds=5)
+    assert await host.follows(FIRST) == SessionOver(was_live=True)
+    receipt = await host.receipt(FIRST)
+    assert receipt is not None
+    assert receipt["ended_at"] == at(5)
+
+
+@on_an_evening
+async def test_a_start_fails_once_runpod_has_left_its_gpu_out_for_2_minutes(v: Voicewell) -> None:
+    host = await v.host()
+    v.ready_in = NEVER
+    await host.starts(FIRST)
+    await v.until(0, seconds=15)
+    v.runpod.shows(lambda _gpu: None)
+
+    await v.until(3, seconds=5)
+    assert isinstance(await host.follows(FIRST), OnItsWay)
+    await v.until(3, seconds=15)
+    assert isinstance(await host.follows(FIRST), StartFailed)
+
+
+@pytest.mark.parametrize("seen_by", ["RunPod's list", "a call-in", "a call-in while RunPod is asked"])
+@on_an_evening
+async def test_a_gpu_seen_again_has_2_whole_minutes_more_to_be_left_out(v: Voicewell, seen_by: str) -> None:
+    host = await hosts_one_out_of_sight_from_5_minutes(v)
+    await v.until(7, seconds=45)
+    match seen_by:
+        case "RunPod's list":
+            v.runpod.shows(lambda gpu: gpu)
+            await v.passes(seconds=20)
+            v.runpod.shows(lambda _gpu: None)
+        case "a call-in":
+            await calls_in_once(v)
+        case _:
+            v.runpod.takes(lambda _ask: 20)
+            await v.passes(seconds=20)
+            await calls_in_once(v)
+            v.runpod.takes(lambda _ask: 0)
+
+    await v.until(10, seconds=45)
+    assert isinstance(await host.follows(FIRST), Ready)
+    await v.until(11, seconds=15)
+    assert await host.follows(FIRST) == SessionOver(was_live=True)
+
+
+@on_an_evening
+async def test_time_a_gpu_was_left_out_before_the_front_desk_restarted_does_not_count(v: Voicewell) -> None:
+    host = await hosts_one_out_of_sight_from_5_minutes(v)
+    await v.until(7, seconds=30)
+    await v.closes()
+    await v.until(7, seconds=40)
+    await v.opens()
+
+    await v.until(9, seconds=35)
+    assert isinstance(await host.follows(FIRST), Ready)
+    await v.until(9, seconds=45)
+    assert await host.follows(FIRST) == SessionOver(was_live=True)
+
+
+async def hosts_one_out_of_sight_from_5_minutes(v: Voicewell) -> Page:
+    host = await v.host()
+    await host.starts(FIRST)
+    await v.until(5, seconds=5)
+    v.sessions[0].line.cut = True
+    v.runpod.shows(lambda _gpu: None)
+    return host
+
+
+async def calls_in_once(v: Voicewell) -> None:
+    v.sessions[0].line.cut = False
+    await v.passes(seconds=10)
+    v.sessions[0].line.cut = True
 
 
 @on_an_evening
