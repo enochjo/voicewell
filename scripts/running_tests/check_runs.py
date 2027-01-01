@@ -23,6 +23,7 @@ _STOP_GRACE_SECONDS = 30
 _MINUTE_SECONDS = 60
 
 _ON_THE_HELD_PHONE = "src/voicewell/test_faked_voicewell/"
+_SEARCHES_FURTHER = "nightly="
 
 _VITEST = str(ROOT / "node_modules/.bin/vitest")
 
@@ -142,6 +143,11 @@ def _what_can_be_named(files: Sequence[str]) -> str:
             *(f"    {file}" for file in files),
         ]
     )
+
+
+def _run_at_once(files: Sequence[str]) -> int:
+    with a_run_of_tests(started_as(), megabytes=0):
+        return _run({file: _WholeFile() for file in files}, at_once=os.cpu_count() or 1)
 
 
 def _run(picks: Mapping[str, _Picked], *, at_once: int) -> int:
@@ -269,9 +275,9 @@ if __name__ == "__main__":
             )
             sys.exit(2)
         case ["all"]:
-            with a_run_of_tests(started_as(), megabytes=0):
-                programs = [file for file in _test_files() if not file.startswith(_ON_THE_HELD_PHONE)]
-                sys.exit(_run({file: _WholeFile() for file in programs}, at_once=os.cpu_count() or 1))
+            sys.exit(_run_at_once([file for file in _test_files() if not file.startswith(_ON_THE_HELD_PHONE)]))
+        case ["nightly"]:
+            sys.exit(_run_at_once([file for file in _test_files() if _SEARCHES_FURTHER in (ROOT / file).read_text()]))
         case ["tests", *names]:
             with a_run_of_tests(started_as(), megabytes=0):
                 try:
@@ -281,4 +287,4 @@ if __name__ == "__main__":
                     sys.exit(2)
                 sys.exit(_run(picks, at_once=1))
         case _:
-            sys.exit("Usage: check_runs.py tests <name>... | all")
+            sys.exit("Usage: check_runs.py tests <name>... | all | nightly")
