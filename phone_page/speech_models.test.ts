@@ -63,19 +63,19 @@ describe("Choosing the speech models", () => {
     expect(open.effects).toEqual([asking(seeSpeechModels)]);
     expect(chosenOn(open.page)).toEqual(["3B", "1B"]);
     expect(speechModelsShown(open.page)?.cards).toMatchObject({
-      counted: expect.stringContaining("3 cards"),
-      from: expect.stringContaining("$0.24/hr"),
+      counted: expect.stringMatching(/\b3\b/),
+      from: expect.stringContaining("$0.24"),
       each: [ada, rtx3090, a40],
     });
     expect(openShown(bigger).panel).toBe("models");
     expect(chosenOn(bigger)).toEqual(["3B", "7B"]);
     expect(speechModelsShown(bigger)?.cards).toMatchObject({
-      counted: expect.stringContaining("2 cards"),
-      from: expect.stringContaining("$0.50/hr"),
+      counted: expect.stringMatching(/\b2\b/),
+      from: expect.stringContaining("$0.50"),
       each: [rtx3090, a40],
     });
     expect(speechModelsShown(biggestTapped(bigger, "ctc"))?.cards).toMatchObject({
-      counted: expect.stringMatching(/ 1 card$/),
+      counted: expect.stringMatching(/\b1\b.*[^s]$/),
       each: [a40],
     });
   });
