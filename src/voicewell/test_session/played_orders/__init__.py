@@ -29,6 +29,7 @@ from voicewell.test_session.played_orders.events import (
     TranslationOf,
 )
 from voicewell.test_session.played_orders.held_asks import (
+    KOREAN_FOR,
     MADE_UP,
     NAME_ELSEWHERE,
     NUMBERED,
@@ -38,7 +39,7 @@ from voicewell.test_session.played_orders.held_asks import (
     translated,
 )
 from voicewell.test_session.played_orders.noisy_evening import NoisyEvening
-from voicewell.test_session.played_orders.play import KOREAN_FOR, Cast, Moment, Play, PlayedPhone
+from voicewell.test_session.played_orders.play import Cast, Moment, Play, PlayedPhone
 from voicewell.test_session.played_orders.played_taps import PlayedTaps
 from voicewell.test_session.played_orders.shape import shape_of
 

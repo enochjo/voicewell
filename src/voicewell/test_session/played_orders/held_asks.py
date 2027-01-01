@@ -21,7 +21,8 @@ from voicewell.test_session.played_orders.events import (
 
 NAME_ELSEWHERE = "Rob"
 MADE_UP = "joint"
-_GOES_ON = ("and", "또")
+KOREAN_FOR: Mapping[str, str] = {"point": "요점", "place": "장소", "and": "또"}
+_GOES_ON = ("and", KOREAN_FOR["and"])
 NUMBERED = re.compile(r"(\w+) (\d+)\.?")
 
 

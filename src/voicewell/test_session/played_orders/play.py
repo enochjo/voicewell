@@ -1,4 +1,5 @@
 import itertools
+import re
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -31,13 +32,12 @@ from voicewell.test_session.played_orders.events import (
     Settles,
     TimePasses,
 )
-from voicewell.test_session.played_orders.held_asks import Asked, HeldAsks
+from voicewell.test_session.played_orders.held_asks import KOREAN_FOR, Asked, HeldAsks
 from voicewell.test_session.played_table import an_order
 
 _ENOUGH_EVENTS = 100
 _LONGER_THAN_ANYONE_WAITS_SECONDS = 600.0
 _WHEN = datetime(2026, 1, 1, tzinfo=UTC)
-KOREAN_FOR: Mapping[str, str] = {"point": "요점", "place": "장소", "and": "또"}
 _LESS_FIT = 5.0
 
 type _Events = Iterator[tuple[Event, Callable[[], None]]]
@@ -204,7 +204,8 @@ class Play:
         ]
 
     def _words(self, phrase: PhraseId) -> str:
-        return " ".join(f"{word} {phrase}" for word in self._cast.says[phrase % len(self._cast.says)].split())
+        says = self._cast.says[phrase % len(self._cast.says)]
+        return re.sub(r"\w+", rf"\g<0> {phrase}", says)
 
     def _after(self, phrase: PhraseId | None) -> CarriesOn | None:
         return None if phrase is None else CarriesOn(phrase, self._cast.pause_seconds)
