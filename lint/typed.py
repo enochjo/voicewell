@@ -12,6 +12,8 @@ from mypy.options import Options
 from mypy.traverser import NameAndMemberCollector
 from mypy.types import CallableType, Instance, TupleType, Type, TypeType, UnionType, get_proper_type
 
+from lint.files import module_of
+
 _LARGE_LIBRARIES = ("numpy", "boto3", "botocore", "mypy_boto3_s3", "PIL")
 
 type _Place = tuple[int, int, int | None, int | None]
@@ -71,10 +73,6 @@ def typed(python: Mapping[PurePath, str]) -> list[TypedFile]:
         )
         for path, module in sources.items()
     ]
-
-
-def module_of(path: PurePath) -> str:
-    return ".".join(path.with_suffix("").parts[1:]).removesuffix(".__init__")
 
 
 def _typed_in(file: MypyFile) -> Iterator[Expression]:
