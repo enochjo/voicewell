@@ -16,118 +16,21 @@ from lint.between_files import (
 from lint.database_waits import waits
 from lint.decision_records import misdirections
 from lint.one_place import kept_twice
-from lint.python_shapes import misshapes
-from lint.rules import comments_below_the_top, is_test, refusals
+from lint.rules import comments_below_the_top, refusals
 from lint.same_answers import alike
 from lint.shallow import shallows
 from lint.waiting import decides_and_waits
 
 _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
-_PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
-_FAKE = "class FakeBank:\n    def pay(self) -> None: ..."
-_USED = "from bank import Bank\nfrom bank.fake import FakeBank"
-_AT_ONE = "from bank.teller import Bank\nfrom bank.fake import FakeBank"
-_A_BANK: Mapping[str, str] = {"src/b.py": _USED, "src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE}
-_A_TELLER: Mapping[str, str] = {"src/b.py": _AT_ONE, "src/bank/teller.py": _PORT, "src/bank/fake.py": _FAKE}
 _LONG_LINE = "vite build --config vite.config.ts --logLevel warn --clearScreen"
 
 
-def _rules(said: Iterable[str]) -> list[str]:
+def rules_of(said: Iterable[str]) -> list[str]:
     return [line.split(": ")[1] for line in said]
 
 
-def _placed(files: Mapping[str, str]) -> dict[PurePath, str]:
+def placed(files: Mapping[str, str]) -> dict[PurePath, str]:
     return {PurePath(path): body for path, body in files.items()}
-
-
-@pytest.mark.parametrize(
-    ("rule", "files"),
-    [
-        ("hidden", {"src/a.py": "WAIT = 1", "src/b.py": "WAIT = 2\nfrom a import WAIT"}),
-        ("hidden", {"src/a.py": "ONE, _TWO = 1, 2"}),
-        ("hidden", {"src/a.py": "def joined(): ..."}),
-        ("hidden", {"src/a.py": "def joined(): ...", "src/test_a.py": "from a import joined"}),
-        ("hidden", {"src/bank/fake.py": "SIGNED = 'yes'"}),
-        ("hidden", {"src/a.py": "class Told: ..."}),
-        ("hidden", {"src/a.py": "type Told = int | str"}),
-        ("hidden", {"src/a.py": "class Told: ...\ndef f() -> int:\n    return Told()", "src/b.py": "from a import f"}),
-        ("fields", {"src/a.py": "_a = lambda self: {'x': self.x, 'y': self.y, 'z': self.z}"}),
-        ("units", {"src/a.py": "_ANSWERS_WITHIN = 5"}),
-        ("names", {"src/a.py": "_WAIT = 1", "src/b.py": "_WAIT = 1"}),
-        ("inputs", {"src/a.py": "def _f(one: int | None = None): ..."}),
-        ("inputs", {"src/a.py": "def _f(*, one: bool = False): ..."}),
-        ("inputs", {"src/a.py": "@dataclass(frozen=True)\nclass _Told:\n    one: int = 1"}),
-        ("inputs", {"src/a.py": "@dataclass(frozen=True)\nclass _Told:\n    one: list = field(default_factory=list)"}),
-        ("names", {"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 1"}),
-        (
-            "ids",
-            {
-                "src/a.py": "HostKey = NewType('HostKey', str)\ndef _f(host_key: str): ...",
-                "src/b.py": "from a import HostKey",
-            },
-        ),
-        (
-            "ids",
-            {
-                "src/a.py": "HostKey = NewType('HostKey', str)\nclass _A:\n    old_host_key: str | None",
-                "src/b.py": "from a import HostKey",
-            },
-        ),
-        ("languages", {"src/a.py": "_MARKS = '。、'"}),
-        ("fakes", {**_A_BANK, "src/test_a.py": f"{_USED}\n{_FAKE}"}),
-        ("fakes", {**_A_TELLER, "src/test_a.py": f"{_AT_ONE}\n{_FAKE}"}),
-    ],
-)
-def test_a_python_rule_refuses_its_breach(rule: str, files: Mapping[str, str]) -> None:
-    python = _placed(files)
-    assert _rules(misshapes(python, others={}, tests=[path for path in python if is_test(path)])) == [rule]
-
-
-def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_it() -> None:
-    script = "echo 'Under API Keys, click Create API Key'\npython -c 'from b import API'"
-    python = _placed({"src/a.py": "API = 'https://api.bank.com'"})
-    assert _rules(misshapes(python, others=_placed({"scripts/run.sh": script}), tests=[])) == ["hidden"]
-
-
-@pytest.mark.parametrize(
-    ("files", "others"),
-    [
-        ({"src/a.py": "WAIT = 1", "src/b.py": "from a import WAIT"}, {}),
-        ({"src/x/a.py": "WAIT = 1", "src/b.py": "from x import a\n_b = a.WAIT"}, {}),
-        ({"src/x/command.py": "def ran(): ...", "src/test_a.py": "from x.command import ran"}, {}),
-        ({"src/x/__init__.py": "WAIT = 1", "src/b.py": "import x\n_b = x.WAIT"}, {}),
-        ({"src/a.py": "WAIT = 1"}, {"scripts/run.sh": "python -c 'from a import WAIT'"}),
-        ({"src/x/a.py": "WAIT = 1"}, {"scripts/run.sh": "python -c 'import x.a as a; print(a.WAIT)'"}),
-        ({"src/x/a.py": "def go(): ..."}, {"pyproject.toml": 'go = "x.a:go"'}),
-        ({"src/a.py": "def main(): ..."}, {}),
-        ({"src/a.py": "class Told: ...\ndef f() -> list[Told]: ...", "src/b.py": "from a import f"}, {}),
-        (
-            {
-                "src/a.py": "class Told: ...\nclass Said:\n    def f(self, one: 'Told'): ...",
-                "src/b.py": "from a import Said",
-            },
-            {},
-        ),
-        ({"src/a.py": "class Told: ...\n_kept = lambda text: read_any_version(text, Told)"}, {}),
-        ({"src/a.py": "log = logging.getLogger(__name__)"}, {}),
-        ({"src/a.py": "_a = lambda self: {'x': self.x, 'y': self.y, 'z': self.other}"}, {}),
-        ({"src/a.py": "_ANSWERS_WITHIN = timedelta(seconds=5)\n_WAIT_SECONDS = 5"}, {}),
-        ({"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 2"}, {}),
-        ({"src/a.py": "@dataclass\nclass _Told:\n    one: int = field(compare=False)"}, {}),
-        (
-            {"src/a.py": "@dataclass\nclass _Told:\n    one: int = 1\n_a = lambda text: read_any_version(text, _Told)"},
-            {},
-        ),
-        ({"src/a.py": "@override\ndef _f(one: int | None = None): ..."}, {}),
-        ({"src/a.py": "def _f(*, one: bool): ..."}, {}),
-        ({"src/a.py": "_HostKey = NewType('HostKey', str)\ndef _f(host_key: _HostKey, key: str): ..."}, {}),
-        ({"src/a.py": "_MARK = '。'"}, {}),
-        ({**_A_BANK, "src/test_a.py": f"{_USED}\nclass Told: ..."}, {}),
-    ],
-)
-def test_a_python_rule_lets_the_nearest_right_code_be(files: Mapping[str, str], others: Mapping[str, str]) -> None:
-    python = _placed(files)
-    assert _rules(misshapes(python, others=_placed(others), tests=[path for path in python if is_test(path)])) == []
 
 
 @pytest.mark.parametrize(
@@ -149,7 +52,7 @@ def test_a_python_rule_lets_the_nearest_right_code_be(files: Mapping[str, str], 
     ],
 )
 def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: Mapping[str, str]) -> None:
-    assert _rules(clashes(_placed({f"{PAGE}/{path}": body for path, body in files.items()}))) == [rule]
+    assert rules_of(clashes(placed({f"{PAGE}/{path}": body for path, body in files.items()}))) == [rule]
 
 
 @pytest.mark.parametrize(
@@ -170,7 +73,7 @@ def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: Map
     ],
 )
 def test_a_rule_between_the_pages_files_lets_the_nearest_right_code_be(files: Mapping[str, str]) -> None:
-    assert _rules(clashes(_placed({f"{PAGE}/{path}": body for path, body in files.items()}))) == []
+    assert rules_of(clashes(placed({f"{PAGE}/{path}": body for path, body in files.items()}))) == []
 
 
 @pytest.mark.parametrize(
@@ -183,7 +86,7 @@ def test_a_rule_between_the_pages_files_lets_the_nearest_right_code_be(files: Ma
     ],
 )
 def test_nothing_waits_while_it_changes_the_database(rules: Sequence[str], body: str) -> None:
-    assert _rules(waits(_placed({"a.py": body}))) == rules
+    assert rules_of(waits(placed({"a.py": body}))) == rules
 
 
 _DESK, _BANK = "src/voicewell/desk/a.py", "src/voicewell/bank/a.py"
@@ -219,7 +122,7 @@ _PASSES_ON = _MEETS.replace("say()", "raise Refused from None")
 def test_a_program_keeps_each_fact_name_and_failure_in_one_place(
     rules: Sequence[str], files: Mapping[str, str]
 ) -> None:
-    assert _rules(kept_twice(_placed(files))) == rules
+    assert rules_of(kept_twice(placed(files))) == rules
 
 
 _BY_TYPE: Mapping[str, str] = {
@@ -298,7 +201,7 @@ def test_reads(note: Note, teller: Teller) -> None:
 
 
 def test_an_interface_shows_nothing_that_no_caller_needs() -> None:
-    assert [line.rsplit(". ", 1)[0] for line in shallows(_placed(_BY_TYPE), shell="")] == [
+    assert [line.rsplit(". ", 1)[0] for line in shallows(placed(_BY_TYPE), shell="")] == [
         "src/voicewell/bank/__init__.py:11: unread: Nothing but a test reads unread of Note",
         "src/voicewell/bank/__init__.py:16: passed-on: shows_a_hidden_file only passes its call on to bank.till.counted",
         "src/voicewell/bank/__init__.py:26: passed-on: passes_on only passes its call on to bank.Vault.taken",
@@ -369,7 +272,7 @@ def main(clock: Clock, desk: Desk, more: int) -> int:
 
 
 def test_an_interface_that_its_callers_need_is_let_be() -> None:
-    assert list(shallows(_placed(_RIGHT_BY_TYPE), shell="")) == []
+    assert list(shallows(placed(_RIGHT_BY_TYPE), shell="")) == []
 
 
 @pytest.mark.parametrize(
@@ -383,7 +286,7 @@ def test_an_interface_that_its_callers_need_is_let_be() -> None:
 def test_a_missing_answer_met_alike_is_refused_however_it_is_spelled(meets: str) -> None:
     asks = "def noted(key: str) -> str | None:\n    return key or None\n"
     asks += "".join(f"def {name}(key: str) -> str:\n    note = noted(key)\n    {meets}\n" for name in ("one", "other"))
-    assert _rules(shallows(_placed({"src/voicewell/bank/a.py": asks}), shell="")) == ["met-twice"]
+    assert rules_of(shallows(placed({"src/voicewell/bank/a.py": asks}), shell="")) == ["met-twice"]
 
 
 _WAITS = "import asyncio\nclass Desk:\n    def __init__(self) -> None:\n        {begun}\n"
@@ -459,7 +362,7 @@ _WAITS = "import asyncio\nclass Desk:\n    def __init__(self) -> None:\n        
 )
 def test_a_class_that_waits_keeps_no_changing_fact(rules: Sequence[str], begun: str, method: str) -> None:
     desk = f"{_WAITS.format(begun=begun)}    {method}\n"
-    assert _rules(decides_and_waits(_placed({"src/voicewell/desk/a.py": desk}))) == rules
+    assert rules_of(decides_and_waits(placed({"src/voicewell/desk/a.py": desk}))) == rules
 
 
 def _raises(text: str) -> str:
@@ -477,15 +380,15 @@ def test_two_functions_that_answer_alike_are_refused_unless_one_asks_the_other()
         "e.py:1: length": len,
     }
     apart = dict.fromkeys(places, frozenset[str]())
-    assert _rules(alike(places, asks=apart)) == ["answers"]
-    assert _rules(alike(places, asks={**apart, "b.py:1: casefolded": {"lowered"}})) == []
+    assert rules_of(alike(places, asks=apart)) == ["answers"]
+    assert rules_of(alike(places, asks={**apart, "b.py:1: casefolded": {"lowered"}})) == []
 
 
 def test_a_class_named_twice_in_one_folder_is_refused_and_in_two_folders_is_not() -> None:
-    assert _rules(same_names_in_a_folder(_placed({"a/b.py": "class Told: ...", "a/c.py": "class Told: ..."}))) == [
+    assert rules_of(same_names_in_a_folder(placed({"a/b.py": "class Told: ...", "a/c.py": "class Told: ..."}))) == [
         "names"
     ]
-    assert _rules(same_names_in_a_folder(_placed({"a/b.py": "class Told: ...", "c/d.py": "class Told: ..."}))) == []
+    assert rules_of(same_names_in_a_folder(placed({"a/b.py": "class Told: ...", "c/d.py": "class Told: ..."}))) == []
 
 
 @pytest.mark.parametrize(
@@ -502,12 +405,12 @@ def test_a_class_named_twice_in_one_folder_is_refused_and_in_two_folders_is_not(
     ],
 )
 def test_an_address_is_kept_in_one_source_file(rules: Sequence[str], files: Mapping[str, str]) -> None:
-    assert _rules(addresses_kept_twice(_placed(files))) == rules
+    assert rules_of(addresses_kept_twice(placed(files))) == rules
 
 
 def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not() -> None:
-    assert _rules(lines_kept_twice(_placed({"a.sh": _LONG_LINE, "b.sh": f"  {_LONG_LINE}"}))) == ["names"]
-    assert _rules(lines_kept_twice(_placed({"a.sh": "set -euo pipefail", "b.sh": "set -euo pipefail"}))) == []
+    assert rules_of(lines_kept_twice(placed({"a.sh": _LONG_LINE, "b.sh": f"  {_LONG_LINE}"}))) == ["names"]
+    assert rules_of(lines_kept_twice(placed({"a.sh": "set -euo pipefail", "b.sh": "set -euo pipefail"}))) == []
 
 
 @pytest.mark.parametrize(
@@ -538,7 +441,7 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
     ],
 )
 def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: Sequence[str], path: str, body: str) -> None:
-    assert _rules(refusals(PurePath(path), body)) == rules
+    assert rules_of(refusals(PurePath(path), body)) == rules
 
 
 @pytest.mark.parametrize(
@@ -567,8 +470,8 @@ def test_a_generated_file_has_comments_only_at_its_top(said: Sequence[str], gene
 def test_a_record_shares_its_number_with_no_other_and_names_only_what_is_there(
     rules: Sequence[str], said: str, other: str
 ) -> None:
-    documents = _placed({"docs/adr/0001-a.md": f"# 1. A\n\n{said}", f"docs/adr/{other}": f"# {int(other[:4])}. B"})
-    assert _rules(misdirections(documents, [*documents, PurePath("src/a.py")])) == rules
+    documents = placed({"docs/adr/0001-a.md": f"# 1. A\n\n{said}", f"docs/adr/{other}": f"# {int(other[:4])}. B"})
+    assert rules_of(misdirections(documents, [*documents, PurePath("src/a.py")])) == rules
 
 
 @pytest.mark.parametrize(
