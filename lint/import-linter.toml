@@ -37,12 +37,18 @@ exhaustive = true
 layers = [
     "start",
     "main | command",
-    "translator_key",
-    "host_link | settings | translator_ready | website",
-    "reached | sessions | where_sound_goes",
+    "translator",
+    "host_link | settings | website",
+    "reached | sessions",
     "certificates",
     "hardware | key_store | network | private_files | terminal",
 ]
+
+[[tool.importlinter.contracts]]
+name = "The setup runs before the speech models' libraries are downloaded"
+type = "forbidden"
+source_modules = ["voicewell.own_machine.command"]
+forbidden_modules = ["torch", "torchaudio"]
 
 [[tool.importlinter.contracts]]
 name = "A session knows nothing of GPUs being rented"
