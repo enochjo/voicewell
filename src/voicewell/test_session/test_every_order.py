@@ -33,6 +33,7 @@ from voicewell.test_session.played_orders import (
     phrases_in,
     random_orders,
 )
+from voicewell.test_session.searched import STEPS_FURTHER, seeds
 from voicewell.test_session.what_is_owed import (
     FORGETS_A_LANGUAGE_AFTER_SECONDS,
     GIVEN_UP_ON_AFTER_SECONDS,
@@ -122,29 +123,31 @@ EVERY_ANSWER = frozenset(
 @pytest.mark.parametrize(
     ("cast", "begins", "steps"),
     [
-        (ONE_PHRASE, (), 5),
-        (TWO_READERS, (), 4),
-        (TWO_READERS, SAID_AND_READ_IN_KOREAN, 3),
+        (ONE_PHRASE, (), 4),
+        (TWO_READERS, (), 3),
+        (TWO_READERS, SAID_AND_READ_IN_KOREAN, 2),
         (TWO_READERS, PAUSED_WHILE_BEING_TRANSLATED, 2),
         (TWO_READERS, READ_BEFORE_MORE_WAS_SAID, 2),
-        (TWO_READERS, KOREAN_FAILED_AND_WAS_LEFT, 3),
+        (TWO_READERS, KOREAN_FAILED_AND_WAS_LEFT, 2),
         (TWO_READERS, LEFT_AS_HAIKU_HANGS, 2),
         (TWO_READERS, LEFT_WITH_MORE_TO_COME, 2),
-        (TWO_READERS, ONLY_KHMER_WAITS, 3),
+        (TWO_READERS, ONLY_KHMER_WAITS, 2),
         (TWO_SENTENCES, THE_FIRST_IS_SAID_AFTER_THE_SECOND, 2),
-        (LONG_TURNS, GOES_ON_AFTER_A_LONG_TURN, 3),
-        (LONGEST_TURNS, GOES_ON_AFTER_THE_LONGEST_TURN, 3),
+        (LONG_TURNS, GOES_ON_AFTER_A_LONG_TURN, 2),
+        (LONGEST_TURNS, GOES_ON_AFTER_THE_LONGEST_TURN, 2),
     ],
 )
 def test_no_short_order_of_events_leaves_a_phone_behind(cast: Cast, begins: Sequence[Event], steps: int) -> None:
-    tried = every_order(cast, EveryoneGetsTheirDue, begins=begins, steps=steps)
+    tried = every_order(cast, EveryoneGetsTheirDue, begins=begins, steps=steps + STEPS_FURTHER)
 
     assert {IsSaid, Settles, IsAnswered, TimePasses, Chooses, Leaves} <= tried.events
 
 
 def test_no_long_order_of_events_leaves_a_phone_behind_or_loses_a_name() -> None:
-    any_start = random_orders(EVERYONE, EveryoneGetsTheirDue, begins=(), seeds=range(2500))
-    two_remembered = random_orders(EVERYONE, EveryoneGetsTheirDue, begins=TWO_PEOPLE_ARE_REMEMBERED, seeds=range(500))
+    any_start = random_orders(EVERYONE, EveryoneGetsTheirDue, begins=(), seeds=seeds(600, nightly=5000))
+    two_remembered = random_orders(
+        EVERYONE, EveryoneGetsTheirDue, begins=TWO_PEOPLE_ARE_REMEMBERED, seeds=seeds(150, nightly=1000)
+    )
 
     assert any_start.events | two_remembered.events == EVERY_EVENT
     assert any_start.answers | two_remembered.answers == EVERY_ANSWER

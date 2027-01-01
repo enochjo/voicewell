@@ -9,6 +9,7 @@ import {
 import type { Standing } from "./page/src/session/following/place";
 
 const SCREEN_PX = 800;
+const ON_ITS_SIDE_PX = 400;
 const CLOCK_PX = 59;
 const BETWEEN_PX = 12;
 const LINE_PX = 23;
@@ -45,10 +46,11 @@ export class FollowedPhone {
   happened: ReadonlySet<FollowingHappening["kind"]> = new Set();
   #page: PageFollowed = followedAtFirst(false);
   #drawn: readonly Drawn[] = [{ id: "invitation 0", high: INVITATION_PX }];
+  #screen = SCREEN_PX;
   #scrolledTo = 0;
   #glidesTo: number | null = null;
   #waits: ReadonlySet<"went_still" | "drawn"> = new Set();
-  #reads: Reading | null = null;
+  #reads: readonly Reading[] = [];
   #next = 0;
 
   constructor(bubbles: number) {
@@ -81,8 +83,14 @@ export class FollowedPhone {
     this.#sizesChange();
   }
 
-  newestGoes(): void {
-    this.#drawn = this.#drawn.slice(0, Math.max(1, this.#drawn.length - 1));
+  bubbleGoes(back: number): void {
+    const goes = this.#drawn.length - 1 - back;
+    this.#drawn = this.#drawn.filter((_row, at) => at === 0 || at !== goes);
+    this.#sizesChange();
+  }
+
+  turns(): void {
+    this.#screen = this.#screen === SCREEN_PX ? ON_ITS_SIDE_PX : SCREEN_PX;
     this.#sizesChange();
   }
 
@@ -153,16 +161,16 @@ export class FollowedPhone {
   }
 
   readsOn(): void {
-    const first = this.isPaused ? this.#drawn.find(({ id }) => this.#bottom(id) > this.#from + CLOCK_PX) : undefined;
-    this.#reads = first === undefined ? null : { id: first.id, down: this.#top(first.id) - this.#from };
+    const canBeRead = this.#drawn.filter(({ id }) => this.isPaused && this.#bottom(id) > this.#from + CLOCK_PX);
+    this.#reads = canBeRead.map(({ id }) => ({ id, down: this.#top(id) - this.#from }));
   }
 
   wrongForTheReader(): string | null {
-    const reads = this.#reads;
-    if (reads === null) {
+    if (this.#reads.length === 0) {
       return this.isPaused ? "following stopped, though the reader did nothing" : null;
     }
-    if (!this.#stands.has(reads.id)) {
+    const reads = this.#reads.find(({ id }) => this.#stands.has(id));
+    if (reads === undefined) {
       return null;
     }
     const from = Math.min(this.#end, Math.max(0, this.#top(reads.id) - reads.down));
@@ -206,7 +214,7 @@ export class FollowedPhone {
 
   get #end(): number {
     const bottoms = [...this.#stands.values()].map(({ bottom }) => bottom);
-    return Math.max(0, Math.max(...bottoms) - SCREEN_PX);
+    return Math.max(0, Math.max(...bottoms) - this.#screen);
   }
 
   get #isAtTheEnd(): boolean {

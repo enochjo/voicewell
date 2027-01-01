@@ -1,0 +1,29 @@
+name: Search further each night
+
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install
+
+      - name: Try new timings, and longer orders of events
+        env:
+          NIGHT: ${{ github.run_number }}
+        run: |
+          export VOICEWELL_NIGHTLY=$((NIGHT * 100000))
+          echo "To see a failure again: VOICEWELL_NIGHTLY=$VOICEWELL_NIGHTLY scripts/test <the file that failed>"
+          uv run --locked python scripts/running_tests/check_runs.py tests \
+            src/voicewell/test_session/test_any_timing.py src/voicewell/test_session/test_every_order.py

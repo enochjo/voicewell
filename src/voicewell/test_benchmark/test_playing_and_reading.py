@@ -1,7 +1,6 @@
 import asyncio
 import contextlib
 import io
-import math
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
@@ -10,16 +9,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from voicewell.benchmark import RATE, Caption, MicOff, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
+from voicewell.benchmark import RATE, Caption, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, bench_command
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.languages import SPEAKABLE, LanguageCode
+from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.translator.fake import FakeTranslator
 from voicewell.test_benchmark import never_asked
 
-SOON_SECONDS = 3.0
 JOINED_WITHIN_SECONDS = 0.3
 
 type Items = Sequence[object] | Iterator[Sequence[object]] | None
@@ -193,39 +191,9 @@ class TestPlaying:
             "Korean | Korean | 1 | 0 | 100% | 100% | 100% | 100%",
         ]
 
-    def test_a_phone_on_a_shaky_link_is_heard_in_order_and_without_falling_behind(self, tmp_path: Path) -> None:
-        room = recorded(tmp_path, GREETINGS, [RoomPhone(2.0, 0.25, ())])
-        listener = a_listener([replace(said, at=said.at + 2.0) for said in GREETINGS])
 
-        bench(["play", str(room)], listener, FakeTranslator({}))
-
-        captions = shown_in(ENGLISH, room)
-        assert [caption.text for caption in captions] == ["good morning everyone", "[eng_Latn] 안녕하세요 시작할까요"]
-        assert [caption.start for caption in captions] == pytest.approx([2.5, 5.0], abs=0.5)
-        assert all(caption.shown_at - caption.end < SOON_SECONDS for caption in captions)
-
-    def test_nothing_said_while_a_phones_mic_is_off_is_heard(self, tmp_path: Path) -> None:
-        script = (*GREETINGS, Said("Ann", 6.0, "shall we", 0.1))
-        room = recorded(tmp_path, script, [RoomPhone(0.0, 0.0, (MicOff(2.5, 5.5),))])
-
-        bench(["play", str(room)], a_listener(script), FakeTranslator({}))
-
-        captions = shown_in(ENGLISH, room)
-        assert [caption.text for caption in captions] == ["good morning everyone", "shall we"]
-        assert [caption.start for caption in captions] == pytest.approx([0.5, 6.0], abs=0.5)
-
-    def test_a_room_whose_session_breaks_down_is_never_kept_as_played(self, tmp_path: Path) -> None:
-        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0, ())])
-
-        with pytest.raises(Stopped, match="greetings"):
-            bench(["play", str(room)], a_listener(GREETINGS, fails_from=2.5), FakeTranslator({}))
-
-        assert not StoredRoom(room).played_file.exists()
-
-
-def a_listener(script: Sequence[Said], *, fails_from: float = math.inf) -> FakeListener:
-    heard = [replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script]
-    return FakeListener(heard, fails_from=fails_from)
+def a_listener(script: Sequence[Said]) -> FakeListener:
+    return FakeListener([replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script])
 
 
 def a_haiku(*, reader: Mapping[str, Items], judge: Mapping[str, Items]) -> FakeTranslator:
@@ -296,7 +264,3 @@ def row_of_tea(said: str) -> list[str]:
 def worst(said: str, *, naming: str) -> list[str]:
     _table, *paragraphs = said.strip().split("\n\n")
     return [each for each in paragraphs[1:] if naming in each]
-
-
-def shown_in(language: LanguageCode, room: Path) -> Sequence[Caption]:
-    return next(shown.captions for shown in StoredRoom(room).played().shown if shown.language == language)

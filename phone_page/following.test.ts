@@ -39,8 +39,15 @@ const ACTS: readonly Act[] = [
     by: "anyone else",
     named: "the newest Bubble is taken back",
     can: isTalkedIn,
-    does: (phone) => phone.newestGoes(),
+    does: (phone) => phone.bubbleGoes(0),
   },
+  {
+    by: "anyone else",
+    named: "a Bubble is taken back, perhaps while the connection is down",
+    can: () => true,
+    does: (phone, random) => phone.bubbleGoes(random(MOST_BUBBLES_AT_FIRST)),
+  },
+  { by: "anyone else", named: "the phone turns", can: () => true, does: (phone) => phone.turns() },
   {
     by: "anyone else",
     named: "a Bubble comes, and the browser scrolls by itself",

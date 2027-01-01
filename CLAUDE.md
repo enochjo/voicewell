@@ -1,6 +1,7 @@
 ## Testing
 
 - Test only what your change needs, with `scripts/test <name>…`.
+- A nightly run searches further. Its log says how to see a failure again, as `VOICEWELL_NIGHTLY=<seed> scripts/test <file>`.
 - See the Phone page with `scripts/picture "<moment>"`, and with `--on chromium` as Android shows it.
 
 ## Pull requests

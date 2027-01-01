@@ -6,9 +6,11 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO
 
 from checkout import ROOT, SEAM_TEST, kept_files
 from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_find_unreliable, read
@@ -38,6 +40,8 @@ class _Test:
 class _Ended:
     status: int | None
     unreliable: Sequence[str]
+    seconds: float
+    said: str
 
 
 @dataclass(frozen=True)
@@ -140,25 +144,39 @@ def _what_can_be_named(files: Sequence[str]) -> str:
     )
 
 
-def _run(picks: Mapping[str, _Picked]) -> int:
+def _run(picks: Mapping[str, _Picked], *, at_once: int) -> int:
     started = _seconds()
+    stops_at = started + _HANG_STOP_SECONDS
+    with ThreadPoolExecutor(at_once) as pool:
+        runs = pool.map(lambda pick: _run_and_keep_results(pick, stops_at, is_alone=at_once == 1), picks.items())
+        outcomes = _outcomes(zip(picks, runs, strict=True))
+        if outcomes is None:
+            pool.shutdown(cancel_futures=True)
+            return 1
+    return _told_in_all(outcomes, took=_as_duration(_seconds() - started))
+
+
+def _outcomes(runs: Iterable[tuple[str, _Ended]]) -> Mapping[str, int] | None:
     outcomes = {}
-    for file, its in picks.items():
-        from_here = _seconds()
-        ran = _run_and_keep_results(file, its, started + _HANG_STOP_SECONDS)
+    for file, ran in runs:
+        if ran.said:
+            _say(ran.said)
         ended = ran.status
         if ended is None:
             _say(
                 f"The Tests: still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
                 "It looks stuck, not slow. What it said up to then is above."
             )
-            return 1
+            return None
         outcomes[file] = ended
         said = {0: "passed", COULDNT_RUN: "COULDN'T RUN"}.get(ended, "FAILED")
-        _say("\n".join([f"{said}  {file} in {_as_duration(_seconds() - from_here)}", *ran.unreliable]))
+        _say("\n".join([f"{said}  {file} in {_as_duration(ran.seconds)}", *ran.unreliable]))
+    return outcomes
+
+
+def _told_in_all(outcomes: Mapping[str, int], *, took: str) -> int:
     failed = [file for file, ended in outcomes.items() if ended not in {0, COULDNT_RUN}]
     not_run = [file for file, ended in outcomes.items() if ended == COULDNT_RUN]
-    took = _as_duration(_seconds() - started)
     if not_run:
         _say(f"Couldn't run, which says nothing of the code: {', '.join(not_run)}.")
     if failed:
@@ -170,12 +188,14 @@ def _run(picks: Mapping[str, _Picked]) -> int:
     return 0
 
 
-def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> _Ended:
-    with tempfile.TemporaryDirectory() as folder:
+def _run_and_keep_results(pick: tuple[str, _Picked], hang_stop_at: float, *, is_alone: bool) -> _Ended:
+    file, its = pick
+    started = _seconds()
+    with tempfile.TemporaryDirectory() as folder, (Path(folder) / "said").open("w+b") as said:
         results = Path(folder) / "results"
         results.touch()
         code = code_now()
-        ended = _run_until_hang_stop(file, its, hang_stop_at, results=results)
+        ended = _run_until_hang_stop(file, its, hang_stop_at, results=results, says_to=None if is_alone else said)
         told = read(results)
         if ended == COULDNT_RUN and any(one.why_failed is not None for one in told):
             ended = 1
@@ -185,7 +205,8 @@ def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> _Ende
             )
         elif ended == 0:
             told.append(Result(_to_its_end(file, its), None))
-        return _Ended(ended, keep_and_find_unreliable(told, code))
+        said.seek(0)
+        return _Ended(ended, keep_and_find_unreliable(told, code), _seconds() - started, said.read().decode().strip())
 
 
 def _to_its_end(file: str, its: _Picked) -> str:
@@ -196,9 +217,11 @@ def _to_its_end(file: str, its: _Picked) -> str:
             return f"{', '.join(test.picked_by for test in tests)} in {file}, to the end"
 
 
-def _run_until_hang_stop(file: str, its: _Picked, hang_stop_at: float, *, results: Path) -> int | None:
+def _run_until_hang_stop(
+    file: str, its: _Picked, hang_stop_at: float, *, results: Path, says_to: IO[bytes] | None
+) -> int | None:
     settings = {**os.environ, RESULTS_SETTING: str(results), "HF_HUB_OFFLINE": "1"}
-    with subprocess.Popen(_command_of(file, its), cwd=ROOT, env=settings) as process:
+    with subprocess.Popen(_command_of(file, its), cwd=ROOT, env=settings, stdout=says_to, stderr=says_to) as process:
         ended = _ended_within(max(hang_stop_at - _seconds(), 0), process)
         if ended is None:
             process.send_signal(signal.SIGINT)
@@ -247,9 +270,8 @@ if __name__ == "__main__":
             sys.exit(2)
         case ["all"]:
             with a_run_of_tests(started_as(), megabytes=0):
-                sys.exit(
-                    _run({file: _WholeFile() for file in _test_files() if not file.startswith(_ON_THE_HELD_PHONE)})
-                )
+                programs = [file for file in _test_files() if not file.startswith(_ON_THE_HELD_PHONE)]
+                sys.exit(_run({file: _WholeFile() for file in programs}, at_once=os.cpu_count() or 1))
         case ["tests", *names]:
             with a_run_of_tests(started_as(), megabytes=0):
                 try:
@@ -257,6 +279,6 @@ if __name__ == "__main__":
                 except _Refused as refused:
                     print(refused, file=sys.stderr)
                     sys.exit(2)
-                sys.exit(_run(picks))
+                sys.exit(_run(picks, at_once=1))
         case _:
             sys.exit("Usage: check_runs.py tests <name>... | all")
