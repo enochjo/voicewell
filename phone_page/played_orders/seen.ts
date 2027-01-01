@@ -2,6 +2,7 @@ import { accountShown } from "../page/src/core/account";
 import { accountRowsShown } from "../page/src/core/account_rows";
 import { endedShown } from "../page/src/core/ending";
 import type { PageHeld } from "../page/src/core/held";
+import { inviteShown } from "../page/src/core/invitation";
 import { pageShown } from "../page/src/core/joining";
 import { languagesShown } from "../page/src/core/languages";
 import { membersShown } from "../page/src/core/members";
@@ -10,7 +11,7 @@ import { sessionShown } from "../page/src/core/session";
 import { speechModelsShown } from "../page/src/core/speech_models";
 import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
-import { inSeoul, inviteOn } from "../played_page";
+import { inSeoul } from "../played_page";
 
 export function seenOn(page: PageHeld): string {
   const shown = pageShown(page);
@@ -36,7 +37,7 @@ export function seenOn(page: PageHeld): string {
         sessionShown(page),
         startUpShown(page, 0),
         menuShown(page),
-        inviteOn(page).copyLabel,
+        inviteShown(page).copyLabel,
         accountShown(page),
         sessionShown(page).ended ? endedShown(page, true, inSeoul) : null,
       ]);

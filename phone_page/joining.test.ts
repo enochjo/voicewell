@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { inviteShown } from "./page/src/core/invitation";
 import { keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
 import { startShown } from "./page/src/core/start";
@@ -32,7 +33,6 @@ import {
   hostsWayIn,
   INVITE_LINK,
   invitedOn,
-  inviteOn,
   isOver,
   letIn,
   letInAgain,
@@ -142,7 +142,7 @@ describe("Coming late or again", () => {
 
     expect(opened(FRONT_DESK, ["en-GB"], kept).effects).toContainEqual(asking(followAsHost));
     expect(startUpShown(waiting, 60)).toEqual(startUpShown(before, 60));
-    expect(inviteOn(waiting).link).toBe(INVITE_LINK);
+    expect(inviteShown(waiting).link).toBe(INVITE_LINK);
     expect(progressed(waiting, hostsWayIn).effects).toEqual([connecting(HOST_KEY)]);
     expect(startShown(over.page)).toMatchObject({ problem: null, button: { ready: true } });
   });

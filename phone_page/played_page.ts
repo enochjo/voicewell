@@ -4,7 +4,6 @@ import { endedShown } from "./page/src/core/ending";
 import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_desk";
 import type { Happening } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
-import { inviteShown } from "./page/src/core/invitation";
 import { pageShown } from "./page/src/core/joining";
 import { type Kept, keeping, keptAfter } from "./page/src/core/kept";
 import type { MembershipShown } from "./page/src/core/membership";
@@ -252,7 +251,6 @@ export function invitedOn(page: PageHeld) {
   return shown.kind === "invited" ? shown.invited : null;
 }
 
-export const inviteOn = (page: PageHeld): ReturnType<typeof inviteShown> => inviteShown(page);
 export const memberOn = (page: PageHeld): MembershipShown | null =>
   menuShown(page)
     ?.rows.flat()
