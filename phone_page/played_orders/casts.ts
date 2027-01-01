@@ -8,7 +8,7 @@ const host: Cast = {
   address: FRONT_DESK,
   languages: ["en-GB"],
   kept: { signIn: SAMS_SIGN_IN },
-  desk: { isOwnMachine: false, isTranslated: true },
+  desk: { isOwnMachine: false, isTranslated: true, sellsCredits: true },
   begins: [],
   orders: 600,
 };
@@ -26,6 +26,13 @@ const hostInSession: Cast = {
     "the session lets them in",
   ],
   orders: 600,
+};
+const hostWhoMayNotBuy: Cast = {
+  ...hostInSession,
+  who: "A Host who may not buy Credits, in a session",
+  begins: [...hostInSession.begins, "they tap Join session", "they tap the Menu's tab"],
+  desk: { ...host.desk, sellsCredits: false },
+  orders: 200,
 };
 const guest: Cast = {
   ...host,
@@ -146,7 +153,7 @@ const guestOfOwnMachine: Cast = {
   ...guest,
   who: "A Guest of someone's own machine, in a session",
   begins: ["see account: they are signed out", IDA_STARTS, ...JOINED],
-  desk: { isOwnMachine: true, isTranslated: false },
+  desk: { isOwnMachine: true, isTranslated: false, sellsCredits: false },
   orders: 300,
 };
 const hostOfOwnMachine: Cast = {
@@ -154,7 +161,7 @@ const hostOfOwnMachine: Cast = {
   who: "The Host of their own machine",
   address: `${FRONT_DESK}#host=${SAMS_SIGN_IN}`,
   kept: {},
-  desk: { isOwnMachine: true, isTranslated: false },
+  desk: { isOwnMachine: true, isTranslated: false, sellsCredits: false },
   orders: 400,
 };
 
@@ -174,4 +181,5 @@ export const CASTS = [
   guestSignedInAgain,
   hostOfOwnMachine,
   guestOfOwnMachine,
+  hostWhoMayNotBuy,
 ];

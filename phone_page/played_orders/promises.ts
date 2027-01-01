@@ -3,7 +3,6 @@ import type { Answered } from "../page/src/core/front_desk";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
 import { pageShown } from "../page/src/core/joining";
-import { membershipShown } from "../page/src/core/membership";
 import { menuShown } from "../page/src/core/menu";
 import type { MenuRow, StartOpen } from "../page/src/core/place";
 import { sessionShown } from "../page/src/core/session";
@@ -20,7 +19,7 @@ import type { JustHappened, OpenedAgain, PhoneNow } from "./phone";
 import { keepsRefusals } from "./refusals";
 import { seenOn } from "./seen";
 import type { SessionsHosted } from "./sessions_hosted";
-import { accountRowsOn, buysCredits, isAtStart, languageShownOn, removalsOn } from "./taps";
+import { accountRowsOn, isAtStart, languageShownOn, removalsOn } from "./taps";
 import { waitsFor } from "./waits";
 
 export interface Broken {
@@ -112,10 +111,11 @@ function isChoosing(page: PageHeld): boolean {
 const isOriginalShown = (page: PageHeld, tapped: TurnId): boolean =>
   sessionShown(page).conversation?.feed.find(({ bubble: { id } }) => id === tapped)?.bubble.original?.shown ?? false;
 
+const buysCredits = (page: PageHeld): boolean => (accountShown(page)?.money?.buying ?? null) !== null;
+
 function hasMenuRow(page: PageHeld, row: MenuRow): boolean {
   const menu = menuShown(page);
-  const isEmpty = (row === "credits" && !buysCredits(page)) || (row === "member" && membershipShown(page) === null);
-  if (isEmpty) {
+  if (row === "credits" && !buysCredits(page)) {
     return false;
   }
   return menu?.out === true && menu.open === row && menu.rows.flat().some(({ name }) => name === row);

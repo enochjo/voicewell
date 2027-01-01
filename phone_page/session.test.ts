@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { AnswerTo } from "./page/src/core/front_desk";
 import type { PageHeld } from "./page/src/core/held";
+import { inviteShown } from "./page/src/core/invitation";
 import { menuShown } from "./page/src/core/menu";
 import type { MenuRow, OpeningRow } from "./page/src/core/place";
 import { receiptShown } from "./page/src/core/receipt";
@@ -30,7 +31,6 @@ import {
   hostStartingUp,
   INVITE_LINK,
   inSeoul,
-  inviteOn,
   linesOn,
   NEXT_HOST_KEY,
   onceWaited,
@@ -58,9 +58,9 @@ describe("Inviting people", () => {
     const guests = readyToRecord().page;
     const over = told(guests, [{ kind: "session_ended" }]).page;
 
-    expect(inviteOn(hostStarting().page).link).toBeNull();
+    expect(inviteShown(hostStarting().page).link).toBeNull();
     for (const page of [hostStartingUp().page, hostJoining().page, hostInSession().page, guests, over]) {
-      expect(inviteOn(page)).toMatchObject({
+      expect(inviteShown(page)).toMatchObject({
         link: INVITE_LINK,
         over: page === over,
         sends: page === over ? null : INVITE_LINK,
@@ -79,9 +79,9 @@ describe("Inviting people", () => {
     expect(tapped.effects).toEqual([{ kind: "copy", text: INVITE_LINK }]);
     expect(shared.effects).toEqual([{ kind: "share", link: INVITE_LINK }]);
     expect(copied.effects).toMatchObject([{ kind: "later", seconds: 2 }]);
-    const label = inviteOn(startingUp).copyLabel;
-    expect(inviteOn(settingUp).copyLabel).not.toBe(label);
-    expect(inviteOn(onceWaited(settingUp, copied)).copyLabel).toBe(label);
+    const label = inviteShown(startingUp).copyLabel;
+    expect(inviteShown(settingUp).copyLabel).not.toBe(label);
+    expect(inviteShown(onceWaited(settingUp, copied)).copyLabel).toBe(label);
   });
 
   test("an Invite link the browser can't share is copied instead", () => {
@@ -95,13 +95,13 @@ describe("Inviting people", () => {
     const starting = hostStartingUp().page;
     const failed = pageAfter(starting, { kind: "link_not_copied" });
     const [label, copied] = [starting, pageAfter(starting, { kind: "link_copied" }).page].map(
-      (page) => inviteOn(page).copyLabel,
+      (page) => inviteShown(page).copyLabel,
     );
 
-    expect(inviteOn(failed.page).copyLabel).toEqual(something);
-    expect([label, copied]).not.toContain(inviteOn(failed.page).copyLabel);
+    expect(inviteShown(failed.page).copyLabel).toEqual(something);
+    expect([label, copied]).not.toContain(inviteShown(failed.page).copyLabel);
     expect(failed.effects).toMatchObject([{ kind: "later", seconds: 2 }]);
-    expect(inviteOn(onceWaited(failed.page, failed)).copyLabel).toBe(label);
+    expect(inviteShown(onceWaited(failed.page, failed)).copyLabel).toBe(label);
   });
 
   test("a link copied twice is said to be copied for as long as if it were copied once", () => {
@@ -109,8 +109,8 @@ describe("Inviting people", () => {
     const copied = pageAfter(starting, { kind: "link_copied" });
     const again = pageAfter(copied.page, { kind: "link_copied" });
 
-    expect(inviteOn(onceWaited(again.page, copied))).toEqual(inviteOn(copied.page));
-    expect(inviteOn(onceWaited(again.page, again))).toEqual(inviteOn(starting));
+    expect(inviteShown(onceWaited(again.page, copied))).toEqual(inviteShown(copied.page));
+    expect(inviteShown(onceWaited(again.page, again))).toEqual(inviteShown(starting));
   });
 });
 
@@ -126,6 +126,22 @@ describe("Low Credits", () => {
       expect(() => putRight(low)).toThrow();
     }
     expect(menuShown(isOut)?.rows).toEqual([offering("language", "mic", "invite"), offering("end")]);
+  });
+
+  test("the Menu always says a Host's Credits, and opens them only for one who may buy more", () => {
+    const creditsOn = (page: PageHeld) =>
+      menuShown(page)
+        ?.rows.flat()
+        .find(({ name }) => name === "credits");
+    const mayNotBuy = hostRecording().page;
+    const mayBuy = pageAfter(mayNotBuy, answered(seeAccount, samsAccount({ buy_offers }))).page;
+
+    expect(creditsOn(mayNotBuy)).toMatchObject({ credits: "$5.25", tapped: null });
+    expect(creditsOn(mayBuy)).toMatchObject({
+      credits: "$5.25",
+      tapped: { kind: "menu_row_tapped", row: "credits" },
+      buying: { offers: buy_offers },
+    });
   });
 
   test("the Host's page says so while they are low, and Buy Credits opens them", () => {

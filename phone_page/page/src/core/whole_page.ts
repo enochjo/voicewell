@@ -38,7 +38,10 @@ export function pageOpened({ address, languages, kept: text }: PageOpening): Pag
   const linked: readonly Effect[] = hostLink === null ? [] : [{ kind: "leave_link" }];
   const speaks = kept.lastStart === null ? readableOf(languages) : kept.lastStart.speaks;
   const placed = opened(address, speaks, kept.key);
-  return { page: sealed({ place: placed.place, signIn }), effects: [...linked, ...effects, ...placed.effects] };
+  return {
+    page: sealed({ address, place: placed.place, signIn }),
+    effects: [...linked, ...effects, ...placed.effects],
+  };
 }
 
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {
@@ -65,7 +68,7 @@ export function pageAfter(page: PageHeld, happening: Happening): PageStep {
 }
 
 function bothAfter(
-  { place, signIn }: WholePage,
+  { address, place, signIn }: WholePage,
   { placed, signed }: { readonly placed: Step; readonly signed: SignInStep },
 ): PageStep {
   const told = asksAgain({ was: place, now: placed.place })
@@ -76,7 +79,11 @@ function bothAfter(
       ? [askingForSpeechModels(told.signIn)]
       : [];
   return {
-    page: sealed({ place: signInChangedOn(placed.place, { was: signIn, now: told.signIn }), signIn: told.signIn }),
+    page: sealed({
+      address,
+      place: signInChangedOn(placed.place, { was: signIn, now: told.signIn }),
+      signIn: told.signIn,
+    }),
     effects: [...signed.effects, ...told.effects, ...priced, ...placed.effects],
   };
 }

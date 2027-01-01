@@ -182,7 +182,7 @@ export class PlayedPhone {
 
   #taps(): readonly Possible[] {
     const newKey = named<HostKey>(`host-key-${this.#starts + 1}`);
-    const taps = tapsOn({ page: this.#page, address: this.#address, newKey, now: this.#asks.now });
+    const taps = tapsOn({ page: this.#page, newKey, now: this.#asks.now });
     const isGooglesShown = taps.some(({ happenings }) => happenings.some(({ kind }) => kind === "google_signed_in"));
     const fails = may({ sort: "Google's button fails", says: "Google's button doesn't load" }, () =>
       this.#happened({ kind: "google_button_failed" }),
