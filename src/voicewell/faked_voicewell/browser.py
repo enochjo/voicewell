@@ -114,6 +114,10 @@ class BrowserPhone:
     async def swipes(self, by: float) -> None:
         await swipes(self.page, by)
 
+    async def turns(self, way: Literal["on its side", "upright"]) -> None:
+        wide, high = (HIGH, _WIDE) if way == "on its side" else (_WIDE, HIGH)
+        await self.page.set_viewport_size({"width": wide, "height": high})
+
     async def scrolls(self, words: str, to: FromTheTab) -> None:
         said = self.page.get_by_text(words).first
         await self._shows(said, within=SHOWS_WITHIN_SECONDS, does="scroll to", what=words)

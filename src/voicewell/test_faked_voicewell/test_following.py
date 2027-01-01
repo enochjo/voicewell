@@ -9,6 +9,7 @@ from voicewell.test_faked_voicewell.conversing import (
     Followed,
     Watched,
     bubbles_in_view,
+    counts,
     grew,
     hidden_px,
     jumped_px,
@@ -99,6 +100,35 @@ def test_what_can_be_read_stays_while_a_bubble_behind_the_clock_changes_height(f
     assert [grew(watched[name], behind) for name in said] == [1, -1]
     strayed = over(ROUNDED_PX, lambda one: strayed_px(one, {behind + 1, behind + 2}), watched)
     assert strayed == {}
+
+
+def test_a_reader_partway_into_a_long_bubble_keeps_their_words_as_the_phone_turns_and_turns_back(
+    followed: Followed,
+) -> None:
+    long = [counts(_EARLY, up_to=words) for words in (30, 60, 120, 240)]
+
+    async def turns(conversation: Conversation) -> dict[str, Watched]:
+        phone = conversation.phone
+        strayed: dict[int, tuple[int, int]] = {}
+        await phone.swipes_down()
+        for bubble in long:
+            frame = (await conversation.watched([bubble], every=0))[-1].bubbles[_EARLY]
+            await phone.page.evaluate(_SCROLLS_BY, (frame.top + frame.bottom) / 2 - CLOCK_HIGH)
+            await conversation.watched([], every=0)
+            upright = await conversation.words_of(bubble)
+            read = next(word for word, top in upright.items() if top >= CLOCK_HIGH)
+            await phone.turns("on its side")
+            await conversation.watched([], every=0)
+            on_its_side = await conversation.words_of(bubble)
+            await phone.turns("upright")
+            await conversation.watched([], every=0)
+            back = await conversation.words_of(bubble)
+            by = (round(on_its_side[read] - upright[read]), round(back[read] - upright[read]))
+            strayed[round(frame.high)] = by
+        assert {high: by for high, by in strayed.items() if max(map(abs, by)) > ROUNDED_PX} == {}
+        return {}
+
+    followed(turns)
 
 
 def test_following_goes_on_once_the_reader_scrolls_back_to_the_end(followed: Followed) -> None:
