@@ -3,6 +3,7 @@ import {
   AT_FIRST,
   isPausedAt,
   type Measured,
+  type PageWords,
   type PlaceKept,
   placeLeft,
   placeRested,
@@ -30,11 +31,15 @@ interface PageAt {
   readonly end: number;
 }
 
+interface Looked extends PageAt {
+  readonly words: PageWords | null;
+}
+
 export type FollowingHappening =
   | { readonly kind: "touched" }
   | { readonly kind: "lifted"; readonly isDown: boolean }
   | { readonly kind: "hand_moved" }
-  | ({ readonly kind: "scrolled" } & PageAt)
+  | ({ readonly kind: "scrolled"; readonly words: PageWords } & PageAt)
   | ({ readonly kind: "resized" } & PageAt)
   | { readonly kind: "went_still" }
   | { readonly kind: "drawn" }
@@ -73,7 +78,7 @@ export const followedAtFirst = (covered: boolean): PageFollowed => ({
   hand: { isDown: false, moves: "nobody" },
   sizes: "as drawn",
   covered,
-  stands: { from: 0, clock: 0, rows: new Map() },
+  stands: { from: 0, clock: 0, wide: 0, rows: new Map() },
   end: 0,
   scrolledTo: 0,
   owed: 0,
@@ -129,18 +134,18 @@ function latestTapped(page: PageFollowed): FollowingStep {
   return { page: asked.page, moves: [...asked.moves, { kind: "scrolls_smoothly", to: page.end - page.owed }] };
 }
 
-function scrolled(page: PageFollowed, at: PageAt): FollowingStep {
+function scrolled(page: PageFollowed, at: On<"scrolled">): FollowingStep {
   const goesOn = page.hand.moves === "nobody" ? [] : [WAITS_UNTIL_STILL];
   const { page: now, moves } = Math.abs(at.end - page.end) >= 1 ? resized(page, at) : lookedAt(page, at);
   return { page: now, moves: [...goesOn, ...moves] };
 }
 
 function resized(page: PageFollowed, at: PageAt): FollowingStep {
-  const { page: now, moves } = lookedAt({ ...page, sizes: "just changed" }, at);
+  const { page: now, moves } = lookedAt({ ...page, sizes: "just changed" }, { ...at, words: null });
   return { page: now, moves: [WAITS_UNTIL_DRAWN, ...moves, MEASURES] };
 }
 
-function lookedAt(page: PageFollowed, { scrolledTo, end }: PageAt): FollowingStep {
+function lookedAt(page: PageFollowed, { scrolledTo, end, words }: Looked): FollowingStep {
   if (isWhereItWas(page, { scrolledTo, end })) {
     return { page, moves: [] };
   }
@@ -157,9 +162,9 @@ function lookedAt(page: PageFollowed, { scrolledTo, end }: PageAt): FollowingSte
     return { page: { ...now, owed, stands: { ...stands, from: scrolledTo + owed } }, moves: [draws, ...moves] };
   }
   if (hand.moves === "the reader" || hand.moves === "nobody") {
-    return { page: readerAt({ ...now, owed }), moves: [draws, ...moves] };
+    return { page: readerAt({ ...now, owed }, words), moves: [draws, ...moves] };
   }
-  const allAlong = readerAt({ ...now, owed: 0 });
+  const allAlong = readerAt({ ...now, owed: 0 }, words);
   const glides: FollowingMove = { kind: "glides", was: stands.from, now: scrolledTo, after: "what stood" };
   return { page: allAlong, moves: [...moves, { kind: "draws", owed: 0 }, glides] };
 }
@@ -173,16 +178,18 @@ function owedStill(owed: number, { scrolledTo, end }: PageAt): number {
   return owed > 0 ? Math.min(owed, Math.max(0, end - scrolledTo)) : Math.max(owed, Math.min(0, -scrolledTo));
 }
 
-function readerAt(page: PageFollowed): PageFollowed {
+function readerAt(page: PageFollowed, words: PageWords | null): PageFollowed {
   const from = page.scrolledTo + page.owed;
   const stands = { ...page.stands, from };
-  return { ...page, stands, place: placeScrolled(page.place, { stands, by: from - page.stands.from, end: page.end }) };
+  const by = from - page.stands.from;
+  return { ...page, stands, place: placeScrolled(page.place, { stands, by, end: page.end, words }) };
 }
 
-function measured(page: PageFollowed, { scrolledTo, conversing, rows, clock, end }: On<"measured">): FollowingStep {
+function measured(page: PageFollowed, happening: On<"measured">): FollowingStep {
+  const { scrolledTo, conversing, rows, clock, wide, end } = happening;
   const { place, from } = page.covered
     ? { place: page.place, from: stillFrom(page.stands, { rows, end }) }
-    : placeSettled(page.place, { conversing, rows, clock, end });
+    : placeSettled(page.place, happening);
   const begins = conversing && !isOfConversation(page.stands);
   const glides: FollowingMove = {
     kind: "glides",
@@ -190,7 +197,7 @@ function measured(page: PageFollowed, { scrolledTo, conversing, rows, clock, end
     now: from,
     after: begins ? "the invitation" : "what stood",
   };
-  const now = { ...page, place, end, stands: { from, clock, rows } };
+  const now = { ...page, place, end, stands: { from, clock, wide, rows } };
   if (page.hand.isDown || page.hand.moves !== "nobody") {
     const owed = from - scrolledTo;
     return { page: { ...now, scrolledTo, owed }, moves: [{ kind: "draws", owed }, glides] };

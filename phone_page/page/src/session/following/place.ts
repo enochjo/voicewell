@@ -12,12 +12,29 @@ interface RowStands {
 export interface Standing {
   readonly from: number;
   readonly clock: number;
+  readonly wide: number;
   readonly rows: ReadonlyMap<RowId, RowStands>;
+}
+
+interface WordsRead {
+  readonly row: RowId;
+  readonly upTo: string;
+  readonly down: number;
+}
+
+export interface PageWords {
+  readonly firstIn: (row: RowId, covered: number) => Pick<WordsRead, "upTo" | "down"> | null;
+  readonly downTo: (read: WordsRead) => number | null;
 }
 
 type Keeps =
   | { readonly kind: "the newest" }
-  | { readonly kind: "their place" | "on the way to the newest"; readonly stood: Standing; readonly left: number };
+  | {
+      readonly kind: "their place" | "on the way to the newest";
+      readonly stood: Standing;
+      readonly left: number;
+      readonly read: WordsRead | null;
+    };
 
 export type PlaceKept =
   | { readonly shown: "the start-up"; readonly keeps: Keeps; readonly conversation: Keeps }
@@ -27,13 +44,16 @@ export interface Measured {
   readonly conversing: boolean;
   readonly rows: Standing["rows"];
   readonly clock: number;
+  readonly wide: number;
   readonly end: number;
+  readonly words: PageWords;
 }
 
 interface Scrolled {
   readonly stands: Standing;
   readonly by: number;
   readonly end: number;
+  readonly words: PageWords | null;
 }
 
 const THE_NEWEST: Keeps = { kind: "the newest" };
@@ -45,15 +65,18 @@ export const isPausedAt = ({ shown, keeps }: PlaceKept) => shown === "the conver
 export function placeSettled(was: PlaceKept, measured: Measured): { readonly place: PlaceKept; readonly from: number } {
   const place = measured.conversing ? conversing(was) : startingUp(was);
   const { keeps } = place;
-  const { rows, clock, end } = measured;
+  const { rows, clock, wide, end, words } = measured;
   if (keeps.kind === "the newest") {
     return { place, from: end };
   }
-  const from = stillFrom(keeps.stood, measured);
+  const kept = keeps.read === null ? null : wordsFrom(keeps.read, measured);
+  const from = kept === null || wide === keeps.stood.wide ? stillFrom(keeps.stood, measured) : kept;
   const left = end - from;
+  const stood = { from, rows, clock, wide };
+  const read = kept === null ? wordsRead(stood, words) : keeps.read;
   return isBackAtTheEnd({ was: keeps.left, now: left })
     ? { place: { ...place, keeps: THE_NEWEST }, from: end }
-    : { place: { ...place, keeps: { ...keeps, stood: { from, rows, clock }, left } }, from };
+    : { place: { ...place, keeps: { ...keeps, stood, left, read } }, from };
 }
 
 function conversing(was: PlaceKept): PlaceKept {
@@ -66,17 +89,19 @@ function startingUp(was: PlaceKept): PlaceKept {
     : { shown: "the start-up", keeps: THE_NEWEST, conversation: onceThere(was.keeps) };
 }
 
-export function placeScrolled(place: PlaceKept, { stands, by, end }: Scrolled): PlaceKept {
+export function placeScrolled(place: PlaceKept, { stands, by, end, words }: Scrolled): PlaceKept {
   const { keeps } = place;
   const left = end - stands.from;
   if (keeps.kind === "the newest") {
-    return by > 0 || left <= JITTER_PX ? place : { ...place, keeps: { kind: "their place", stood: stands, left } };
+    return by > 0 || left <= JITTER_PX
+      ? place
+      : { ...place, keeps: { kind: "their place", stood: stands, left, read: wordsRead(stands, words) } };
   }
   if (isBackAtTheEnd({ was: keeps.left, now: left })) {
     return { ...place, keeps: THE_NEWEST };
   }
   const kind = left <= keeps.left ? keeps.kind : "their place";
-  return { ...place, keeps: { kind, stood: stands, left } };
+  return { ...place, keeps: { kind, stood: stands, left, read: wordsRead(stands, words) } };
 }
 
 export const placeLeft = (place: PlaceKept): PlaceKept =>
@@ -99,5 +124,21 @@ export function stillFrom(
   });
   const held = remain.find(({ was }) => was.bottom > from + clock) ?? remain.at(-1);
   const moved = held === undefined ? 0 : held.now.words - held.was.words;
-  return Math.min(end, Math.max(0, from + moved));
+  return onThePage({ from: from + moved, end });
 }
+
+function wordsFrom(read: WordsRead, { rows, words, end }: Measured): number | null {
+  const [row, down] = [rows.get(read.row), words.downTo(read)];
+  return row === undefined || down === null ? null : onThePage({ from: row.top + down - read.down, end });
+}
+
+function wordsRead({ from, clock, rows }: Standing, words: PageWords | null): WordsRead | null {
+  const [row, stands] = [...rows].find(([, { bottom }]) => bottom > from + clock) ?? [];
+  if (words === null || row === undefined || stands === undefined) {
+    return null;
+  }
+  const first = words.firstIn(row, from + clock - stands.top);
+  return first === null ? null : { row, upTo: first.upTo, down: stands.top + first.down - from };
+}
+
+const onThePage = ({ from, end }: { readonly from: number; readonly end: number }) => Math.min(end, Math.max(0, from));

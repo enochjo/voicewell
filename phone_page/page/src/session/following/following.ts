@@ -6,7 +6,8 @@ import { glide, laidFrom, type Rows, rowsIn, wordsDown } from "../gliding";
 import type { Follower, Following } from "../hooks/following";
 import { isMarkedAs, partIn, rowId } from "../session_parts";
 import { after, type FollowingHappening, type FollowingMove, followedAtFirst, isPaused } from "./after";
-import type { Standing } from "./place";
+import type { Measured, Standing } from "./place";
+import { wordsIn } from "./words_read";
 
 const STILL_FOR_SECONDS = 0.2;
 const BROWSERS_FRAMES = 2;
@@ -59,19 +60,16 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
   const measures = () => {
     const rows = drawn.measured(scrolledTo() + page.owed);
     sizes.watch([session, ...session.children, ...[...rows.keys()].map((row) => partIn(row, "bubble") ?? row)]);
-    happened({
-      kind: "measured",
-      ...at(),
-      conversing: partIn(session, "conversation") !== null,
-      rows: rowsStanding(rows),
-      clock: tokenNumber("--safe-area-top"),
-    });
+    happened({ kind: "measured", ...at(), ...measuredIn(session, rows) });
   };
 
   const sizesChanged = () => happened({ kind: "resized", ...at() });
   const sizes = sizesWatched(sizesChanged);
   const stopHearingHeight = whenVisibleHeightMoves(sizesChanged);
-  const stopHearingScrolls = hearsScrolls(() => happened({ kind: "scrolled", ...at() }), happened);
+  const stopHearingScrolls = hearsScrolls(
+    () => happened({ kind: "scrolled", ...at(), words: wordsIn(session) }),
+    happened,
+  );
   measures();
   return {
     holds: (covered) => happened({ kind: "covered", covered }),
@@ -127,6 +125,14 @@ function hearsScrolls(scrolled: () => void, happened: (happening: FollowingHappe
   }
   return () => unheard.abort();
 }
+
+const measuredIn = (session: HTMLElement, rows: Rows): Omit<Measured, "end"> => ({
+  conversing: partIn(session, "conversation") !== null,
+  rows: rowsStanding(rows),
+  clock: tokenNumber("--safe-area-top"),
+  wide: session.offsetWidth,
+  words: wordsIn(session),
+});
 
 function rowsStanding(rows: Rows): Standing["rows"] {
   return new Map([...rows].map(([row, span]) => [rowId(row), { ...span, words: span.top + wordsDown(row) }]));

@@ -6,13 +6,14 @@ import {
   isPaused,
   type PageFollowed,
 } from "./page/src/session/following/after";
-import type { Standing } from "./page/src/session/following/place";
+import type { PageWords, Standing } from "./page/src/session/following/place";
 
 const SCREEN_PX = 800;
 const ON_ITS_SIDE_PX = 400;
 const CLOCK_PX = 59;
 const BETWEEN_PX = 12;
 const LINE_PX = 23;
+const UPRIGHT_WIDE_PX = 393;
 const LINES_IN_ONE_ON_ITS_SIDE = 2;
 const INVITATION_LINES = 9;
 const ROUNDED_PX = 1;
@@ -148,7 +149,7 @@ export class FollowedPhone {
     const to = Math.min(this.#end, Math.max(0, this.#scrolledTo + by));
     if (to !== this.#scrolledTo) {
       this.#scrolledTo = to;
-      this.#happens({ kind: "scrolled", scrolledTo: to, end: this.#end });
+      this.#happens({ kind: "scrolled", scrolledTo: to, end: this.#end, words: this.#words });
     }
   }
 
@@ -243,6 +244,20 @@ export class FollowedPhone {
     return this.#stands.get(id)?.bottom ?? 0;
   }
 
+  get #words(): PageWords {
+    const linesOf = (id: string) => this.#drawn.find((row) => row.id === id)?.lines ?? 0;
+    return {
+      firstIn: (id, covered) => {
+        const line = Math.min(Math.max(0, Math.ceil(covered / LINE_PX)) * this.#linesInOne, linesOf(id) - 1);
+        return { upTo: "a line ".repeat(line), down: Math.floor(line / this.#linesInOne) * LINE_PX };
+      },
+      downTo: ({ row, upTo }) => {
+        const line = upTo.length / "a line ".length;
+        return line < linesOf(row) ? Math.floor(line / this.#linesInOne) * LINE_PX : null;
+      },
+    };
+  }
+
   get #isUpright(): boolean {
     return this.#screen === SCREEN_PX;
   }
@@ -303,6 +318,8 @@ export class FollowedPhone {
       conversing: this.is.connected,
       rows: this.#stands,
       clock: CLOCK_PX,
+      wide: UPRIGHT_WIDE_PX * this.#linesInOne,
+      words: this.#words,
       scrolledTo: this.#scrolledTo,
       end: this.#end,
     });
