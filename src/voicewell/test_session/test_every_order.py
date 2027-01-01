@@ -33,6 +33,7 @@ from voicewell.test_session.played_orders import (
     phrases_in,
     random_orders,
 )
+from voicewell.test_session.searched import STEPS_FURTHER, seeds
 from voicewell.test_session.what_is_owed import (
     FORGETS_A_LANGUAGE_AFTER_SECONDS,
     GIVEN_UP_ON_AFTER_SECONDS,
@@ -137,14 +138,16 @@ EVERY_ANSWER = frozenset(
     ],
 )
 def test_no_short_order_of_events_leaves_a_phone_behind(cast: Cast, begins: Sequence[Event], steps: int) -> None:
-    tried = every_order(cast, EveryoneGetsTheirDue, begins=begins, steps=steps)
+    tried = every_order(cast, EveryoneGetsTheirDue, begins=begins, steps=steps + STEPS_FURTHER)
 
     assert {IsSaid, Settles, IsAnswered, TimePasses, Chooses, Leaves} <= tried.events
 
 
 def test_no_long_order_of_events_leaves_a_phone_behind_or_loses_a_name() -> None:
-    any_start = random_orders(EVERYONE, EveryoneGetsTheirDue, begins=(), seeds=range(600))
-    two_remembered = random_orders(EVERYONE, EveryoneGetsTheirDue, begins=TWO_PEOPLE_ARE_REMEMBERED, seeds=range(150))
+    any_start = random_orders(EVERYONE, EveryoneGetsTheirDue, begins=(), seeds=seeds(600, nightly=5000))
+    two_remembered = random_orders(
+        EVERYONE, EveryoneGetsTheirDue, begins=TWO_PEOPLE_ARE_REMEMBERED, seeds=seeds(150, nightly=1000)
+    )
 
     assert any_start.events | two_remembered.events == EVERY_EVENT
     assert any_start.answers | two_remembered.answers == EVERY_ANSWER

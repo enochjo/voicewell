@@ -1,6 +1,7 @@
 import functools
 import itertools
 import string
+from collections.abc import Awaitable, Callable
 
 import pytest
 
@@ -139,15 +140,18 @@ class TestASecondPhoneWhileSomeoneTalks:
 
             assert all_words(host) == " ".join(said.words for said in ON_AND_ON)
 
+    @pytest.mark.parametrize("goes", [HeldPhone.stop_recording, HeldPhone.lose_signal])
     @played
-    async def test_no_word_is_lost_or_shown_twice_when_the_first_phone_goes_while_someone_talks(self) -> None:
+    async def test_no_word_is_lost_or_shown_twice_when_the_first_phone_goes_while_someone_talks(
+        self, goes: Callable[[HeldPhone], Awaitable[None]]
+    ) -> None:
         async with a_session(ON_AND_ON, writer=lambda _clock: NoTranslator()) as session:
             host, guest = await the_host(session), await a_guest(session)
             await host.tap(sound_at(ON_AND_ON, "host", background=0.001))
             await session.play_for(2.3)
             await guest.tap(sound_at(ON_AND_ON, "guest", background=0.0012))
             await session.play_for(7.1)
-            await host.lose_signal()
+            await goes(host)
             while session.now < ON_AND_ON[-1].end + 5:
                 await session.play_for(0.5)
 
