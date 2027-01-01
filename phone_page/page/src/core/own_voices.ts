@@ -1,6 +1,6 @@
 import type { Group, VoiceId, VoiceInGroup } from "../wire/front_desk_asks";
 import { type Asked, asking } from "./front_desk";
-import type { Account, SignedIn } from "./sign_in";
+import { type Account, type AccountAsks, asksChanged, type SignedIn } from "./sign_in";
 import type { SignInStep } from "./step";
 
 export function ownVoiceTapped(account: SignedIn, voice: VoiceInGroup): SignInStep {
@@ -8,19 +8,20 @@ export function ownVoiceTapped(account: SignedIn, voice: VoiceInGroup): SignInSt
     return { signIn: account, effects: [] };
   }
   const tapped = { voice, mine: !isYours(account, voice) };
-  return keepingTaps({ ...account, deletion: null, ownTaps: [...tapsBut(account, idOf(voice)), tapped] });
+  return keepingTaps(asksChanged(account, { deletion: null, ownTaps: [...tapsBut(account, idOf(voice)), tapped] }));
 }
 
 export function deletingOnceTapsAreKept(account: SignedIn): SignInStep {
-  return keepingTaps({ ...account, deletion: "keeping_taps" });
+  return keepingTaps(asksChanged(account, { deletion: "keeping_taps" }));
 }
 
-export function isGoing({ deletion }: Account): boolean {
+export function isGoing({ asks: { deletion } }: Account): boolean {
   return deletion === "keeping_taps" || deletion === "asking";
 }
 
 function keepingTaps(account: SignedIn): SignInStep {
-  const { sign_in, ownTaps, keepsTap, deletion } = account;
+  const { sign_in, asks } = account;
+  const { ownTaps, keepsTap, deletion } = asks;
   const [next] = ownTaps;
   if (keepsTap) {
     return { signIn: account, effects: [] };
@@ -28,30 +29,32 @@ function keepingTaps(account: SignedIn): SignInStep {
   if (next !== undefined) {
     const { voice, mine } = next;
     const asked = { kind: "say_whose_voice", sign_in, ...idOf(voice), mine } as const;
-    return { signIn: { ...account, keepsTap: true }, effects: [asking(asked)] };
+    return { signIn: asksChanged(account, { keepsTap: true }), effects: [asking(asked)] };
   }
   return deletion === "keeping_taps"
-    ? { signIn: { ...account, deletion: "asking" }, effects: [asking({ kind: "delete_account", sign_in })] }
+    ? { signIn: asksChanged(account, { deletion: "asking" }), effects: [asking({ kind: "delete_account", sign_in })] }
     : { signIn: account, effects: [] };
 }
 
 export function tapUnanswered(account: SignedIn): SignInStep {
-  const deletion = account.deletion === "keeping_taps" ? "unreached" : account.deletion;
-  return { signIn: { ...account, keepsTap: false, deletion }, effects: [] };
+  const { deletion } = account.asks;
+  const stopped = deletion === "keeping_taps" ? "unreached" : deletion;
+  return { signIn: asksChanged(account, { keepsTap: false, deletion: stopped }), effects: [] };
 }
 
 export function tapAnswered(account: SignedIn, asked: Asked<"say_whose_voice">): SignInStep {
-  const free = { ...account, keepsTap: false };
-  const latest = account.ownTaps.find(({ voice }) => isVoice(voice, asked));
+  const free = asksChanged(account, { keepsTap: false });
+  const latest = account.asks.ownTaps.find(({ voice }) => isVoice(voice, asked));
   if (latest?.mine !== asked.mine) {
     return keepingTaps(free);
   }
   const wasKept = account.voices.some((voice) => isVoice(voice, asked) && (voice.whose === "yours") === asked.mine);
-  return keepingTaps({
-    ...free,
-    ownTaps: tapsBut(account, asked),
-    deletion: wasKept ? account.deletion : "not_yours",
-  });
+  return keepingTaps(
+    asksChanged(free, {
+      ownTaps: tapsBut(account, asked),
+      deletion: wasKept ? account.asks.deletion : "not_yours",
+    }),
+  );
 }
 
 interface WhichVoice {
@@ -63,13 +66,14 @@ export const idOf = ({ group, id }: VoiceInGroup): WhichVoice => ({ group, voice
 
 const isVoice = (one: VoiceInGroup, { group, voice }: WhichVoice) => one.group === group && one.id === voice;
 
-export function tapsStillThere({ ownTaps }: Account, voices: readonly VoiceInGroup[]): Account["ownTaps"] {
+export function tapsStillThere({ ownTaps }: AccountAsks, voices: readonly VoiceInGroup[]): AccountAsks["ownTaps"] {
   return ownTaps.filter(({ voice }) => voices.some((there) => isVoice(there, idOf(voice))));
 }
 
-const tapsBut = ({ ownTaps }: Account, tapped: WhichVoice) => ownTaps.filter(({ voice }) => !isVoice(voice, tapped));
+const tapsBut = ({ asks: { ownTaps } }: Account, tapped: WhichVoice) =>
+  ownTaps.filter(({ voice }) => !isVoice(voice, tapped));
 
-function isYours({ ownTaps }: Account, voice: VoiceInGroup): boolean {
+function isYours({ asks: { ownTaps } }: Account, voice: VoiceInGroup): boolean {
   return ownTaps.find((tap) => isVoice(tap.voice, idOf(voice)))?.mine ?? voice.whose === "yours";
 }
 

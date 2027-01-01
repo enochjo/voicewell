@@ -1,118 +1,44 @@
-import type { AccountShown, EndSessionFirst, Money, SignInMark } from "../wire/front_desk_asks";
-import { type AskEffect, type Asked, asking, UNREACHED } from "./front_desk";
+import type { AccountShown, EndSessionFirst, Money } from "../wire/front_desk_asks";
+import { asksOnceTold, asksSettled, NOTHING_ASKED, signedIn } from "./account_asks";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
-import {
-  deletingOnceTapsAreKept,
-  type GroupAskedOf,
-  isGoing,
-  ownVoiceTapped,
-  tapAnswered,
-  tapsStillThere,
-  tapUnanswered,
-  whichIsYou,
-} from "./own_voices";
+import { type GroupAskedOf, isGoing, whichIsYou } from "./own_voices";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
-import { putBack, type RemovalShown, removalAnswered, removalShown, removalsStillMeant } from "./removal";
-import type { Account, RowAsk, SignedIn, SignInState } from "./sign_in";
+import { failedRefundIn, type RemovalShown, removalShown, whyFailed } from "./removal";
+import type { Account, AskFailed, SignedIn, SignInState } from "./sign_in";
 import { askingForSpeechModels, sizeChosen, speechModelsTold } from "./speech_models";
 import type { SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
-export const accountHandlers: SignInHandlers<AccountHappening> = {
-  buy_tapped: signedIn((account, { offer }) => ({
-    signIn: { ...account, buyNote: null },
-    effects: [asking({ kind: "buy", sign_in: account.sign_in, offer })],
-  })),
-  delete_account_tapped: signedIn(deletingOnceTapsAreKept),
-  own_voice_tapped: signedIn((account, { voice }) => ownVoiceTapped(account, voice)),
+export const choiceHandlers: SignInHandlers<
+  Extract<AccountHappening, { readonly kind: "group_chosen" | "model_size_chosen" }>
+> = {
   group_chosen: signedIn((account, { group }) => ({ signIn: { ...account, group }, effects: [] })),
   model_size_chosen: signedIn((account, { of, size }) => ({ signIn: sizeChosen(account, of, size), effects: [] })),
-  group_named: signedIn((account, { name }) => {
-    if (name.trim() === "" || account.newGroup === "asking") {
-      return { signIn: account, effects: [] };
-    }
-    return {
-      signIn: { ...account, newGroup: "asking" },
-      effects: [asking({ kind: "make_group", sign_in: account.sign_in, name })],
-    };
-  }),
 };
 
-export const accountAnswers: SignInAnswers<
-  | "buy"
-  | "refund"
-  | "delete_account"
-  | "remove_member"
-  | "say_whose_voice"
-  | "delete_voice"
-  | "make_group"
-  | "see_speech_models"
-> = {
-  buy: signedIn((account, answer) =>
-    answer === null
-      ? { signIn: { ...account, buyNote: "Buying couldn't start. Try again." }, effects: [{ kind: "close_checkout" }] }
-      : { signIn: account, effects: [{ kind: "open_checkout", address: answer.address }] },
-  ),
-  refund: signedIn((account, answer, { asked }) =>
-    rowAnswered(removalAnswered(account, asked, null), "refund", answer),
-  ),
-  delete_account: signedIn((account, answer) => rowAnswered(account, "deletion", answer)),
-  remove_member: signedIn(hasRemoved),
-  delete_voice: signedIn(hasRemoved),
-  say_whose_voice: signedIn((account, answer, { asked }) => {
-    if (answer === null) {
-      return tapUnanswered(account);
+export const accountAnswers: SignInAnswers<keyof typeof asksSettled | "see_speech_models"> = {
+  buy: signedIn(asksSettled.buy),
+  make_group: signedIn(asksSettled.make_group),
+  refund: toldThen(asksSettled.refund),
+  delete_account: toldThen(asksSettled.delete_account),
+  remove_member: toldThen(asksSettled.remove_member),
+  delete_voice: toldThen(asksSettled.delete_voice),
+  say_whose_voice: toldThen(asksSettled.say_whose_voice),
+  see_speech_models: signedIn(speechModelsTold),
+};
+
+function toldThen<Answer extends AccountShown | EndSessionFirst, To>(
+  settles: (account: SignedIn, answer: Answer | null, to: To) => SignInStep,
+): (signIn: SignInState, answer: Answer | null, to: To) => SignInStep {
+  return signedIn((account, answer: Answer | null, to: To) => {
+    if (answer?.kind !== "account_shown") {
+      return settles(account, answer, to);
     }
     const told = accountTold(account, answer);
-    const next = tapAnswered(told.signIn, asked);
-    return { signIn: next.signIn, effects: [...told.effects, ...next.effects] };
-  }),
-  see_speech_models: signedIn(speechModelsTold),
-  make_group: signedIn((account, answer) =>
-    answer === null
-      ? { signIn: { ...account, newGroup: "unreached" }, effects: [] }
-      : {
-          signIn: { ...account, group: answer.group, newGroup: null },
-          effects: [askingAccount(account.sign_in)],
-        },
-  ),
-};
-
-function signedIn<Rest extends readonly unknown[]>(
-  then: (account: SignedIn, ...rest: Rest) => SignInStep,
-): (signIn: SignInState, ...rest: Rest) => SignInStep {
-  return (signIn, ...rest) => {
-    if (signIn.kind !== "signed_in") {
-      throw new Error(`The page got what comes only while signed in while ${signIn.kind}`);
-    }
-    return then(signIn, ...rest);
-  };
-}
-
-function rowAnswered(
-  account: SignedIn,
-  row: "refund" | "deletion",
-  answer: AccountShown | EndSessionFirst | null,
-): SignInStep {
-  switch (answer?.kind) {
-    case undefined:
-      return { signIn: { ...account, [row]: "unreached" }, effects: [askingAccount(account.sign_in)] };
-    case "end_session_first":
-      return { signIn: { ...account, [row]: "hosting" }, effects: [] };
-    case "account_shown":
-      return accountTold({ ...account, [row]: null }, answer);
-  }
-}
-
-function hasRemoved(
-  account: SignedIn,
-  answer: AccountShown | null,
-  { asked }: { readonly asked: Asked<"remove_member" | "delete_voice"> },
-): SignInStep {
-  return answer === null
-    ? { signIn: removalAnswered(account, asked, "unreached"), effects: [askingAccount(account.sign_in)] }
-    : accountTold(removalAnswered(account, asked, null), answer);
+    const settled = settles(told.signIn, answer, to);
+    return { signIn: settled.signIn, effects: [...told.effects, ...settled.effects] };
+  });
 }
 
 export function accountTold(signIn: SignInState, answer: AccountShown): SignInStep & { readonly signIn: SignedIn } {
@@ -125,57 +51,17 @@ export function accountTold(signIn: SignInState, answer: AccountShown): SignInSt
       group: groups.find(({ id }) => id === signIn.group?.id) ?? groups[0] ?? null,
       speechModels: signIn.speechModels,
       offered: before?.offered ?? null,
-      buyNote: null,
-      removals: removalsStillMeant(before, answer),
-      refund: before?.refund ?? null,
-      deletion: before?.deletion ?? null,
-      ownTaps: before === null ? [] : tapsStillThere(before, answer.voices),
-      keepsTap: before?.keepsTap ?? false,
-      newGroup: unread(before?.newGroup ?? null),
+      asks: asksOnceTold(before?.asks ?? NOTHING_ASKED, answer),
     },
     effects: [keeping({ signIn: answer.sign_in }), ...(before === null ? [askingForSpeechModels(answer, 0)] : [])],
   };
 }
 
-const unread = (ask: RowAsk) => (ask === "asking" ? ask : null);
-
-export function askedAgain(signIn: SignInState): SignInStep {
-  if (signIn.kind !== "signed_in") {
-    return { signIn, effects: [] };
-  }
-  return {
-    signIn: {
-      ...signIn,
-      removals: putBack(signIn),
-      refund: null,
-      deletion: isGoing(signIn) ? signIn.deletion : null,
-      newGroup: unread(signIn.newGroup),
-    },
-    effects: [askingAccount(signIn.sign_in)],
-  };
-}
-
-export function askingAccount(mark: SignInMark | null): AskEffect {
-  return asking({ kind: "see_account", sign_in: mark });
-}
-
-function refundSays(refund: Account["refund"], { refundable, refunded, refund_days }: Money): string | null {
-  const wasMade = refund === null || (refund === "unreached" && refundable === null);
+function refundSays(failed: AskFailed | null, { refundable, refunded, refund_days }: Money): string | null {
+  const wasMade = failed === null || (failed === "unreached" && refundable === null);
   return refunded !== null && wasMade
     ? `${refunded} refunded. It can take up to ${refund_days} days.`
-    : rowSays(refund);
-}
-
-function rowSays(ask: RowAsk): string | null {
-  switch (ask) {
-    case null:
-    case "asking":
-      return null;
-    case "hosting":
-      return "End your session first. If it has just ended, try again in a minute.";
-    case "unreached":
-      return UNREACHED;
-  }
+    : whyFailed(failed);
 }
 
 export interface AccountPanelShown {
@@ -233,7 +119,7 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
   };
 }
 
-function deletionSays({ deletion }: Account): string | null {
+function deletionSays({ asks: { deletion } }: Account): string | null {
   switch (deletion) {
     case "keeping_taps":
     case "asking":
@@ -243,7 +129,7 @@ function deletionSays({ deletion }: Account): string | null {
     case "hosting":
     case "unreached":
     case null:
-      return rowSays(deletion);
+      return whyFailed(deletion);
   }
 }
 
@@ -253,20 +139,22 @@ function deletingDoes(money: Money | null): string {
   return `Your account and personal information will be deleted.${refunds} This can't be undone.`;
 }
 
+const BUYING_FAILED = "Buying couldn't start. Try again.";
+
 export function moneyShown(signIn: SignInState): MoneyShown | null {
   if (signIn.kind !== "signed_in" || signIn.money === null) {
     return null;
   }
-  const { money, buyNote, refund } = signIn;
+  const { money, asks } = signIn;
   const { credits, buy_offers: offers, buy_terms: terms, refundable, refunded } = money;
   return {
     credits,
-    buying: offers.length > 0 ? { offers, terms, note: buyNote } : null,
+    buying: offers.length > 0 ? { offers, terms, note: asks.buying === null ? null : BUYING_FAILED } : null,
     refund:
       refundable === null && refunded === null
         ? null
         : {
-            says: refundSays(refund, money),
+            says: refundSays(failedRefundIn(asks.removals), money),
             button: refundable === null ? null : removalShown(signIn, { kind: "refund", amount: refundable }),
           },
   };

@@ -1,9 +1,9 @@
 import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
-import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./account";
+import { accountAnswers, accountTold, choiceHandlers } from "./account";
+import { askHandlers, askingAccount } from "./account_asks";
 import { ASKED_AGAIN_AFTER_SECONDS, answerIn, asking, askingLater, onAnswer, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import { removalHandlers } from "./removal";
 import type { GoogleButtonShown, HostLink, SignInState, SignInWay } from "./sign_in";
 import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
@@ -84,8 +84,8 @@ function afterSignIn(signIn: SignInState, answer: AccountShown | null): SignInSt
 }
 
 export const signInHandlers: SignInHandlers<SignInHappening> = {
-  ...accountHandlers,
-  ...removalHandlers,
+  ...choiceHandlers,
+  ...askHandlers,
   front_desk_answered: (signIn, answered) => {
     const { asked, text } = answered;
     if (("sign_in" in asked ? asked.sign_in : null) !== markHeld(signIn)) {

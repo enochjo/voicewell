@@ -1,55 +1,67 @@
+import type { Money } from "../wire/front_desk_asks";
 import { type Asked, asking, UNREACHED } from "./front_desk";
-import type { RemovalHappening } from "./happening";
 import { idOf } from "./own_voices";
-import type { Account, Removable, Removal, SignedIn } from "./sign_in";
-import type { SignInHandlers } from "./step";
+import {
+  type Account,
+  type AccountAsks,
+  type AskFailed,
+  asksChanged,
+  type Removable,
+  type Removal,
+  type SignedIn,
+} from "./sign_in";
+import type { SignInStep } from "./step";
 
-export const removalHandlers: SignInHandlers<RemovalHappening> = {
-  removal_tapped: (signIn, { of }) => {
-    if (signIn.kind !== "signed_in") {
-      throw new Error(`The person removed something while ${signIn.kind}`);
-    }
-    const stage = tappedBefore(signIn, of)?.stage;
-    if (stage === "asking") {
-      return { signIn, effects: [] };
-    }
-    const others = putBack(signIn);
-    if (stage === undefined) {
-      return { signIn: { ...signIn, removals: [...others, { of, stage: "waiting" }] }, effects: [] };
-    }
-    return {
-      signIn: {
-        ...signIn,
-        removals: [...others, { of, stage: "asking" }],
-        refund: of.kind === "refund" ? null : signIn.refund,
-      },
-      effects: [asking(askedFor(of, signIn))],
-    };
-  },
-  elsewhere_tapped: (signIn) => ({
-    signIn: signIn.kind === "signed_in" ? { ...signIn, removals: putBack(signIn) } : signIn,
-    effects: [],
-  }),
-};
-
-export function putBack({ removals }: Account): Account["removals"] {
-  return removals.filter(({ stage }) => stage === "asking");
+export function removalTapped(account: SignedIn, of: Removable): SignInStep {
+  const stage = tappedBefore(account, of)?.stage;
+  if (stage === "asking") {
+    return { signIn: account, effects: [] };
+  }
+  const standing = allPutBack(account.asks);
+  const failed = failedRefundIn(standing);
+  const others = standing.filter((removal) => !goesWith(account, removal.of, of));
+  const tapped: Removal =
+    stage === "waiting"
+      ? { of, stage: "asking" }
+      : { of, stage: "waiting", failed: of.kind === "refund" ? failed : null };
+  return {
+    signIn: asksChanged(account, { removals: [...others, tapped] }),
+    effects: stage === "waiting" ? [asking(askedFor(of, account))] : [],
+  };
 }
 
-export function removalsStillMeant(before: Account | null, { money }: Pick<Account, "money">): Account["removals"] {
-  const isMeant = ({ of, stage }: Removal) =>
-    of.kind !== "refund" || stage === "asking" || of.amount === money?.refundable;
-  return (before?.removals ?? []).filter(isMeant);
+export function allPutBack({ removals }: AccountAsks): readonly Removal[] {
+  return removals.flatMap(putBack);
 }
 
-export function removalAnswered(account: SignedIn, asked: RemovalAsk, stage: "unreached" | null): SignedIn {
+function putBack(removal: Removal): readonly Removal[] {
+  if (removal.stage !== "waiting") {
+    return [removal];
+  }
+  const { of, failed } = removal;
+  return of.kind === "refund" && failed !== null ? [{ of, stage: "offered", failed }] : [];
+}
+
+export function removalsStillMeant({ removals }: AccountAsks, money: Money | null): readonly Removal[] {
+  return removals.flatMap((removal) =>
+    removal.of.kind === "refund" && removal.of.amount !== money?.refundable ? putBack(removal) : [removal],
+  );
+}
+
+export function removalAnswered(account: SignedIn, asked: RemovalAsk, failed: AskFailed | null): SignedIn {
   const after = (removal: Removal): readonly Removal[] => {
-    if (removal.stage !== "asking" || whatGoes(askedFor(removal.of, account)) !== whatGoes(asked)) {
+    const { of, stage } = removal;
+    if (stage !== "asking" || whatGoes(askedFor(of, account)) !== whatGoes(asked)) {
       return [removal];
     }
-    return stage === null ? [] : [{ ...removal, stage }];
+    return failed === null ? [] : [{ of, stage: of.kind === "refund" ? "offered" : "waiting", failed }];
   };
-  return { ...account, removals: account.removals.flatMap(after) };
+  return asksChanged(account, { removals: account.asks.removals.flatMap(after) });
+}
+
+export function failedRefundIn(removals: readonly Removal[]): AskFailed | null {
+  const refund = removals.find(({ of }) => of.kind === "refund");
+  return refund === undefined || refund.stage === "asking" ? null : refund.failed;
 }
 
 type RemovalAsk = Asked<"remove_member" | "delete_voice" | "refund">;
@@ -80,12 +92,16 @@ function whatGoes(asked: RemovalAsk): string {
   }
 }
 
-function tappedBefore(account: Account, of: Removable): Removal | undefined {
-  const goes = (each: Removable) => whatGoes(askedFor(each, account));
-  return account.removals.find(
-    (removal) => goes(removal.of) === goes(of) && (removal.stage === "asking" || saysTheSame(removal.of, of)),
-  );
+function tappedBefore(account: Account, of: Removable): Exclude<Removal, { readonly stage: "offered" }> | undefined {
+  return account.asks.removals
+    .filter((removal) => removal.stage !== "offered")
+    .find(
+      (removal) => goesWith(account, removal.of, of) && (removal.stage === "asking" || saysTheSame(removal.of, of)),
+    );
 }
+
+const goesWith = (account: Account, one: Removable, other: Removable): boolean =>
+  whatGoes(askedFor(one, account)) === whatGoes(askedFor(other, account));
 
 function saysTheSame(one: Removable, other: Removable): boolean {
   return one.kind === other.kind && (one.kind !== "refund" || other.kind !== "refund" || one.amount === other.amount);
@@ -106,13 +122,23 @@ export interface NameShown {
 
 export function removalShown(account: Account, of: Removable): RemovalShown {
   const tapped = tappedBefore(account, of);
-  const isUnreached = tapped?.stage === "unreached";
   return {
     of,
     says: removes(of, tapped !== undefined && saysTheSame(tapped.of, of)),
-    stage: isUnreached ? "waiting" : (tapped?.stage ?? "offered"),
-    note: isUnreached ? UNREACHED : null,
+    stage: tapped?.stage ?? "offered",
+    note: of.kind !== "refund" && tapped?.stage === "waiting" ? whyFailed(tapped.failed) : null,
   };
+}
+
+export function whyFailed(failed: AskFailed | null): string | null {
+  switch (failed) {
+    case null:
+      return null;
+    case "hosting":
+      return "End your session first. If it has just ended, try again in a minute.";
+    case "unreached":
+      return UNREACHED;
+  }
 }
 
 function removes(of: Removable, tapped: boolean): string {
