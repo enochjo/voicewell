@@ -45,7 +45,7 @@ export class PlayedFrontDesk {
   #marksGiven = 1;
   #refundable = 5;
   #refunded = 0;
-  #timesShown = 0;
+  readonly #creditsTold = new Map<string, number>();
 
   readonly #ways: Ways = {
     see_account: ({ sign_in }) =>
@@ -126,6 +126,10 @@ export class PlayedFrontDesk {
     this.sessions = new SessionsHosted({ costsCredits: !isOwnMachine, isTranslated });
   }
 
+  timesToldBy(credits: string): number {
+    return this.#creditsTold.get(credits) ?? 0;
+  }
+
   waysToAnswer(asked: Asked): readonly Way[] {
     const mark = "sign_in" in asked ? asked.sign_in : null;
     return mark === null || this.#marks.includes(mark) ? this.#waysFor(asked) : only(SIGNED_OUT, () => this.#out);
@@ -194,9 +198,11 @@ export class PlayedFrontDesk {
 
   #shown(mark: SignInMark): AccountShown {
     const { theirs: groups, members, voices } = this.#groups;
-    this.#timesShown += 1;
+    const times = this.#creditsTold.size + 1;
+    const credits = `$${times}.00`;
+    this.#creditsTold.set(credits, times);
     const shown = samsAccount({
-      credits: `$${this.#timesShown}.00`,
+      credits,
       sign_in: mark,
       groups,
       members,
