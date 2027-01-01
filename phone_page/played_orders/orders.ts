@@ -41,7 +41,7 @@ const brokenBy = (failure: unknown): Broken =>
 
 type Next = (may: readonly Possible[], step: number) => Possible | "skipped" | null;
 
-const ENOUGH_TO_GO_WELL = 100;
+const ENOUGH_TO_GO_WELL = 1000;
 
 function played(cast: Cast, { next, sees }: { readonly next: Next; readonly sees: (happening: Happening) => void }) {
   const happened: string[] = [];
