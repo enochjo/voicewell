@@ -72,7 +72,7 @@ export const followedAtFirst = (covered: boolean): PageFollowed => ({
   hand: { isDown: false, moves: "nobody" },
   sizes: "as drawn",
   covered,
-  stands: { from: 0, rows: new Map() },
+  stands: { from: 0, clock: 0, rows: new Map() },
   end: 0,
   scrolledTo: 0,
   owed: 0,
@@ -178,10 +178,10 @@ function readerAt(page: PageFollowed): PageFollowed {
   return { ...page, stands, place: placeScrolled(page.place, { stands, by: from - page.stands.from, end: page.end }) };
 }
 
-function measured(page: PageFollowed, { scrolledTo, conversing, rows, end }: On<"measured">): FollowingStep {
+function measured(page: PageFollowed, { scrolledTo, conversing, rows, clock, end }: On<"measured">): FollowingStep {
   const { place, from } = page.covered
     ? { place: page.place, from: stillFrom(page.stands, { rows, end }) }
-    : placeSettled(page.place, { conversing, rows, end });
+    : placeSettled(page.place, { conversing, rows, clock, end });
   const begins = conversing && !isOfConversation(page.stands);
   const glides: FollowingMove = {
     kind: "glides",
@@ -189,7 +189,7 @@ function measured(page: PageFollowed, { scrolledTo, conversing, rows, end }: On<
     now: from,
     after: begins ? "the invitation" : "what stood",
   };
-  const now = { ...page, place, end, stands: { from, rows } };
+  const now = { ...page, place, end, stands: { from, clock, rows } };
   if (page.hand.isDown || page.hand.moves !== "nobody") {
     const owed = from - scrolledTo;
     return { page: { ...now, scrolledTo, owed }, moves: [{ kind: "draws", owed }, glides] };

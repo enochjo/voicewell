@@ -5,7 +5,7 @@ from dataclasses import replace
 from playwright.async_api import expect
 
 from voicewell.faked_voicewell.finger import drags
-from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
+from voicewell.faked_voicewell.held_phone import CLOCK_HIGH, CONTROLS_HIGH, HIGH
 from voicewell.session.ids import TurnId
 from voicewell.session.messages import BubbleGone, HostsCredits, SessionEnded, ToPhone
 from voicewell.test_faked_voicewell.conversing import (
@@ -74,6 +74,7 @@ _NO_TOUCH_GLIDES_TO_THE_TOP_ONCE_THE_NEWEST_GREW = """() => new Promise((isWatch
   sizes.observe([...document.querySelectorAll(".feed .bubble")].at(-1));
 })"""
 _TO_THE_PAGES_END = "document.scrollingElement.scrollHeight - innerHeight - scrollY"
+_SCROLLS_BY = """(by) => scrollBy({ top: by, behavior: "instant" })"""
 _NO_TOUCH_SCROLLS_UP = """() => scrollBy({ top: -innerHeight / 2, behavior: "instant" })"""
 _NO_TOUCH_GLIDES_TO_THE_TOP = """async () => {
   const [was, from] = [scrollY, performance.now()];
@@ -318,6 +319,26 @@ def test_a_reader_who_scrolled_up_keeps_their_place(followed: Followed) -> None:
     assert max(watched["a new Bubble"][-1].bubbles) == NEXT
     assert [grew(watched[name], bubble.id) for name, bubble in said.items()] == [0, 1, -1, 1, -1]
     assert over(ROUNDED_PX, lambda one: strayed_px(one, in_view), watched) == {}
+
+
+def test_what_can_be_read_stays_while_a_bubble_behind_the_clock_changes_height(followed: Followed) -> None:
+    behind = 8
+    said = {"it gains lines": says(behind, more=3), "it loses them": says(behind, more=0)}
+
+    async def read(conversation: Conversation) -> dict[str, Watched]:
+        await conversation.phone.swipes_down()
+        frame = (await conversation.watched([], every=0))[-1]
+        await conversation.phone.page.evaluate(_SCROLLS_BY, frame.bubbles[behind].bottom - CLOCK_HIGH / 2)
+        await conversation.watched([], every=0)
+        return await conversation.watched_in_turn(said)
+
+    watched = followed(read)
+
+    before = watched["it gains lines"][0].bubbles[behind]
+    assert 0 < before.bottom < CLOCK_HIGH
+    assert [grew(watched[name], behind) for name in said] == [1, -1]
+    strayed = over(ROUNDED_PX, lambda one: strayed_px(one, {behind + 1, behind + 2}), watched)
+    assert strayed == {}
 
 
 def test_a_small_swipe_up_is_enough_to_stop_the_following(followed: Followed) -> None:

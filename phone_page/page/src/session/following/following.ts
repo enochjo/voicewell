@@ -62,6 +62,7 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
       ...at(),
       conversing: partIn(session, "conversation") !== null,
       rows: rowsStanding(rows),
+      clock: tokenNumber("--safe-area-top"),
     });
   };
 

@@ -11,6 +11,7 @@ interface RowStands {
 
 export interface Standing {
   readonly from: number;
+  readonly clock: number;
   readonly rows: ReadonlyMap<RowId, RowStands>;
 }
 
@@ -25,6 +26,7 @@ export type PlaceKept =
 export interface Measured {
   readonly conversing: boolean;
   readonly rows: Standing["rows"];
+  readonly clock: number;
   readonly end: number;
 }
 
@@ -43,7 +45,7 @@ export const isPausedAt = ({ shown, keeps }: PlaceKept) => shown === "the conver
 export function placeSettled(was: PlaceKept, measured: Measured): { readonly place: PlaceKept; readonly from: number } {
   const place = measured.conversing ? conversing(was) : startingUp(was);
   const { keeps } = place;
-  const { rows, end } = measured;
+  const { rows, clock, end } = measured;
   if (keeps.kind === "the newest") {
     return { place, from: end };
   }
@@ -51,7 +53,7 @@ export function placeSettled(was: PlaceKept, measured: Measured): { readonly pla
   const left = end - from;
   return isBackAtTheEnd({ was: keeps.left, now: left })
     ? { place: { ...place, keeps: THE_NEWEST }, from: end }
-    : { place: { ...place, keeps: { ...keeps, stood: { from, rows }, left } }, from };
+    : { place: { ...place, keeps: { ...keeps, stood: { from, rows, clock }, left } }, from };
 }
 
 function conversing(was: PlaceKept): PlaceKept {
@@ -87,12 +89,15 @@ const onceThere = (keeps: Keeps): Keeps => (keeps.kind === "on the way to the ne
 const isBackAtTheEnd = ({ was, now }: { readonly was: number; readonly now: number }) =>
   now < was && now <= AT_THE_END_PX;
 
-export function stillFrom({ from, rows: were }: Standing, { rows, end }: Pick<Measured, "rows" | "end">): number {
+export function stillFrom(
+  { from, clock, rows: were }: Standing,
+  { rows, end }: Pick<Measured, "rows" | "end">,
+): number {
   const remain = [...were].flatMap(([id, was]) => {
     const now = rows.get(id);
     return now === undefined ? [] : [{ was, now }];
   });
-  const held = remain.find(({ was }) => was.bottom > from) ?? remain.at(-1);
+  const held = remain.find(({ was }) => was.bottom > from + clock) ?? remain.at(-1);
   const moved = held === undefined ? 0 : held.now.words - held.was.words;
   return Math.min(end, Math.max(0, from + moved));
 }
