@@ -6,6 +6,7 @@ from typing import Protocol
 import numpy as np
 
 from voicewell.test_session.played_orders.events import (
+    SPOKEN,
     Arrives,
     Chooses,
     CreditsAre,
@@ -27,14 +28,25 @@ from voicewell.test_session.played_orders.events import (
     TimePasses,
     TranslationOf,
 )
-from voicewell.test_session.played_orders.held_asks import NAME_ELSEWHERE, Asked, phrases_in, read_as, translated
+from voicewell.test_session.played_orders.held_asks import (
+    MADE_UP,
+    NAME_ELSEWHERE,
+    NUMBERED,
+    Asked,
+    phrases_in,
+    read_as,
+    translated,
+)
 from voicewell.test_session.played_orders.noisy_evening import NoisyEvening
-from voicewell.test_session.played_orders.play import SPOKEN, Cast, Moment, Play, PlayedPhone
+from voicewell.test_session.played_orders.play import KOREAN_FOR, Cast, Moment, Play, PlayedPhone
 from voicewell.test_session.played_orders.played_taps import PlayedTaps
 from voicewell.test_session.played_orders.shape import shape_of
 
 __all__ = [
+    "KOREAN_FOR",
+    "MADE_UP",
     "NAME_ELSEWHERE",
+    "NUMBERED",
     "SPOKEN",
     "Arrives",
     "Asked",

@@ -20,6 +20,9 @@ from voicewell.test_session.played_orders.events import (
 )
 
 NAME_ELSEWHERE = "Rob"
+MADE_UP = "joint"
+_GOES_ON = ("and", "또")
+NUMBERED = re.compile(r"(\w+) (\d+)\.?")
 
 
 class Asked:
@@ -168,12 +171,19 @@ def translated(words: str, *, into: LanguageCode) -> str:
 
 def read_as(words: str, how: How) -> str:
     if how == "finds other words":
-        return " ".join(f"joint {phrase}" for phrase in phrases_in(words))
-    return " ".join(f"{each.rstrip('.').capitalize()}." for each in phrases_in(words).values())
+        return " ".join(f"{MADE_UP} {phrase}" for _, phrase in NUMBERED.findall(words))
+    return " ".join(
+        f"{word} {phrase}" if word in _GOES_ON else f"{word.capitalize()} {phrase}."
+        for word, phrase in NUMBERED.findall(words)
+    )
 
 
 def phrases_in(words: str) -> Mapping[PhraseId, str]:
-    return {PhraseId(int(each[1])): each[0] for each in re.finditer(r"\w+ (\d+)\.?", words)}
+    phrases: dict[PhraseId, str] = {}
+    for each in NUMBERED.finditer(words):
+        phrase = PhraseId(int(each[2]))
+        phrases[phrase] = f"{phrases[phrase]} {each[0]}" if phrase in phrases else each[0]
+    return phrases
 
 
 def _newest_in(words: str) -> PhraseId:
