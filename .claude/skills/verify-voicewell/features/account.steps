@@ -18,12 +18,17 @@ jon sees Continue with a fake Google
 jon pictures 4-signed-out
 jon reloads
 jon taps Continue with a fake Google
+jon taps a new Group
+jon types Jazz
+jon taps Create
 jon taps Account, $7.50
 jon taps Delete Account
 jon sees This can't be undone.
 jon pictures 5-deleting
 owner runs accounts
+owner runs voices
 jon confirms Delete Account
 jon sees Continue with a fake Google
 jon pictures 6-deleted
 owner runs accounts
+owner runs voices

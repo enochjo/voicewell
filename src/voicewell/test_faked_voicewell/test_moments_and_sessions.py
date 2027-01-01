@@ -5,7 +5,7 @@ import pytest
 from results import COULDNT_RUN
 
 from voicewell.faked_voicewell.browser import BrowserPhone, Engine, browser_phone
-from voicewell.faked_voicewell.held_phone import NoPhone
+from voicewell.faked_voicewell.held_phone import NoPhone, NotOnTheScreen
 from voicewell.faked_voicewell.moments import MOMENTS, pictured
 from voicewell.faked_voicewell.sessions import played
 
@@ -32,6 +32,19 @@ def test_every_moment_opens_and_fills_the_screen(engine: Engine) -> None:
     went = shown_on(engine, all_at_once)
 
     assert {moment: wrong for moment, wrong in zip(MOMENTS, went, strict=True) if wrong is not None} == {}
+
+
+def test_words_folded_away_in_a_shut_panel_are_not_seen(engine: Engine) -> None:
+    async def shuts_the_panel(phone: BrowserPhone) -> None:
+        async with MOMENTS["Group panel"](phone):
+            await phone.sees("Leave Group")
+            await phone.taps("Tennis")
+            await phone.sees("Meta Omnilingual")
+            with pytest.raises(NotOnTheScreen):
+                await phone.sees_within(1, "Leave Group")
+            await phone.loses("Leave Group")
+
+    shown_on(engine, shuts_the_panel)
 
 
 @pytest.mark.parametrize("engine", ["webkit"], indirect=True)

@@ -26,12 +26,11 @@ Preconditions: the baseline.
 - **Caption (`read.caption`).** `1-caption` has Korean Captions, and `3-unnamed` the same Turns in English.
 - **As heard (`read.as-heard`).** `gil taps Words as heard`, and `2-as-heard` has the English beneath the first Caption.
 - **Name (`name.voice`).** Fay names Voice 2 Bob. `5-named` and `6-named-for-others` have Bob on both phones, on his earlier Bubbles too.
-- **Remember (`name.remember`).** `owner runs voices` has no voice for Film night before Save, and Bob after it. In the next session, `8-remembered` has Bob with nobody naming him, and Ann as Voice 1.
+- **Remember (`name.remember`).** `owner runs voices` has no voice for Film night before Save, and Bob after it. In the next session, `8-remembered` has Bob with nobody naming him, and Ann as Voice 1. Fay then names her with the switch off, in `9-not-to-remember`, and `owner runs voices` still has only Bob.
 - **Change language (`read.change-language`).** `fay taps 한국어` in the Menu. `7-language-changed` has the first Turns still in English, and Korean from the Turn being said on.
 
 ## Gotchas
 
-- To prove `name.remember` whole, also name a Voice with the switch turned off, and see that `owner runs voices` doesn't change.
 - `.aria.txt` has the words as heard even while a Bubble is shut. It is open only if its `Words as heard` says `[expanded]`.
 - A circle's name is `Name Voice 2` before and `Name Bob` after.
 - Voices are numbered as they are first heard: Ann is Voice 1 and Bob is Voice 2.

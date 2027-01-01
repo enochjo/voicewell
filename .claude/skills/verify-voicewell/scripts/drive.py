@@ -6,11 +6,11 @@ from contextlib import AsyncExitStack
 from pathlib import Path
 from urllib.parse import urlencode
 
-from playwright.async_api import Request, expect
+from playwright.async_api import Request
 from playwright.async_api import TimeoutError as NeverShown
 
 from voicewell.faked_voicewell.browser import ENGINES, BrowserPhone, Engine, browser_phone
-from voicewell.faked_voicewell.held_phone import SHOWS_WITHIN_SECONDS, NoPhone, NotOnTheScreen
+from voicewell.faked_voicewell.held_phone import NoPhone, NotOnTheScreen
 from voicewell.front_desk.faked import FakedVoicewell
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.machine_memory import a_run
@@ -61,10 +61,6 @@ class _Journey:
         async def confirms(name: str) -> None:
             await phone.page.get_by_role("button", name=name, exact=True).nth(1).tap()
 
-        async def loses(words: str) -> None:
-            shown = phone.page.get_by_text(words).or_(phone.page.get_by_label(words))
-            await expect(shown.filter(visible=True)).to_have_count(0, timeout=SHOWS_WITHIN_SECONDS * 1000)
-
         async def reloads(_: str) -> None:
             await phone.reloads()
 
@@ -80,7 +76,7 @@ class _Journey:
             "confirms": confirms,
             "types": phone.types,
             "sees": phone.sees,
-            "loses": loses,
+            "loses": phone.loses,
             "reloads": reloads,
             "pictures": pictures,
         }
@@ -122,7 +118,7 @@ async def _drives(asked: _Asked, steps: Sequence[str]) -> int:
             for step in steps:
                 try:
                     answer = await journey.goes(step)
-                except (NotOnTheScreen, NeverShown, AssertionError, _Unreadable) as wrong:
+                except (NotOnTheScreen, NeverShown, _Unreadable) as wrong:
                     says(f"{clock.machine_seconds() - began:6.1f} s  FAILED  {step}\n{wrong}")
                     await journey.stuck()
                     return 1
