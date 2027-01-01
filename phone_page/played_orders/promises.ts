@@ -13,6 +13,7 @@ import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/
 import type { Effect } from "../page/src/core/step";
 import type { SignInMark } from "../page/src/wire/front_desk_asks";
 import type { TurnId } from "../page/src/wire/session_messages";
+import { AccountTold, asksAnewOnce } from "./account_asks";
 import type { PlayedFrontDesk } from "./front_desk";
 import { answerTo, isAnswerTo, isTheirs, type OpensOrShuts, opensOrShuts } from "./happenings";
 import type { JustHappened, OpenedAgain, PhoneNow } from "./phone";
@@ -260,11 +261,13 @@ function keepsGroupsMade(): (just: JustHappened) => string | null {
 }
 
 export class PromisesKept {
+  readonly #told = new AccountTold();
   readonly #promises: Readonly<Record<string, (just: JustHappened) => string | null>>;
 
   constructor(desk: PlayedFrontDesk) {
     this.#promises = {
       "An older answer about the Account never undoes a newer one": neverGoesBack(desk),
+      "The Account isn't asked for anew while a newer such ask is on its way": asksAnewOnce(),
       "A Group just made stays chosen when an older answer comes": keepsGroupsMade(),
       "An answer to an earlier sign-in's ask changes nothing they see": keepsSignInsApart(),
       "A refusal stays until they tap something": keepsRefusals(),
@@ -281,6 +284,7 @@ export class PromisesKept {
   }
 
   brokenAt(just: JustHappened): Broken | null {
+    this.#told.sees(just);
     const seen = Object.entries(this.#promises).map(([promise, sees]) => ({ promise, saw: sees(just) }));
     return seen.reduce<Broken | null>(
       (broken, { promise, saw }) => broken ?? (saw === null ? null : { promise, saw }),
@@ -299,6 +303,9 @@ export class PromisesKept {
     const waits = waitsFor(page);
     if (waits !== null) {
       return { promise: "Once all goes well, nothing is waited for", saw: `the page still waits for ${waits}` };
+    }
+    if (this.#told.isOldOn(page)) {
+      return { promise: "Once all goes well, the Account shown is the latest", saw: "one asked for before newer news" };
     }
     return isAtStart(page) && sessions.isHostedBy("this phone")
       ? {
