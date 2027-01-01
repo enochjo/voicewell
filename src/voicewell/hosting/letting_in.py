@@ -15,12 +15,12 @@ from voicewell.hosting.page_asks import (
 )
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionKeys
 
-__all__ = ["EndedBeforeStart", "let_in", "make_keys", "start_for"]
+__all__ = ["EndedKeys", "let_in", "make_keys", "start_for"]
 
 _ENDED_KEPT = 10_000
 
 
-class EndedBeforeStart:
+class EndedKeys:
     def __init__(self) -> None:
         self._keys: deque[HostKey] = deque(maxlen=_ENDED_KEPT)
 
@@ -28,8 +28,10 @@ class EndedBeforeStart:
         if _is_a_key(host_key):
             self._keys.append(host_key)
 
-    def __contains__(self, host_key: HostKey) -> bool:
-        return host_key in self._keys
+    def let_in_to_the_ended(self, host_key: HostKey, group: Group, *, costs_credits: bool) -> YourSession | None:
+        if host_key not in self._keys:
+            return None
+        return let_in(host_key, make_keys(host_key), group, costs_credits=costs_credits)
 
 
 def start_for(

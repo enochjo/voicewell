@@ -5,7 +5,7 @@ from starlette.applications import Starlette
 from starlette.types import ASGIApp
 
 from voicewell.hosting.groups import Group, Groups
-from voicewell.hosting.letting_in import EndedBeforeStart, let_in, make_keys
+from voicewell.hosting.letting_in import EndedKeys, let_in, make_keys
 from voicewell.hosting.page_asks import AllRoomsBusy, Ready, SessionOver, YourSession
 from voicewell.session import Outside, Session
 from voicewell.session.listener import Listener
@@ -103,7 +103,7 @@ class OneAtATime:
         self._groups = groups
         self._hears = hears
         self._latest = _Latest(hears.clock.now())
-        self._ended_before_start = EndedBeforeStart()
+        self._ended_keys = EndedKeys()
         self._work = Work()
 
     @property
@@ -118,8 +118,9 @@ class OneAtATime:
         self._latest.is_used(self._hears.clock.now())
 
     def start(self, group: Group, host_key: HostKey) -> YourSession | AllRoomsBusy:
-        if host_key in self._ended_before_start:
-            return let_in(host_key, make_keys(host_key), group, costs_credits=False)
+        ended = self._ended_keys.let_in_to_the_ended(host_key, group, costs_credits=False)
+        if ended is not None:
+            return ended
         on = self._latest.on
         if on is None:
             on = self._begin(group, host_key)
@@ -138,7 +139,7 @@ class OneAtATime:
         if on is not None and on.keys.host_key == host_key:
             await on.session.end()
         else:
-            self._ended_before_start.add(host_key)
+            self._ended_keys.add(host_key)
 
     async def stop(self) -> None:
         if (on := self._latest.on) is not None:
