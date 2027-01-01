@@ -130,31 +130,34 @@ const removalTaps = (removals: readonly RemovalShown[]) =>
     .filter(({ stage }) => stage !== "asking")
     .map(({ of, says, stage }) => tap(stage === "waiting" ? `the red ${says}` : says, { kind: "removal_tapped", of }));
 
-const IN_PANEL: Readonly<Record<StartOpen, TapsOn>> = {
+function modelsTaps(page: PageHeld): readonly Tap[] {
+  const shown = speechModelsShown(page);
+  if (shown === null) {
+    return [];
+  }
+  const row = panelTap("models", "Models");
+  if (openShown(page).panel !== "models") {
+    return [row];
+  }
+  return [
+    row,
+    ...shown.kinds.flatMap(({ kind, name, sizes, chosen }) =>
+      sizes
+        .filter((size) => size !== chosen)
+        .map((size) => tap(`${name} ${size}`, { kind: "model_size_chosen", of: kind, size })),
+    ),
+    ...when(shown.cards !== null, tap("the graphics cards", { kind: "cards_tapped" })),
+  ];
+}
+
+const IN_PANEL: Readonly<Record<NonNullable<ReturnType<typeof openShown>["leaf"]>, TapsOn>> = {
   groups: ({ page }) => removalTaps(memberRemovals(page)),
   new_group: ({ page }) =>
     when(
       !groupsShown(page).making,
       ...["Choir", " "].map((name) => tap(`Create, named “${name}”`, { kind: "group_named", name })),
     ),
-  languages: languageTaps,
-  models: ({ page }) => {
-    const { panel } = openShown(page);
-    const shown = speechModelsShown(page);
-    const row = panelTap("models", "Models");
-    if (shown === null || panel !== "models") {
-      return [row];
-    }
-    return [
-      row,
-      ...shown.kinds.flatMap(({ kind, name, sizes, chosen }) =>
-        sizes
-          .filter((size) => size !== chosen)
-          .map((size) => tap(`${name} ${size}`, { kind: "model_size_chosen", of: kind, size })),
-      ),
-      ...when(shown.cards !== null, tap("the graphics cards", { kind: "cards_tapped" })),
-    ];
-  },
+  rows: (on) => [...when(openShown(on.page).panel === "languages", ...languageTaps(on)), ...modelsTaps(on.page)],
   account: ({ page }) => {
     const { row: open } = openShown(page);
     const rows = accountRowsOn(page);

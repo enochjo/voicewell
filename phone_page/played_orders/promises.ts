@@ -3,8 +3,9 @@ import type { PageHeld } from "../page/src/core/held";
 import { pageShown } from "../page/src/core/joining";
 import { membershipShown } from "../page/src/core/membership";
 import { menuShown } from "../page/src/core/menu";
-import type { MenuRow } from "../page/src/core/place";
+import type { MenuRow, StartOpen } from "../page/src/core/place";
 import { sessionShown } from "../page/src/core/session";
+import { speechModelsShown } from "../page/src/core/speech_models";
 import { groupsShown, openShown } from "../page/src/core/start";
 import type { TurnId } from "../page/src/wire/session_messages";
 import { answerTo, isAnswerTo, type OpensOrShuts, opensOrShuts } from "./happenings";
@@ -43,15 +44,29 @@ function doesWhatItSays({ before, happening, phone: { page } }: JustHappened): s
     : `it didn't, on ${happening.kind}`;
 }
 
+function isPanelThere(page: PageHeld, panel: StartOpen): boolean {
+  const { leaf } = openShown(page);
+  switch (panel) {
+    case "languages":
+      return leaf === "rows";
+    case "models":
+      return leaf === "rows" && speechModelsShown(page) !== null;
+    case "groups":
+      return leaf === "groups" || groupsShown(page).others !== null;
+    case "new_group":
+    case "account":
+      return leaf === panel;
+  }
+}
+
 function hasDone(
   happening: OpensOrShuts,
   { before, now }: { readonly before: PageHeld; readonly now: PageHeld },
 ): boolean {
   switch (happening.kind) {
     case "panel_tapped": {
-      const { panel, leaf } = openShown(now);
-      const isThere = leaf === happening.opens || (happening.opens === "groups" && groupsShown(now).others !== null);
-      return openShown(before).panel === happening.opens || (panel === happening.opens && isThere);
+      const { panel } = openShown(now);
+      return openShown(before).panel === happening.opens || (panel === happening.opens && isPanelThere(now, panel));
     }
     case "account_row_tapped": {
       const { row } = openShown(now);
