@@ -38,6 +38,7 @@ class Speech:
         self.talked = Talked(sound, self.talk, self._phrases, streaming=streaming)
         self._words_heard_to = 0
         self._stops = 0
+        self.is_stalled = False
 
     @property
     def sure_to(self) -> float:
@@ -48,14 +49,14 @@ class Speech:
         return self._phrases.is_open or bool(self.talk.is_on(range(self._phrases.sure_to, self.talk.end)).any())
 
     def takes(self, who: WhoTalked, *, already_heard_by: Sequence[Talked], lined_up_beside: Talked | None) -> None:
-        if lined_up_beside is not None:
+        if lined_up_beside is not None and self.talk.talks(who.chances):
             self._sound.line_up(range(who.first, who.first + len(who.chances)), beside=lined_up_beside.sound)
         for other in already_heard_by:
             who = self.talked.without_what(other, who)
         self.talk.hears(who.chances, first=who.first)
 
     def rested(self) -> News | None:
-        is_news = self.talk.end > self._words_heard_to
+        is_news = self.talk.end > self._words_heard_to or (self.is_stalled and self.goes_on)
         talks_on = self.talk.is_on(range(self._words_heard_to, self.talk.end)).any() or not self._rests_at(
             self.talk.end
         )
@@ -79,7 +80,7 @@ class Speech:
         return WordsWanted(sound, first, heard_to, rests, self._stops)
 
     def _rests_at(self, frame: int) -> bool:
-        is_over = self.talked.ends is not None and frame >= self.talked.ends
+        is_over = self.is_stalled or (self.talked.ends is not None and frame >= self.talked.ends)
         return is_over or not self.talk.is_on(range(frame - self._streaming.frames(_RESTS_SECONDS), frame)).any()
 
     def hears(self, wanted: WordsWanted, words: Sequence[Word]) -> News | None:

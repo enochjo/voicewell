@@ -38,6 +38,9 @@ class _Happens:
     what: _What
 
 
+_PHONES_DROPPED_OUT_MID_WORD = (16, 37, 48)
+
+
 @dataclass(frozen=True)
 class _Evening:
     script: Sequence[Said]
@@ -176,7 +179,7 @@ def test_every_word_shows_once_under_who_said_it_however_phones_come_and_go(seed
     assert len({(voice, speaker_of[word]) for voice, word in read}) == len(set(speaker_of.values())), f"\n{evening}"
 
 
-@pytest.mark.parametrize("seed", seeds(4, nightly=50))
+@pytest.mark.parametrize("seed", [*seeds(4, nightly=50), *_PHONES_DROPPED_OUT_MID_WORD])
 def test_no_word_is_lost_or_doubled_between_phones_through_long_talk(seed: int) -> None:
     evening = _evening_of_long_talk(seed)
 

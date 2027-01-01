@@ -13,6 +13,7 @@ _MOST_CHANGE_DECIBELS = 6.0
 _MOST_STEPS = 30
 _FADES_EACH_TIME = 0.95
 _SAME_SOUND = 0.3
+_SURELY_THE_SAME_SOUND = 1.0
 _TELLS_THE_SAME_SOUND_STEPS = 25
 
 STEP_SECONDS = _STEP / RATE
@@ -72,7 +73,7 @@ class Lateness:
     @property
     def steps(self) -> int:
         likeliest = int(self._likeness.argmax())
-        return self._middle + (likeliest - _MOST_STEPS if self._likeness[likeliest] > 0 else 0)
+        return self._middle + likeliest - _MOST_STEPS if self._likeness[likeliest] >= _SAME_SOUND else 0
 
     @property
     def around(self) -> range:
@@ -83,11 +84,11 @@ class Lateness:
             return
         here, there = _changes(said), _changes(beside)
         likeness = _likeness_of(here[:, None], others=there.unfold(1, here.shape[1], 1)).flip(0)
-        if likeness.max() < _SAME_SOUND:
-            return
-        self._likeness = self._likeness * _FADES_EACH_TIME + likeness
+        self._likeness = self._likeness * _FADES_EACH_TIME + likeness.where(likeness >= _SAME_SOUND, 0.0)
         off = self.steps - self._middle
-        if abs(off) > _MOST_STEPS // 2:
+        if self._likeness.max() < _SAME_SOUND:
+            self._likeness, self._middle = torch.zeros_like(self._likeness), 0
+        elif abs(off) > _MOST_STEPS // 2 and self._likeness.max() >= _SURELY_THE_SAME_SOUND:
             self._likeness = torch.roll(self._likeness, -off)
             self._likeness[range(-off, 0) if off > 0 else range(-off)] = 0.0
             self._middle += off

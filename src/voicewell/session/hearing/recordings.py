@@ -214,6 +214,8 @@ class Recordings:
         self._take_what_is_new()
 
     def _choose_the_ear(self, now: float) -> None:
+        for recording in self._going.values():
+            recording.speech.is_stalled = not recording.left and not recording.keeps_up(now)
         before = self._ear
         if before is not None and before.left:
             return

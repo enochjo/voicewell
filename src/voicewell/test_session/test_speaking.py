@@ -260,6 +260,21 @@ class TestSpeaking:
             assert shown(reader)[2:] == ["[kor_Hang] THE FOOD IS LATE."]
 
     @played
+    async def test_the_last_words_only_a_phone_that_lost_its_signal_heard_are_read_without_waiting_for_it(self) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", EVERY_PHONE),
+            Said("Ben", 6.0, "see you at nine tonight", {"host": 0.1}),
+            Said("Ann", 12.0, "thank you", {"guest": 0.1}),
+        ]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script, hiss=0.001)
+            await session.play_for(9)
+            await two.host.lose_signal()
+            await session.play_for(9)
+
+            assert shown(two.guest) == ["good morning everyone", "see you at nine tonight", "thank you"]
+
+    @played
     async def test_what_a_phone_heard_without_a_signal_shows_once_when_it_is_back(self) -> None:
         only_the_guest = {"guest": 0.1}
         script = [
