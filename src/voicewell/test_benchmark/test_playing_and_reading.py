@@ -123,7 +123,7 @@ class TestReading:
             ("first", MORNING, MORNING_SHOWN),
             ("second", TEA, Caption(2, "Tea.", 4.0, 4.5, 6.5)),
         ):
-            StoredRoom(tmp_path / name).keep_played(Played(name, (said,), (ShownIn(ENGLISH, (caption,)),)))
+            StoredRoom(tmp_path / name).keep_played(Played(name, (said,), (ShownIn(ENGLISH, (caption,)),), ()))
         haiku = a_haiku(
             reader={
                 "Good morning.": [{"line": 1, "voice": 2, "understood": "He says good morning."}],
@@ -150,6 +150,20 @@ class TestReading:
 
 
 GREETINGS = (Said("Ann", 0.5, "good morning everyone", 0.1), Said("Bob", 3.0, "안녕하세요 시작할까요", 0.1))
+
+
+class TestCounting:
+    def test_letters_misheard_missed_doubled_or_under_another_person_are_each_counted(self, tmp_path: Path) -> None:
+        spoken = (
+            Spoken("Ann", ENGLISH, "abcdefghij", 0.0, 3.0),
+            Spoken("Bob", ENGLISH, "klmnopqrst", 3.0, 6.0),
+        )
+        heard = (Caption(1, "abcXefghij kl", 0.0, 3.1, 4.0), Caption(2, "klmnopqr", 3.1, 6.0, 7.0))
+        StoredRoom(tmp_path / "handover").keep_played(Played("handover", spoken, (), heard))
+
+        said = bench(["count", str(tmp_path / "handover")], FakeListener([]), a_haiku(reader={}, judge={}))
+
+        assert "| handover | 20 | 5.0% | 10.0% | 10.0% | 25.0% |" in said
 
 
 class TestPlaying:
@@ -221,7 +235,7 @@ def reads(
     judge: Items,
 ) -> str:
     room = folder / "tea"
-    StoredRoom(room).keep_played(Played("tea", spoken, (ShownIn(ENGLISH, tuple(captions)),)))
+    StoredRoom(room).keep_played(Played("tea", spoken, (ShownIn(ENGLISH, tuple(captions)),), tuple(captions)))
     return bench(["read", str(room)], FakeListener([]), a_haiku(reader={"": reader}, judge={"": judge}))
 
 

@@ -95,6 +95,7 @@ class Played:
     room: str
     spoken: tuple[Spoken, ...]
     shown: tuple[ShownIn, ...]
+    heard: tuple[Caption, ...]
 
 
 @dataclass(frozen=True)

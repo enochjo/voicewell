@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx2
 
 from voicewell.benchmark import ROOMS, HaikuSettings, Stopped, StoredRoom
+from voicewell.benchmark.counting import count
 from voicewell.benchmark.playing import play
 from voicewell.benchmark.reading import read
 from voicewell.benchmark.renting import Renting, run_on_a_gpu
@@ -23,6 +24,7 @@ from voicewell.session.writer.adapter import PromptingWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
+from voicewell.shared.machines import gpu_made_by, this_machine
 from voicewell.shared.settings import read_settings
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.translator import Haiku, Translator
@@ -77,7 +79,8 @@ async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
             "make rooms and play them, on a GPU it rents and deletes",
             scripts,
         ),
-        ("play", _play, "play rooms through a real session, on this machine's NVIDIA GPU", rooms),
+        ("play", _play, "play rooms through a real session, on this machine's GPU", rooms),
+        ("count", _count, "count the letters that went wrong in rooms once played, or went to the wrong person", rooms),
         ("read", _read, "have fresh readers say what they understood of rooms once played", rooms),
     ):
         one = jobs.add_parser(name, help=does)
@@ -131,9 +134,15 @@ async def _read(files: Sequence[Path], outside: Outside) -> None:
             print(report(all_read))
 
 
+def _count(files: Sequence[Path], _outside: Outside) -> None:
+    print(count([StoredRoom(file).played() for file in files]))
+
+
 def _on_the_gpu() -> Listener:
     from voicewell.session.listener.adapter import GpuListener
 
+    if gpu_made_by(this_machine()) == "Apple":
+        return GpuListener(SpeechModels("300M", "300M"), "4-bit")
     return GpuListener(SpeechModels(), "half")
 
 

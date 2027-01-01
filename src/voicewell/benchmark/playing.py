@@ -3,7 +3,7 @@ import itertools
 from array import array
 from collections.abc import Mapping, Sequence
 from contextlib import AsyncExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -56,8 +56,13 @@ async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: C
             raise Stopped(f"The session ended before {room.name} did, so nothing is kept; its log above says why.")
         await phones[0].says(EndSession())
         await asyncio.gather(*reading, running)
-    shown = (_captions(each.result(), session, began=began) for each in reading[: len(SPEAKABLE)])
-    return Played(room.name, recorded.room.spoken, tuple(map(ShownIn, SPEAKABLE, shown)))
+    shown = [_captions(each.result(), session, began=began) for each in reading[: len(SPEAKABLE)]]
+    return Played(
+        room.name,
+        recorded.room.spoken,
+        tuple(map(ShownIn, SPEAKABLE, shown)),
+        _captions([_as_heard(each, session) for each in reading[0].result()], session, began=began),
+    )
 
 
 @dataclass(frozen=True)
@@ -81,6 +86,10 @@ async def _read_to_the_end(phone: Phone, clock: Clock) -> Sequence[_Shown]:
         for bubble in screen.bubbles
         if bubble.progress == "written" and (voice := screen.said_by[bubble.id]) is not None
     )
+
+
+def _as_heard(shown: _Shown, session: Session) -> _Shown:
+    return replace(shown, caption=session.was_said(shown.turn).said.words)
 
 
 def _captions(shown: Sequence[_Shown], session: Session, *, began: datetime) -> tuple[Caption, ...]:

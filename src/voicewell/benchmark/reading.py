@@ -1,6 +1,5 @@
 import asyncio
 import json
-from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -16,6 +15,7 @@ from voicewell.benchmark import (
     Spoken,
     Stopped,
 )
+from voicewell.benchmark.who_is_who import overlap, people
 from voicewell.shared.languages import LANGUAGES
 from voicewell.shared.translator import ToFillIn, Translator
 
@@ -86,9 +86,11 @@ async def _read_in(haiku: Translator, played: Played, shown: ShownIn) -> list[Re
     strays: dict[int, list[Caption]] = {turn: [] for turn in holding}
     for number, caption in captions.items():
         if not heard_in[number]:
-            strays[max(strays, key=lambda turn: _overlap(spoken[turn], caption))].append(caption)
-    people = _people(spoken, shown.captions)
-    lines = {number: Line(captions[number], people.get(each.voice), each.understood) for number, each in retold.items()}
+            strays[max(strays, key=lambda turn: overlap(spoken[turn], caption))].append(caption)
+    credited = people(spoken, shown.captions)
+    lines = {
+        number: Line(captions[number], credited.get(each.voice), each.understood) for number, each in retold.items()
+    }
     return [
         Reading(
             shown.language,
@@ -164,20 +166,4 @@ class _Asking:
 
 
 def _is_beside(spoken: Spoken, caption: Caption) -> bool:
-    return _overlap(spoken, caption) > -_BESIDE_SECONDS
-
-
-def _overlap(spoken: Spoken, caption: Caption) -> float:
-    return min(spoken.end, caption.end) - max(spoken.start, caption.start)
-
-
-def _people(spoken: Sequence[Spoken], captions: Sequence[Caption]) -> dict[int, str]:
-    together: Counter[tuple[int, str]] = Counter()
-    for said in spoken:
-        for caption in captions:
-            together[caption.voice, said.person] += round(1000 * max(0.0, _overlap(said, caption)))
-    people: dict[int, str] = {}
-    for (voice, person), _ in together.most_common():
-        if voice not in people and person not in people.values():
-            people[voice] = person
-    return people
+    return overlap(spoken, caption) > -_BESIDE_SECONDS
