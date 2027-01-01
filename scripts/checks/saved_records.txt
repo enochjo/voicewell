@@ -1,19 +1,16 @@
 cents
 cents.count: int
 closed_tab
-closed_tab.card: str
 closed_tab.credits_after: cents
 closed_tab.credits_before: cents
-closed_tab.dollars_per_hour: Decimal
 closed_tab.ended_at: datetime
 closed_tab.figures: figures
 closed_tab.group: str
 closed_tab.haiku: haiku_use
 closed_tab.haiku_price: model_price
-closed_tab.out_of_credits: bool
-closed_tab.speech_models: None
+closed_tab.ran_out: bool
+closed_tab.rental: rental
 closed_tab.speech_models: speech_models
-closed_tab.started_at: datetime
 enrolled_voice
 enrolled_voice.id: str
 enrolled_voice.name: str
@@ -29,10 +26,10 @@ forget_voice.version: None
 forget_voice.version: int
 forget_voice.voice_id: str
 gone
-gone.cost: None
-gone.cost: session_cost
 gone.ended_at: datetime
 gone.gpu_until: datetime
+gone.live_at: None
+gone.live_at: datetime
 gone.why: None
 gone.why: str
 haiku_use
@@ -48,15 +45,15 @@ kept_voice.version: int
 kept_voice.voice: enrolled_voice
 leaving
 leaving.asked_at: datetime
-leaving.cost: session_cost
+leaving.live_at: datetime
 leaving.seen_at: datetime
 leaving.told_at: None
 leaving.told_at: datetime
 leaving.told_at: may be missing
 live
-live.cost: session_cost
 live.credits_low: bool
 live.credits_low: may be missing
+live.live_at: datetime
 live.not_listed_since: None
 live.not_listed_since: datetime
 live.not_listed_since: may be missing
@@ -66,60 +63,29 @@ model_price.input_dollars: Decimal
 model_price.name: str
 model_price.output_dollars: Decimal
 open_tab
-open_tab.credits_before: int
+open_tab.credits_before: cents
 open_tab.group: str
 open_tab.haiku: haiku_use
-open_tab.out_of_credits: bool
-open_tab.speech_models: None
-open_tab.speech_models: may be missing
+open_tab.ran_out: bool
+open_tab.rental: None
+open_tab.rental: rental
 open_tab.speech_models: speech_models
 orders
 orders.credits_low: bool
 orders.end: bool
 over
-over.cost: None
-over.cost: session_cost
 over.ended_at: datetime
 over.gpu_until: datetime
+over.live_at: None
+over.live_at: datetime
 over.why: None
 over.why: str
 read_voices
-receipt
-receipt.credits_after: str
-receipt.credits_before: str
-receipt.ended_at: datetime
-receipt.graphics_card: str
-receipt.group: str
-receipt.hourly_price: str
-receipt.input_cost: may be missing
-receipt.input_cost: str
-receipt.input_price: str
-receipt.input_tokens: int
-receipt.out_of_credits: bool
-receipt.output_cost: may be missing
-receipt.output_cost: str
-receipt.output_price: str
-receipt.output_tokens: int
-receipt.session_cost: str
-receipt.session_minutes: int
-receipt.speech_models: None
-receipt.speech_models: may be missing
-receipt.speech_models: speech_models
-receipt.start_up_cost: str
-receipt.start_up_minutes: int
-receipt.started_at: datetime
-receipt.total: str
-receipt.translation_cost: str
-receipt.translator: str
+rental
+rental.card: str
+rental.dollars_per_hour: Decimal
+rental.rented_at: datetime
 renting
-session_cost
-session_cost.card: str
-session_cost.dollars_per_hour: Decimal
-session_cost.haiku: None
-session_cost.haiku: haiku_use
-session_cost.ready_at: None
-session_cost.ready_at: datetime
-session_cost.rented_at: datetime
 session_keys
 session_keys.guest_key: str
 session_keys.host_key: str
@@ -135,7 +101,6 @@ session_order.guest_key: str
 session_order.host_key: str
 session_order.session_secret: str
 setting_up
-setting_up.cost: session_cost
 setting_up.got_to: 'calling_in'
 setting_up.got_to: 'rented'
 setting_up.got_to: 'running'
@@ -143,6 +108,7 @@ setting_up.got_to: may be missing
 setting_up.not_listed_since: None
 setting_up.not_listed_since: datetime
 setting_up.not_listed_since: may be missing
+setting_up.rented_at: datetime
 setting_up.seen_at: datetime
 speech_models
 speech_models.ctc: '1B'

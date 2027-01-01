@@ -104,7 +104,7 @@ class Sessions:
         self._kept = KeptSessions(database, tabs, clock)
         self._spent_keys = SpentKeys()
         self._alarms = Alarms()
-        self._working = Working(self._kept, rentals, clock, alarms=self._alarms)
+        self._working = Working(self._kept, rentals, clock, alarms=self._alarms, tabs=tabs)
         self.calling_in = _CallingIn(self._kept, self._alarms, groups)
         with database.changing() as tables:
             tables.execute("CREATE TABLE IF NOT EXISTS session_cap (cap INTEGER NOT NULL)")
@@ -128,7 +128,8 @@ class Sessions:
             for session in on:
                 if session.group.id == group.id:
                     return _yours(session, session.keys.guest_key)
-            why = self._tabs.none_affordable(host, first_minutes=life.start_limit_minutes(speech_models))
+            first_minutes = life.start_limit_minutes(speech_models)
+            why = self._tabs.why_none_affordable(host, first_minutes=first_minutes)
             if why is None and len(on) >= self.cap:
                 return AllRoomsBusy(NO_GPU_AVAILABLE)
             started = self._kept.add(host, group, host_key, speech_models=speech_models)
@@ -167,8 +168,8 @@ class Sessions:
                 return Ready(yours, self._rentals.address(session))
             case Over(why=str(why)):
                 return StartFailed(why if isinstance(yours, Hosting) else life.DID_NOT_START)
-            case Leaving(cost=cost) | Over(cost=cost):
-                return SessionOver(was_live=cost is not None and cost.ready_at is not None)
+            case Leaving(live_at=live_at) | Over(live_at=live_at):
+                return SessionOver(was_live=live_at is not None)
 
     def end(self, host_key: HostKey) -> None:
         session = self._kept.with_host_key(host_key)
@@ -202,9 +203,9 @@ class Sessions:
         if log is None:
             return None
         session = log.session
-        assert not isinstance(session.stage, Renting), "only a GPU rented logs"
-        assert session.stage.cost is not None, "only a GPU rented logs"
-        return FailedStart(session.number, session.group.name, session.stage.cost.card, session.started_at, log.logged)
+        card = self._tabs.card_of(session.number)
+        assert card is not None, "only a GPU rented logs"
+        return FailedStart(session.number, session.group.name, card, session.started_at, log.logged)
 
     @property
     def cap(self) -> int:

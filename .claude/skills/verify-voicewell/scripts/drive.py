@@ -11,7 +11,6 @@ from playwright.async_api import TimeoutError as NeverShown
 
 from voicewell.faked_voicewell.browser import ENGINES, BrowserPhone, Engine, browser_phone
 from voicewell.faked_voicewell.held_phone import NoPhone, NotOnTheScreen
-from voicewell.faked_voicewell.served import PAID_PATH
 from voicewell.front_desk.faked import FakedVoicewell
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.machine_memory import a_run
@@ -44,8 +43,6 @@ class _Journey:
         who, does, words = [*step.split(maxsplit=2), "", ""][:3]
         if (who, does) == ("owner", "runs"):
             return self._owner_runs(words)
-        if (who, does) == ("owner", "pays"):
-            return await self._owner_pays()
         done_by = self._done_by(who, await self._phone(who))
         if does not in done_by:
             raise _Unreadable(f'no step is written "{step}"')
@@ -80,6 +77,8 @@ class _Journey:
             "types": phone.types,
             "sees": phone.sees,
             "loses": phone.loses,
+            "turns": lambda _: _turns_to_the_new_tab(phone),
+            "closes": lambda _: _closes_the_tab(phone),
             "reloads": reloads,
             "pictures": pictures,
         }
@@ -100,17 +99,25 @@ class _Journey:
             self._phones[name] = phone
         return self._phones[name]
 
-    async def _owner_pays(self) -> str:
-        paid = await (await self._phone("owner")).page.request.post(self._address + PAID_PATH)
-        if not paid.ok:
-            raise _Unreadable(f"the checkout took no payment, but answered {paid.status}")
-        return ""
-
     def _owner_runs(self, words: str) -> str:
         async def nothing(_settings: Mapping[str, str]) -> None:
             pass
 
         return FakedVoicewell(SystemClock(), self._disk, nothing).owner_runs(*words.split())
+
+
+async def _turns_to_the_new_tab(phone: BrowserPhone) -> None:
+    tabs = phone.page.context
+    while tabs.pages[-1] is phone.page:
+        await tabs.wait_for_event("page")
+    phone.page = tabs.pages[-1]
+
+
+async def _closes_the_tab(phone: BrowserPhone) -> None:
+    tabs = phone.page.context
+    await phone.page.close()
+    phone.page = tabs.pages[-1]
+    await phone.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
 
 
 async def _drives(asked: _Asked, steps: Sequence[str]) -> int:

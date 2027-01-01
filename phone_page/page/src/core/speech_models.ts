@@ -5,25 +5,17 @@ import type {
   SpeechModelsNotOffered,
   SpeechModelsOffered,
 } from "../wire/front_desk_asks";
-import { ASKED_AGAIN_AFTER_SECONDS, type AskEffect, askingLater } from "./front_desk";
+import { type AskEffect, asking } from "./front_desk";
 import { type PageHeld, pageIn } from "./held";
 import type { Account, ModelKind, SignedIn } from "./sign_in";
 import type { SignInStep } from "./step";
 
-export function askingForSpeechModels({ sign_in }: Pick<Account, "sign_in">, after: number): AskEffect {
-  return askingLater({ kind: "see_speech_models", sign_in }, after);
+export function askingForSpeechModels({ sign_in }: Pick<Account, "sign_in">): AskEffect {
+  return asking({ kind: "see_speech_models", sign_in });
 }
 
-export function speechModelsTold(
-  account: SignedIn,
-  answer: SpeechModelsOffered | SpeechModelsNotOffered | null,
-): SignInStep {
-  switch (answer?.kind) {
-    case undefined:
-      return {
-        signIn: account,
-        effects: account.offered === null ? [askingForSpeechModels(account, ASKED_AGAIN_AFTER_SECONDS)] : [],
-      };
+export function speechModelsTold(account: SignedIn, answer: SpeechModelsOffered | SpeechModelsNotOffered): SignInStep {
+  switch (answer.kind) {
     case "speech_models_offered":
       return { signIn: { ...account, offered: answer }, effects: [] };
     case "speech_models_not_offered":

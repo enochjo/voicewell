@@ -1,10 +1,10 @@
 import type { OnItsWay, Ready, SessionOver, StartFailed } from "../wire/front_desk_asks";
 import type { SessionKey } from "../wire/keys";
 import type { LanguageCode, LetIn } from "../wire/session_messages";
+import type { AnswerHandlers } from "./answers_wanted";
 import { nothingSaid } from "./conversation";
 import { lettingGoOf } from "./ending";
 import {
-  type AnswerHandlers,
   ASKED_AGAIN_AFTER_SECONDS,
   type AskEffect,
   asking,
@@ -22,7 +22,7 @@ import { menuShut } from "./menu";
 import { joined, micWanted } from "./mic";
 import { hasJoined, type Invited, isHeardOf, keyOf, type Place, type PlaceOf, type StartingUp } from "./place";
 import { speechModelsAsked } from "./speech_models";
-import { askingToEnd, atStart, cancelling } from "./start";
+import { atStart, cancelling } from "./start";
 import { keyToCancel, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
 import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
 
@@ -79,9 +79,7 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
 
 export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Place, Step> = {
   start_session: (place, answer, { asked: { host_key } }) => {
-    if (place.kind !== "starting_up" || keyOf(place.session) !== host_key) {
-      return { place, effects: [askingToEnd(host_key)] };
-    }
+    assertShowing(place, "starting_up");
     const { speaks, pace } = place;
     switch (answer?.kind) {
       case undefined:
@@ -103,15 +101,13 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
     }
   },
   follow_start: (place, answer, { asked: { key }, at }) => {
-    if (place.kind !== "starting_up" || key !== keyOf(place.session)) {
-      return unchanged(place);
-    }
-    const again = [following(key, ASKED_AGAIN_AFTER_SECONDS)];
-    switch (answer?.kind) {
-      case undefined:
-        return { place, effects: again };
+    assertShowing(place, "starting_up");
+    switch (answer.kind) {
       case "on_its_way":
-        return { place: place.lost === null ? startUpTold(place, answer, at) : place, effects: again };
+        return {
+          place: place.lost === null ? startUpTold(place, answer, at) : place,
+          effects: [following(key, ASKED_AGAIN_AFTER_SECONDS)],
+        };
       case "ready":
         return sentIn(place, answer);
       case "start_failed":

@@ -248,6 +248,21 @@ describe("Becoming a member", () => {
     expect(pageAfter(signedInWithGoogle(out), tap).effects).toEqual([asking(join)]);
   });
 
+  test("whoever signs in after someone became a Member, or was refused, is offered to become one", () => {
+    const why = "A Group can be joined only while its session is live.";
+    const asked = pageAfter(signedIn(readyToRecord().page), tap).page;
+    const mark = named<SignInMark>("sign-in-mark-2");
+
+    for (const answer of [became, { kind: "membership_refused", why }] as const) {
+      const before = pageAfter(asked, answered(join, answer)).page;
+      const next = signedInWithGoogle(
+        pageAfter(before, answered({ kind: "see_account", sign_in: mark }, signedOut)).page,
+      );
+
+      expect(memberOn(next)).toMatchObject({ note: null, button: { kind: "become_a_member", ready: true } });
+    }
+  });
+
   test("a refusal or no answer is shown in words, and the Guest may try again", () => {
     const why = "A Group can be joined only while its session is live.";
     const asked = pageAfter(signedIn(readyToRecord().page), tap).page;

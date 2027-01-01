@@ -5,6 +5,12 @@
     "types": [],
     "outDir": "node_modules/.cache/types/tests"
   },
-  "include": ["**/*.test.ts", "phone_page/*.ts", "phone_page/played_orders/*.ts", "*.ts"],
+  "include": [
+    "**/*.test.ts",
+    "phone_page/*.ts",
+    "phone_page/played_orders/*.ts",
+    "*.ts",
+    "src/voicewell/test_hosting/*.json"
+  ],
   "references": [{ "path": "phone_page/page" }]
 }

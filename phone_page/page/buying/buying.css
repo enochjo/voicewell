@@ -1,0 +1,19 @@
+@import "../src/look/tokens.css";
+@import "../src/page.css";
+@import "../src/parts/sentence.css";
+
+.buying > section:not(:target) {
+  display: none;
+}
+.buying h1 {
+  margin: var(--sentence-before) 0 var(--space-m);
+  font-size: var(--text-large-title);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--sentence-letter-spacing);
+  line-height: var(--line-sentence);
+  text-wrap: balance;
+}
+.buying p {
+  margin: 0;
+  text-wrap: pretty;
+}

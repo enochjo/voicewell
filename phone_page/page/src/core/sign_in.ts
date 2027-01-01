@@ -52,7 +52,6 @@ export interface AccountAsks {
   readonly ownTaps: readonly OwnTap[];
   readonly keepsTap: boolean;
   readonly newGroup: "asking" | "unreached" | null;
-  readonly buying: "unreached" | null;
 }
 
 export type RefundFailed = AskFailed | "changed";

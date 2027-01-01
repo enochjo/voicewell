@@ -67,6 +67,14 @@ export function hear<Kind extends keyof WindowEventMap>(
   window.addEventListener(kind, then, how);
 }
 
+export function whenSeenAgain(then: () => void): void {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      then();
+    }
+  });
+}
+
 function askFrontDesk({ asked, after: wait }: AskEffect, happened: Happened): void {
   const made = () => {
     const askedAt = clock.now();
@@ -91,35 +99,11 @@ function askFrontDesk({ asked, after: wait }: AskEffect, happened: Happened): vo
   }
 }
 
-interface CheckoutTab {
-  readonly open: () => void;
-  readonly goTo: (address: string) => void;
-  readonly close: () => void;
-}
-
-function checkoutTab(): CheckoutTab {
-  let tab: Window | null = null;
-  return {
-    open: () => {
-      tab = window.open("", "_blank");
-    },
-    goTo: (address) => (tab ?? window).location.assign(address),
-    close: () => {
-      tab?.close();
-      tab = null;
-    },
-  };
-}
-
 function carryingOut(happened: Happened): (effect: Effect) => void {
   const connections = phoneConnections(happened);
-  const checkout = checkoutTab();
   return (effect) => {
     switch (effect.kind) {
       case "ask_front_desk":
-        if (effect.asked.kind === "buy") {
-          checkout.open();
-        }
         askFrontDesk(effect, happened);
         return;
       case "later":
@@ -131,12 +115,6 @@ function carryingOut(happened: Happened): (effect: Effect) => void {
         return;
       case "leave_link":
         window.history.replaceState(null, "", window.location.pathname);
-        return;
-      case "open_checkout":
-        checkout.goTo(effect.address);
-        return;
-      case "close_checkout":
-        checkout.close();
         return;
       case "connect":
         connections.connect(effect);

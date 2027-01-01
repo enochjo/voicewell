@@ -12,24 +12,28 @@ from starlette.types import Message
 
 from voicewell.hosting.groups import AccountId
 from voicewell.hosting.page_asks import KEY_BYTES, SEE_ACCOUNT, Hosting, SeeAccount
+from voicewell.own_machine.key_store import CantKeepKeys
+from voicewell.own_machine.key_store.fake import FakeKeyStore
 from voicewell.own_machine.main import Outside, OwnMachine, assembled
 from voicewell.own_machine.network.fake import FakeNetwork
 from voicewell.own_machine.reached import OnTheWifi
+from voicewell.own_machine.settings import ServerChosen, TranslatorChosen
 from voicewell.own_machine.terminal.fake import FakeTerminal
-from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
+from voicewell.own_machine.translator import Surroundings, have_one_ready
 from voicewell.session.listener.fake import FakeListener
 from voicewell.session.messages import TEXT_PATH, Arrived, LanguageChosen
 from voicewell.session.writer.adapter import PromptingWriter
+from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import HostKey
 from voicewell.shared.tasks import started, stopped
-from voicewell.shared.translator import Haiku, OpenAiCompatible
+from voicewell.shared.translator import NoTranslator
 from voicewell.shared.translator.adapter import translator_of
 from voicewell.shared.wire import written
 
-_OLLAMA = OpenAiCompatible("http://localhost:11434/v1", "gemma3:4b", None)
-_PAID = OpenAiCompatible("https://models.example.com/v1", "big", "a-key")
+_OLLAMA = ServerChosen("http://localhost:11434/v1", "gemma3:4b")
+_PAID = ServerChosen("https://models.example.com/v1", "big")
 _MINUTE, _HOUR = 60.0, 3600.0
 _LOADING = 50.0
 _HOST_KEY = HostKey(b64encode(b"A" * KEY_BYTES).decode())
@@ -57,15 +61,23 @@ def _refusing(status: int, said: str) -> Callable[[httpx2.Request], httpx2.Respo
     return lambda _request: httpx2.Response(status, text=said)
 
 
-def _started_with(choice: Haiku | OpenAiCompatible, answers: Answers, folder: Path) -> str:
+def _around(terminal: FakeTerminal, clock: Clock, server: httpx2.MockTransport) -> Surroundings:
+    keys = FakeKeyStore()
+    keys.keep("sk-ant-1", whom="Anthropic")
+    keys.keep("a-key", whom=_PAID.address)
+    return Surroundings(terminal, keys, reach=lambda choice: translator_of(choice, clock, made=lambda: server))
+
+
+def _started_with(chosen: TranslatorChosen, answers: Answers) -> str:
     terminal = FakeTerminal([])
-    translator = translator_of(choice, SystemClock(), made=lambda: httpx2.MockTransport(answers))
-    asyncio.run(answers_or_stops(translator, choice, terminal, file=folder / "settings.txt"))
+    asyncio.run(
+        have_one_ready(chosen, _around(terminal, SystemClock(), httpx2.MockTransport(answers)), beside=lambda: None)
+    )
     return terminal.shown
 
 
-def test_the_terminal_says_what_is_waited_for_and_goes_on_once_it_answers(tmp_path: Path) -> None:
-    shown = _started_with(_OLLAMA, lambda _request: _said_in_spanish(), tmp_path)
+def test_the_terminal_says_what_is_waited_for_and_goes_on_once_it_answers() -> None:
+    shown = _started_with(_OLLAMA, lambda _request: _said_in_spanish())
 
     assert "gemma3:4b" in shown
     assert "http://localhost:11434/v1" in shown
@@ -74,26 +86,49 @@ def test_the_terminal_says_what_is_waited_for_and_goes_on_once_it_answers(tmp_pa
 @pytest.mark.parametrize(
     ("translated_by", "told"),
     [
-        ((_OLLAMA, _unreachable), ("SERVER_ADDRESS",)),
+        ((_OLLAMA, _unreachable), ("address",)),
         ((_OLLAMA, _never_answers), ("memory",)),
-        ((_OLLAMA, _refusing(404, 'model "gemma3:4b" not found')), ("gemma3:4b", "SERVER_MODEL")),
-        ((_OLLAMA, _refusing(200, "<html>A router's page</html>")), ("SERVER_ADDRESS",)),
+        ((_OLLAMA, _refusing(404, 'model "gemma3:4b" not found')), ("gemma3:4b", "model")),
+        ((_OLLAMA, _refusing(200, "<html>A router's page</html>")), ("address",)),
         ((_OLLAMA, _refusing(500, "model requires more system memory")), ("more system memory",)),
         ((_PAID, _refusing(401, "wrong key a-key")), ("models.example.com", "API key")),
-        ((Haiku("sk-ant-1"), _refusing(401, "invalid x-api-key")), ("Anthropic", "API key")),
-        ((Haiku("sk-ant-1"), _refusing(400, "Your credit balance is too low")), ("credit balance is too low",)),
-        ((Haiku("sk-ant-1"), _unreachable), ("Anthropic", "internet")),
+        (("haiku", _refusing(401, "invalid x-api-key")), ("Anthropic", "API key")),
+        (("haiku", _refusing(400, "Your credit balance is too low")), ("credit balance is too low",)),
+        (("haiku", _unreachable), ("Anthropic", "internet")),
     ],
 )
 def test_voicewell_stops_and_says_what_to_correct_if_nothing_would_be_translated(
-    tmp_path: Path, translated_by: tuple[Haiku | OpenAiCompatible, Answers], told: tuple[str, ...]
+    translated_by: tuple[TranslatorChosen, Answers], told: tuple[str, ...]
 ) -> None:
     with pytest.raises(SystemExit) as stopped_with:
-        _started_with(*translated_by, tmp_path)
+        _started_with(*translated_by)
 
     said = str(stopped_with.value)
-    assert [words for words in (*told, str(tmp_path / "settings.txt"), "no translator") if words not in said] == []
+    assert [words for words in (*told, "scripts/run-at-home") if words not in said] == []
     assert "a-key" not in said
+
+
+def test_a_key_is_asked_for_before_the_speech_models_load_and_tried_only_once_they_have() -> None:
+    terminal, tries = FakeTerminal(["a-key"]), list[httpx2.Request]()
+    keys = FakeKeyStore()
+    keys.trouble = CantKeepKeys("This machine has no password store.")
+
+    def answers(request: httpx2.Request) -> httpx2.Response:
+        tries.append(request)
+        return _said_in_spanish()
+
+    around = Surroundings(
+        terminal,
+        keys,
+        reach=lambda choice: translator_of(choice, SystemClock(), made=lambda: httpx2.MockTransport(answers)),
+    )
+
+    def loads() -> None:
+        assert terminal.asked_unseen == ["a-key"]
+        assert tries == []
+
+    asyncio.run(have_one_ready(_PAID, around, beside=loads))
+    assert len(tries) == 1
 
 
 _HALF_AN_ANSWER = '{"spanish": "Buenos'
@@ -105,25 +140,25 @@ _HAIKU_SAYS_NOTHING: Mapping[str, object] = {
 
 
 @pytest.mark.parametrize(
-    ("translated_by", "setting"),
+    ("translated_by", "to_check"),
     [
-        ((_OLLAMA, _says("Buenos días.")), "SERVER_MODEL"),
-        ((_OLLAMA, _says("{}")), "SERVER_MODEL"),
-        ((_OLLAMA, _says('{"spanish": " "}')), "SERVER_MODEL"),
-        ((_OLLAMA, _says('{"spanish": null}')), "SERVER_MODEL"),
-        ((_OLLAMA, _says(None)), "SERVER_MODEL"),
-        ((_OLLAMA, _says(_HALF_AN_ANSWER)), "SERVER_MODEL"),
-        ((_OLLAMA, _says(_HALF_AN_ANSWER, finish_reason="length")), "SERVER_MODEL"),
-        ((_OLLAMA, httpx2.Response(200, json={"choices": []})), "SERVER_ADDRESS"),
-        ((Haiku("sk-ant-1"), httpx2.Response(200, json=_HAIKU_SAYS_NOTHING)), "newer Voicewell"),
+        ((_OLLAMA, _says("Buenos días.")), "model"),
+        ((_OLLAMA, _says("{}")), "model"),
+        ((_OLLAMA, _says('{"spanish": " "}')), "model"),
+        ((_OLLAMA, _says('{"spanish": null}')), "model"),
+        ((_OLLAMA, _says(None)), "model"),
+        ((_OLLAMA, _says(_HALF_AN_ANSWER)), "model"),
+        ((_OLLAMA, _says(_HALF_AN_ANSWER, finish_reason="length")), "model"),
+        ((_OLLAMA, httpx2.Response(200, json={"choices": []})), "address"),
+        (("haiku", httpx2.Response(200, json=_HAIKU_SAYS_NOTHING)), "newer Voicewell"),
     ],
 )
 def test_voicewell_stops_if_the_translator_answers_without_translating(
-    tmp_path: Path, translated_by: tuple[Haiku | OpenAiCompatible, httpx2.Response], setting: str
+    translated_by: tuple[TranslatorChosen, httpx2.Response], to_check: str
 ) -> None:
     choice, answer = translated_by
-    with pytest.raises(SystemExit, match=setting):
-        _started_with(choice, lambda _request: answer, tmp_path)
+    with pytest.raises(SystemExit, match=to_check):
+        _started_with(choice, lambda _request: answer)
 
 
 @pytest.mark.parametrize(
@@ -135,8 +170,8 @@ def test_voicewell_stops_if_the_translator_answers_without_translating(
         '{"Spanish": "\\n¡Buenas!\\n"}',
     ],
 )
-def test_an_odd_answer_that_can_be_read_is_enough_to_start(tmp_path: Path, said: str) -> None:
-    shown = _started_with(_OLLAMA, lambda _request: _says(said), tmp_path)
+def test_an_odd_answer_that_can_be_read_is_enough_to_start(said: str) -> None:
+    shown = _started_with(_OLLAMA, lambda _request: _says(said))
 
     assert "gemma3:4b" in shown
 
@@ -197,14 +232,16 @@ class _AtHome:
 
 
 @asynccontextmanager
-async def _at_home(choice: OpenAiCompatible, folder: Path) -> AsyncGenerator[_AtHome, None]:
+async def _at_home(chosen: ServerChosen, folder: Path) -> AsyncGenerator[_AtHome, None]:
     clock = SteppedClock()
     server = _LoadsOnDemand(clock)
-    translator = translator_of(choice, clock, made=lambda: httpx2.MockTransport(server.answer))
+    around = _around(FakeTerminal([]), clock, httpx2.MockTransport(server.answer))
+    here = await clock.run_until(have_one_ready(chosen, around, beside=lambda: None))
+    assert not isinstance(here.translator, NoTranslator)
     reached = OnTheWifi(folder / "certificates", FakeNetwork("192.168.1.5"), clock, port=8443)
-    outside = Outside(FakeListener([]), PromptingWriter(translator), clock, reached, folder, folder)
-    machine = assembled(outside, choice)
-    kept = started(keep_ready(translator, machine.sessions, clock))
+    outside = Outside(FakeListener([]), PromptingWriter(here.translator), clock, reached, folder, folder)
+    machine = assembled(outside, here.choice)
+    kept = started(here.keep_ready(clock, is_needed_soon=lambda: machine.sessions.are_likely_soon))
     try:
         yield _AtHome(machine, server, clock)
     finally:

@@ -14,7 +14,7 @@ from typing import Concatenate, Protocol, override
 import httpx2
 
 from voicewell.front_desk.accounts.google import GoogleAccount
-from voicewell.front_desk.faked import FakedVoicewell, Line
+from voicewell.front_desk.faked import FakedVoicewell, Line, buy_form
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu
@@ -163,9 +163,11 @@ class Page:
         return shown
 
     async def opens_checkout(self, offer: int) -> str:
-        opened = await self.ask(asks.BUY, asks.Buy(self.sign_in, offer))
-        assert isinstance(opened, asks.CheckoutOpened)
-        return opened.address
+        answer = await Line(self._voicewell).asks(
+            "POST", path=asks.BUY_PATH, body=buy_form(self.sign_in, offer), headers={}
+        )
+        assert answer.status_code == httpx2.codes.SEE_OTHER
+        return answer.headers["location"]
 
     async def refunds(
         self, amount: str

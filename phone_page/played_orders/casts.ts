@@ -36,20 +36,19 @@ const guest: Cast = {
   begins: [IDA_STARTS],
   orders: 500,
 };
-const JOINED = [
-  IDA_STARTS,
-  "the session of Ida gets a GPU",
-  "the session of Ida goes live",
-  "follow start: ready",
-  "the session lets them in",
-  "they tap Join session",
-  "they tap the Menu's tab",
-];
+const JOINED = ["follow start: ready", "the session lets them in", "they tap Join session", "they tap the Menu's tab"];
 const guestWithAccount: Cast = {
   ...guest,
   who: "A Guest with an Account, in a session",
   kept: { signIn: SAMS_SIGN_IN },
-  begins: ["see account: shown", ...JOINED, "they tap the Menu's row member"],
+  begins: [
+    "see account: shown",
+    IDA_STARTS,
+    "the session of Ida gets a GPU",
+    "the session of Ida goes live",
+    ...JOINED,
+    "they tap the Menu's row member",
+  ],
 };
 const atTheirAccount: Cast = {
   ...host,
@@ -107,10 +106,40 @@ const makingAGroup: Cast = {
   ],
   orders: 200,
 };
+const SIGNING_IN_AGAIN = ["see account: they are signed out", "they tap Google's button", "sign in: signed in"];
+const namingAGroupAfterSigningInAgain: Cast = {
+  ...host,
+  who: "Someone naming a Group, whose ask before they signed in again is still unanswered",
+  begins: [
+    "see account: shown",
+    "they tap the Group",
+    "they tap Create Group",
+    "they tap Create, named “Choir”",
+    "the answer is slow to come to: make group, name Choir",
+    "they tap the Account",
+    "they tap Sign out",
+    ...SIGNING_IN_AGAIN,
+    "they tap the Group",
+  ],
+  orders: 200,
+};
+const guestSignedInAgain: Cast = {
+  ...guestWithAccount,
+  who: "A Guest whose ask to be a Member, before they signed in again, is still unanswered",
+  begins: [
+    ...guestWithAccount.begins,
+    "they tap Become a Member",
+    "the answer is slow to come to: become a member",
+    "their sign-in runs out",
+    "they come back to the page",
+    ...SIGNING_IN_AGAIN,
+  ],
+  orders: 200,
+};
 const guestOfOwnMachine: Cast = {
   ...guest,
   who: "A Guest of someone's own machine, in a session",
-  begins: ["see account: they are signed out", ...JOINED],
+  begins: ["see account: they are signed out", IDA_STARTS, ...JOINED],
   desk: { isOwnMachine: true, isTranslated: false },
   orders: 300,
 };
@@ -134,6 +163,8 @@ export const CASTS = [
   makingAGroup,
   guest,
   guestWithAccount,
+  namingAGroupAfterSigningInAgain,
+  guestSignedInAgain,
   hostOfOwnMachine,
   guestOfOwnMachine,
 ];

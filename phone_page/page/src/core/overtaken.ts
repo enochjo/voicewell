@@ -22,9 +22,14 @@ interface News {
 }
 
 export function newsIn(before: Account | null, answer: AccountShown, { asked, askedAt, at }: AccountAnswered): News {
-  return before !== null && askedAt < before.toldAt
-    ? { facts: { ...changedOnly(before, answer, asked), toldAt: before.toldAt }, isOvertaken: true }
-    : { facts: { ...factsIn(answer), toldAt: at }, isOvertaken: false };
+  if (before === null || askedAt >= before.toldAt) {
+    return { facts: { ...factsIn(answer), toldAt: at }, isOvertaken: false };
+  }
+  const changed = changedBy(before, answer, asked);
+  return {
+    facts: changed === null ? { ...factsIn(before), toldAt: before.toldAt } : { ...changed, toldAt: at },
+    isOvertaken: true,
+  };
 }
 
 export function newsOfGroupMade({ groups }: Account, made: Group, at: number): Pick<Account, "groups" | "toldAt"> {
@@ -33,13 +38,13 @@ export function newsOfGroupMade({ groups }: Account, made: Group, at: number): P
 
 const factsIn = ({ groups, members, voices, money }: Facts): Facts => ({ groups, members, voices, money });
 
-function changedOnly(before: Account, answer: AccountShown, asked: Asked<AccountAsk>): Facts {
+function changedBy(before: Account, answer: AccountShown, asked: Asked<AccountAsk>): Facts | null {
   const held = factsIn(before);
   switch (asked.kind) {
     case "see_account":
     case "sign_in":
     case "delete_account":
-      return held;
+      return null;
     case "refund":
       return { ...held, money: answer.money };
     case "say_whose_voice":

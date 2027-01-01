@@ -1,7 +1,8 @@
 import type { SignedOut } from "../wire/front_desk_asks";
 import type { ByKind } from "../wire/read";
 import { type Arrived, AUDIO_PATH, type FromPhone, type TappedToRecord, TEXT_PATH } from "../wire/session_messages";
-import type { AnswerHandlers, AskEffect, AskName } from "./front_desk";
+import type { AnswerHandlers } from "./answers_wanted";
+import type { AskEffect, AskName } from "./front_desk";
 import type { Connection, Happening } from "./happening";
 import type { KeepEffect } from "./kept";
 import type { Place, PlaceOf } from "./place";
@@ -32,8 +33,6 @@ export type Effect =
   | { readonly kind: "later"; readonly seconds: number; readonly happening: Happening }
   | KeepEffect
   | { readonly kind: "leave_link" }
-  | { readonly kind: "open_checkout"; readonly address: string }
-  | { readonly kind: "close_checkout" }
   | {
       readonly kind: "connect";
       readonly connection: "text";

@@ -63,7 +63,7 @@ class Receipt:
     credits_before: str
     credits_after: str
     out_of_credits: bool
-    speech_models: SpeechModels | None
+    speech_models: SpeechModels
     input_cost: str
     output_cost: str
 

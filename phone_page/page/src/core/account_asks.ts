@@ -23,7 +23,6 @@ const NOTHING_ASKED: AccountAsks = {
   ownTaps: [],
   keepsTap: false,
   newGroup: null,
-  buying: null,
 };
 
 export function accountTold(
@@ -46,7 +45,7 @@ export function accountTold(
     },
     effects: [
       keeping({ signIn: answer.sign_in }),
-      ...(before === null ? [askingForSpeechModels(answer, 0)] : []),
+      ...(before === null ? [askingForSpeechModels(answer)] : []),
       ...(isOvertaken ? [askingAccount(answer.sign_in)] : []),
     ],
   };
@@ -60,7 +59,6 @@ function asksOnceTold(asks: AccountAsks, { money, voices }: Pick<AccountShown, "
     ownTaps: tapsStillThere(asks, voices),
     keepsTap: asks.keepsTap,
     newGroup: unanswered(asks.newGroup),
-    buying: null,
   };
 }
 
@@ -79,7 +77,6 @@ export function askedAgain(signIn: SignInState): SignInStep {
         ownTaps: asks.ownTaps,
         keepsTap: asks.keepsTap,
         newGroup: unanswered(asks.newGroup),
-        buying: asks.buying,
       },
     },
     effects: [askingAccount(signIn.sign_in)],
@@ -98,10 +95,6 @@ export const askHandlers: SignInHandlers<AccountAskHappening> = {
     signIn: signIn.kind === "signed_in" ? asksChanged(signIn, allPutBack(signIn.asks)) : signIn,
     effects: [],
   }),
-  buy_tapped: signedIn((account, { offer }) => ({
-    signIn: asksChanged(account, { buying: null }),
-    effects: [asking({ kind: "buy", sign_in: account.sign_in, offer })],
-  })),
   delete_account_tapped: signedIn(deletingOnceTapsAreKept),
   own_voice_tapped: signedIn((account, { voice }) => ownVoiceTapped(account, voice)),
   group_named: signedIn((account, { name }) => {
@@ -116,13 +109,8 @@ export const askHandlers: SignInHandlers<AccountAskHappening> = {
 };
 
 export const askAnswers: SignInAnswers<
-  "buy" | "make_group" | "refund" | "delete_account" | "remove_member" | "delete_voice" | "say_whose_voice"
+  "make_group" | "refund" | "delete_account" | "remove_member" | "delete_voice" | "say_whose_voice"
 > = {
-  buy: signedIn((account, answer) =>
-    answer === null
-      ? { signIn: asksChanged(account, { buying: "unreached" }), effects: [{ kind: "close_checkout" }] }
-      : { signIn: account, effects: [{ kind: "open_checkout", address: answer.address }] },
-  ),
   make_group: signedIn((account, answer, { at }) =>
     answer === null
       ? { signIn: asksChanged(account, { newGroup: "unreached" }), effects: [] }

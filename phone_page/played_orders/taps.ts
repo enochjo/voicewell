@@ -1,4 +1,4 @@
-import { accountShown, type BuyingShown, type DeletionShown, type MoneyShown } from "../page/src/core/account";
+import { accountShown, type DeletionShown, type MoneyShown } from "../page/src/core/account";
 import { type AccountRowShown, accountRowsShown } from "../page/src/core/account_rows";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
@@ -198,7 +198,7 @@ export const accountRowsOn = (page: PageHeld): readonly RowPlayed[] =>
 function rowPlayed(shown: AccountRowShown): readonly RowPlayed[] {
   switch (shown.name) {
     case "credits":
-      return shown.opens ? [{ row: shown.name, holds: creditsTaps(shown.money) }] : [];
+      return shown.opens ? [{ row: shown.name, holds: removalTaps(refundsOn(shown.money.refund)) }] : [];
     case "receipt":
       return [{ row: shown.name, holds: [] }];
     case "sign_out":
@@ -209,14 +209,6 @@ function rowPlayed(shown: AccountRowShown): readonly RowPlayed[] {
       return [{ row: shown.name, holds: deletionTaps(shown.deletion) }];
   }
 }
-
-const buyTaps = ({ offers }: BuyingShown): readonly Tap[] =>
-  offers.map(({ pays }, offer) => tap(`Buy Credits for ${pays}`, { kind: "buy_tapped", offer }));
-
-const creditsTaps = ({ buying, refund }: MoneyShown): readonly Tap[] => [
-  ...(buying === null ? [] : buyTaps(buying)),
-  ...removalTaps(refundsOn(refund)),
-];
 
 const deletionTaps = ({ ready, whichIsYou }: DeletionShown): readonly Tap[] =>
   ready
@@ -233,9 +225,7 @@ const deletionTaps = ({ ready, whichIsYou }: DeletionShown): readonly Tap[] =>
       ]
     : [];
 
-const buyingOn = (page: PageHeld): BuyingShown | null => accountShown(page)?.money?.buying ?? null;
-
-export const buysCredits = (page: PageHeld): boolean => buyingOn(page) !== null;
+export const buysCredits = (page: PageHeld): boolean => (accountShown(page)?.money?.buying ?? null) !== null;
 
 function sessionTaps(on: TappedOn): readonly Tap[] {
   const { naming, covered, conversation, voicesNameable, problems, ended } = sessionShown(on.page);
@@ -311,10 +301,7 @@ const IN_MENU: Readonly<Record<MenuRow, TapsOn>> = {
   language: languageTaps,
   mic: () => [],
   invite: inviteTaps,
-  credits: ({ page }) => {
-    const buying = buyingOn(page);
-    return buying === null ? [] : buyTaps(buying);
-  },
+  credits: () => [],
   end: () => [tap("End for everyone", { kind: "end_confirmed" })],
   member: ({ page }) => {
     const button = membershipShown(page)?.button ?? null;

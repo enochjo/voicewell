@@ -1,5 +1,9 @@
 from collections.abc import Awaitable, Callable
+from http import HTTPStatus
+from urllib.parse import parse_qsl
 
+from starlette.requests import Request
+from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from voicewell.front_desk.accounts import Account, Accounts
@@ -7,17 +11,19 @@ from voicewell.front_desk.credits import Credits, Statement
 from voicewell.front_desk.sessions import Sessions
 from voicewell.front_desk.website.asks import (
     BECOME_A_MEMBER,
-    BUY,
+    BUY_PATH,
     DELETE_ACCOUNT,
+    NOT_FOR_SALE,
     REFUND,
     REMOVE_MEMBER,
     SAY_WHOSE_VOICE,
     SEE_RECEIPT,
     SIGN_IN,
+    SIGNED_OUT,
+    STRIPE_UNREACHED,
     BecameAMember,
     BecomeAMember,
     Buy,
-    CheckoutOpened,
     DeleteAccount,
     EndSessionFirst,
     MembershipRefused,
@@ -45,6 +51,7 @@ from voicewell.hosting.page_asks import (
     AllRoomsBusy,
     Ask,
     BillingStopped,
+    BuyOffer,
     ByGoogle,
     BySomeoneSignedIn,
     DeleteVoice,
@@ -72,6 +79,7 @@ from voicewell.hosting.page_asks import (
     answered,
 )
 from voicewell.shared.speech_models import SpeechModels
+from voicewell.shared.tasks import tried
 
 
 class Website:
@@ -95,7 +103,7 @@ class Website:
             self._answered_signed_in(SAY_WHOSE_VOICE, self._say_whose_voice),
             self._answered_signed_in(DELETE_VOICE, self._delete_voice),
             self._answered_signed_in(REMOVE_MEMBER, self._remove_member),
-            self._answered_signed_in(BUY, self._buy),
+            Route(BUY_PATH, self._buy, methods=["POST"]),
             self._answered_signed_in(REFUND, self._refund),
             self._answered_signed_in(DELETE_ACCOUNT, self._delete_account),
             self._answered_signed_in(SEE_SPEECH_MODELS, self._see_speech_models),
@@ -157,11 +165,20 @@ class Website:
         self._groups.remove(asked.group, asked.account, by=account.id, group_may_go=asked.group_may_go)
         return self._shown(asked.sign_in, account)
 
-    async def _buy(self, asked: Buy, account: Account) -> CheckoutOpened | None:
-        if not self._may_buy(account, self._credits.statement(account.id)):
-            return None
-        address = await self._credits.buy(account.id, asked.offer)
-        return None if address is None else CheckoutOpened(address)
+    async def _buy(self, request: Request) -> Response:
+        sent = dict(parse_qsl((await request.body()).decode(errors="replace")))
+        leads_to = await self._checkout(Buy(SignInMark(sent.get("sign_in", "")), sent.get("offer", "")))
+        return RedirectResponse(leads_to, status_code=HTTPStatus.SEE_OTHER)
+
+    async def _checkout(self, asked: Buy) -> str:
+        account = self._accounts.signed_in(asked.sign_in)
+        if account is None:
+            return SIGNED_OUT
+        offers = {str(offer) for offer, _ in enumerate(self._offered(account, self._credits.statement(account.id)))}
+        if asked.offer not in offers:
+            return NOT_FOR_SALE
+        opened = self._credits.buy(account.id, int(asked.offer))
+        return await tried(opened, if_it_fails="Stripe opened no checkout") or STRIPE_UNREACHED
 
     async def _refund(self, asked: Refund, account: Account) -> AccountShown | RefundableChanged | EndSessionFirst:
         match self._credits.refund(account.id, asked.amount):
@@ -226,10 +243,10 @@ class Website:
                 money.refunded,
                 money.refund_days,
                 money.receipts,
-                money.buy_offers if self._may_buy(account, money) else (),
+                self._offered(account, money),
                 money.buy_terms,
             ),
         )
 
-    def _may_buy(self, account: Account, money: Statement) -> bool:
-        return money.real_money or self._accounts.is_the_owners(account)
+    def _offered(self, account: Account, money: Statement) -> tuple[BuyOffer, ...]:
+        return money.buy_offers if money.real_money or self._accounts.is_the_owners(account) else ()

@@ -1,0 +1,843 @@
+[
+  {
+    "promise": "An Account is shown its Groups, with their Members and voices",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Trial>", "name": "Trial" }, { "id": "<Book club>", "name": "Book club" }],
+          "members": [
+            { "group": "<Trial>", "account": "<Sam>", "name": "Sam", "you": true },
+            { "group": "<Trial>", "account": "<Ida>", "name": "Ida", "you": false },
+            { "group": "<Book club>", "account": "<Sam>", "name": "Sam", "you": true }
+          ],
+          "voices": [
+            { "group": "<Trial>", "id": "<Bob>", "name": "Bob", "whose": "nobodys" },
+            { "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "promise": "The Host of a Local session is shown every Group there, and no money or Members",
+    "hosts": ["a Local session"],
+    "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Trial>", "name": "Trial" }, { "id": "<Book club>", "name": "Book club" }],
+          "members": null,
+          "voices": [
+            { "group": "<Trial>", "id": "<Bob>", "name": "Bob", "whose": "nobodys" },
+            { "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }
+          ],
+          "money": null
+        }
+      },
+      {
+        "asks": { "kind": "see_speech_models", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "speech_models_not_offered" }
+      }
+    ]
+  },
+  {
+    "promise": "A start is followed until its session is Live, and then until it is over",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": {
+          "kind": "hosting",
+          "host_key": "<their key>",
+          "guest_key": "<their Guests' key>",
+          "group_name": "Trial",
+          "costs_credits": true
+        }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "on_its_way", "stage": "renting", "session": { "kind": "hosting" } }
+      },
+      { "happens": "the session of this phone gets a GPU" },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "on_its_way", "stage": "setting_up", "session": { "kind": "hosting" } }
+      },
+      { "happens": "the session of this phone goes live" },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "ready", "session": { "kind": "hosting" } }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their Guests' key>" },
+        "answer": { "kind": "ready", "session": { "kind": "visiting" } }
+      },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "session_over", "was_live": true }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their Guests' key>" },
+        "answer": { "kind": "session_over", "was_live": true }
+      }
+    ]
+  },
+  {
+    "promise": "A Local session is Live at once, costs nothing, and is forgotten once it ends",
+    "hosts": ["a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": {
+          "kind": "hosting",
+          "host_key": "<their key>",
+          "guest_key": "<their Guests' key>",
+          "group_name": "Trial",
+          "costs_credits": false
+        }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "ready", "session": { "kind": "hosting" } }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their Guests' key>" },
+        "answer": { "kind": "ready", "session": { "kind": "visiting" } }
+      },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "session_over", "was_live": false }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their Guests' key>" },
+        "answer": { "kind": "session_over", "was_live": false }
+      }
+    ]
+  },
+  {
+    "promise": "A start asked for twice starts one session",
+    "hosts": ["voicewell.stream", "a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      }
+    ]
+  },
+  {
+    "promise": "A start cancelled before its session is Live leaves none",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      { "happens": "the session of this phone gets a GPU" },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "session_over", "was_live": false }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their next key>", "guest_key": "<their next Guests' key>" }
+      }
+    ]
+  },
+  {
+    "promise": "A start that comes after its own end begins nothing",
+    "hosts": ["voicewell.stream", "a Local session"],
+    "steps": [
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "session_over", "was_live": false }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Book club>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their next key>", "guest_key": "<their next Guests' key>" }
+      }
+    ]
+  },
+  {
+    "promise": "A Group's session started on their other phone is joined as a Guest",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      { "happens": "their other phone starts a session with Trial" },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "visiting", "guest_key": "<their Guests' key>", "group_name": "Trial" }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their Guests' key>" },
+        "answer": { "kind": "on_its_way", "stage": "renting", "session": { "kind": "visiting" } }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "session_over", "was_live": false }
+      }
+    ]
+  },
+  {
+    "promise": "A Group's session started on the Host's other phone is joined as its Host",
+    "hosts": ["a Local session"],
+    "steps": [
+      { "happens": "their other phone starts a session with Trial" },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": {
+          "kind": "hosting",
+          "host_key": "<their other phone's key>",
+          "guest_key": "<their Guests' key>",
+          "group_name": "Trial"
+        }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their other phone's key>" },
+        "answer": { "kind": "ready", "session": { "kind": "hosting" } }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "session_over", "was_live": false }
+      }
+    ]
+  },
+  {
+    "promise": "Two Groups' sessions run side by side",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Book club>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": {
+          "kind": "hosting",
+          "host_key": "<their next key>",
+          "guest_key": "<their next Guests' key>",
+          "group_name": "Book club"
+        }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "on_its_way", "stage": "renting", "session": { "kind": "hosting" } }
+      }
+    ]
+  },
+  {
+    "promise": "Another Group's session starts only once the one that is on has ended",
+    "hosts": ["a Local session"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Book club>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "all_rooms_busy" }
+      },
+      {
+        "asks": { "kind": "follow_start", "key": "<their key>" },
+        "answer": { "kind": "ready", "session": { "kind": "hosting" } }
+      },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Book club>",
+          "host_key": "<their next key>",
+          "speech_models": null
+        },
+        "answer": {
+          "kind": "hosting",
+          "host_key": "<their next key>",
+          "guest_key": "<their next Guests' key>",
+          "group_name": "Book club"
+        }
+      }
+    ]
+  },
+  {
+    "promise": "A Receipt comes once the Tab is closed",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      { "happens": "the session of this phone gets a GPU" },
+      { "happens": "the session of this phone goes live" },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      { "asks": { "kind": "see_receipt", "host_key": "<their key>" }, "answer": { "kind": "no_receipt_yet" } },
+      { "happens": "the session of this phone has its Tab closed" },
+      {
+        "asks": { "kind": "see_receipt", "host_key": "<their key>" },
+        "answer": { "kind": "receipt", "group": "Trial" }
+      }
+    ]
+  },
+  {
+    "promise": "A Guest becomes a Member only while the session is Live",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      { "happens": "Ida starts a session with Trial" },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "visiting", "guest_key": "<their Guests' key>" }
+      },
+      { "happens": "Ida removes them from Trial" },
+      {
+        "asks": { "kind": "become_a_member", "sign_in": "<Sam's sign-in>", "guest_key": "<their Guests' key>" },
+        "answer": { "kind": "membership_refused" }
+      },
+      { "happens": "the session of Ida gets a GPU" },
+      { "happens": "the session of Ida goes live" },
+      {
+        "asks": { "kind": "become_a_member", "sign_in": "<Sam's sign-in>", "guest_key": "<their Guests' key>" },
+        "answer": { "kind": "became_a_member", "group": { "id": "<Trial>", "name": "Trial" } }
+      },
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Trial>", "name": "Trial" }, { "id": "<Book club>", "name": "Book club" }]
+        }
+      },
+      { "happens": "the session of Ida is ended elsewhere" },
+      {
+        "asks": { "kind": "become_a_member", "sign_in": "<Sam's sign-in>", "guest_key": "<their Guests' key>" },
+        "answer": { "kind": "membership_refused" }
+      }
+    ]
+  },
+  {
+    "promise": "Someone removed from a Group neither sees it nor starts its sessions",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      { "happens": "Ida removes them from Trial" },
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Book club>", "name": "Book club" }],
+          "members": [{ "group": "<Book club>", "account": "<Sam>", "name": "Sam", "you": true }],
+          "voices": [{ "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }]
+        }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "not_a_member" }
+      }
+    ]
+  },
+  {
+    "promise": "A Group someone makes is theirs, by its name without the spaces around it",
+    "hosts": ["voicewell.stream", "a Local session"],
+    "steps": [
+      {
+        "asks": { "kind": "make_group", "sign_in": "<Sam's sign-in>", "name": " Choir " },
+        "answer": { "kind": "group_made", "group": { "id": "<Choir>", "name": "Choir" } }
+      },
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [
+            { "id": "<Trial>", "name": "Trial" },
+            { "id": "<Book club>", "name": "Book club" },
+            { "id": "<Choir>", "name": "Choir" }
+          ]
+        }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Choir>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": {
+          "kind": "hosting",
+          "host_key": "<their key>",
+          "guest_key": "<their Guests' key>",
+          "group_name": "Choir"
+        }
+      }
+    ]
+  },
+  {
+    "promise": "A Member may remove another from their Group",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "remove_member",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Book club>",
+          "account": "<Ida>",
+          "group_may_go": false
+        },
+        "answer": {
+          "kind": "account_shown",
+          "members": [
+            { "group": "<Trial>", "account": "<Sam>", "name": "Sam", "you": true },
+            { "group": "<Trial>", "account": "<Ida>", "name": "Ida", "you": false },
+            { "group": "<Book club>", "account": "<Sam>", "name": "Sam", "you": true }
+          ]
+        }
+      },
+      {
+        "asks": {
+          "kind": "remove_member",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "account": "<Ida>",
+          "group_may_go": false
+        },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Trial>", "name": "Trial" }, { "id": "<Book club>", "name": "Book club" }],
+          "members": [
+            { "group": "<Trial>", "account": "<Sam>", "name": "Sam", "you": true },
+            { "group": "<Book club>", "account": "<Sam>", "name": "Sam", "you": true }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "promise": "Someone who leaves a Group no longer sees it or its voices",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "remove_member",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "account": "<Sam>",
+          "group_may_go": false
+        },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Book club>", "name": "Book club" }],
+          "members": [{ "group": "<Book club>", "account": "<Sam>", "name": "Sam", "you": true }],
+          "voices": [{ "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }]
+        }
+      }
+    ]
+  },
+  {
+    "promise": "A Group goes when its last Member leaves, and only if they said it may",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "remove_member",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Book club>",
+          "account": "<Sam>",
+          "group_may_go": false
+        },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Trial>", "name": "Trial" }, { "id": "<Book club>", "name": "Book club" }],
+          "voices": [
+            { "group": "<Trial>", "id": "<Bob>", "name": "Bob", "whose": "nobodys" },
+            { "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }
+          ]
+        }
+      },
+      {
+        "asks": {
+          "kind": "remove_member",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Book club>",
+          "account": "<Sam>",
+          "group_may_go": true
+        },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Trial>", "name": "Trial" }],
+          "voices": [{ "group": "<Trial>", "id": "<Bob>", "name": "Bob", "whose": "nobodys" }]
+        }
+      }
+    ]
+  },
+  {
+    "promise": "A voice someone says is theirs is theirs until they take it back",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": {
+          "kind": "say_whose_voice",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "voice": "<Bob>",
+          "mine": true
+        },
+        "answer": {
+          "kind": "account_shown",
+          "voices": [
+            { "group": "<Trial>", "id": "<Bob>", "name": "Bob", "whose": "yours" },
+            { "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }
+          ]
+        }
+      },
+      {
+        "asks": {
+          "kind": "say_whose_voice",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "voice": "<Bob>",
+          "mine": false
+        },
+        "answer": {
+          "kind": "account_shown",
+          "voices": [
+            { "group": "<Trial>", "id": "<Bob>", "name": "Bob", "whose": "nobodys" },
+            { "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "promise": "A voice another Member has said is theirs stays so",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      { "happens": "Ida says the voice of Bob is hers" },
+      {
+        "asks": {
+          "kind": "say_whose_voice",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "voice": "<Bob>",
+          "mine": true
+        },
+        "answer": {
+          "kind": "account_shown",
+          "voices": [
+            { "group": "<Trial>", "id": "<Bob>", "name": "Bob", "whose": "someones" },
+            { "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }
+          ]
+        }
+      },
+      {
+        "asks": {
+          "kind": "say_whose_voice",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "voice": "<Bob>",
+          "mine": false
+        },
+        "answer": {
+          "kind": "account_shown",
+          "voices": [
+            { "group": "<Trial>", "id": "<Bob>", "name": "Bob", "whose": "someones" },
+            { "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "promise": "A voice that is deleted is gone, however often that is asked",
+    "hosts": ["voicewell.stream", "a Local session"],
+    "steps": [
+      {
+        "asks": { "kind": "delete_voice", "sign_in": "<Sam's sign-in>", "group": "<Trial>", "voice": "<Bob>" },
+        "answer": {
+          "kind": "account_shown",
+          "voices": [{ "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }]
+        }
+      },
+      {
+        "asks": { "kind": "delete_voice", "sign_in": "<Sam's sign-in>", "group": "<Trial>", "voice": "<Bob>" },
+        "answer": {
+          "kind": "account_shown",
+          "voices": [{ "group": "<Book club>", "id": "<Ann>", "name": "Ann", "whose": "nobodys" }]
+        }
+      }
+    ]
+  },
+  {
+    "promise": "A refund is of the amount confirmed, or of nothing",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>", "refunded": null } }
+      },
+      { "happens": "Stripe says they paid for $8 of Credits" },
+      {
+        "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
+        "answer": {
+          "kind": "refundable_changed",
+          "account": { "money": { "refundable": "<the new amount>", "refunded": null } }
+        }
+      },
+      {
+        "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the new amount>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": null, "refunded": "<the new amount>" } }
+      }
+    ]
+  },
+  {
+    "promise": "No refund is made and no Account deleted until their session's Tab is closed",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "account_shown", "money": { "refundable": "<the amount shown>" } }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "hosting", "host_key": "<their key>", "guest_key": "<their Guests' key>" }
+      },
+      {
+        "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
+        "answer": { "kind": "end_session_first" }
+      },
+      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } },
+      { "happens": "the session of this phone gets a GPU" },
+      { "happens": "the session of this phone goes live" },
+      { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
+      {
+        "asks": { "kind": "refund", "sign_in": "<Sam's sign-in>", "amount": "<the amount shown>" },
+        "answer": { "kind": "end_session_first" }
+      },
+      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } },
+      { "happens": "the session of this phone has its Tab closed" },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      }
+    ]
+  },
+  {
+    "promise": "An Account hosting on its other phone isn't deleted",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      { "happens": "their other phone starts a session with Trial" },
+      { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } }
+    ]
+  },
+  {
+    "promise": "A deleted Account is signed out, and nothing of it is left to whoever signs in next",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      },
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      },
+      {
+        "asks": { "kind": "sign_in", "google_id_token": "<Sam's word from Google>" },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [],
+          "members": [],
+          "voices": [],
+          "money": { "refundable": null, "refunded": null }
+        }
+      }
+    ]
+  },
+  {
+    "promise": "A phone that signed out is signed out of everything",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": { "kind": "sign_out", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      },
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      },
+      {
+        "asks": { "kind": "make_group", "sign_in": "<Sam's sign-in>", "name": "Choir" },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      },
+      {
+        "asks": {
+          "kind": "start_session",
+          "sign_in": "<Sam's sign-in>",
+          "group": "<Trial>",
+          "host_key": "<their key>",
+          "speech_models": null
+        },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      },
+      {
+        "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      }
+    ]
+  },
+  {
+    "promise": "A phone that never signed in is asked to sign in with Google",
+    "hosts": ["voicewell.stream"],
+    "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": null },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }
+      }
+    ]
+  },
+  {
+    "promise": "A phone that never opened the Host link is asked to",
+    "hosts": ["a Local session"],
+    "steps": [
+      {
+        "asks": { "kind": "see_account", "sign_in": null },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_host_link" } }
+      }
+    ]
+  },
+  {
+    "promise": "The Host link still signs in a phone that signed out",
+    "hosts": ["a Local session"],
+    "steps": [
+      {
+        "asks": { "kind": "sign_out", "sign_in": "<Sam's sign-in>" },
+        "answer": { "kind": "signed_out", "signs_in": { "kind": "by_host_link" } }
+      },
+      {
+        "asks": { "kind": "see_account", "sign_in": "<Sam's sign-in>" },
+        "answer": {
+          "kind": "account_shown",
+          "groups": [{ "id": "<Trial>", "name": "Trial" }, { "id": "<Book club>", "name": "Book club" }]
+        }
+      }
+    ]
+  }
+]

@@ -43,12 +43,7 @@ class RemoveMember(BySomeoneSignedIn):
 
 @dataclass(frozen=True)
 class Buy(BySomeoneSignedIn):
-    offer: int
-
-
-@dataclass(frozen=True)
-class CheckoutOpened:
-    address: str
+    offer: str
 
 
 @dataclass(frozen=True)
@@ -85,10 +80,16 @@ SIGN_IN = Ask("/sign-in", SignIn, AccountShown | SignedOut)
 BECOME_A_MEMBER = Ask("/groups/join", BecomeAMember, BecameAMember | MembershipRefused | SignedOut)
 SAY_WHOSE_VOICE = Ask("/voices/whose", SayWhoseVoice, AccountShown | SignedOut)
 REMOVE_MEMBER = Ask("/groups/remove", RemoveMember, AccountShown | SignedOut)
-BUY = Ask("/buy", Buy, CheckoutOpened | SignedOut)
 REFUND = Ask("/refund", Refund, AccountShown | RefundableChanged | EndSessionFirst | SignedOut)
 DELETE_ACCOUNT = Ask("/account/delete", DeleteAccount, EndSessionFirst | SignedOut)
 SEE_RECEIPT = Ask("/sessions/receipt", SeeReceipt, Receipt | NoReceiptYet)
+
+BUY_PATH = "/buy"
+PAID = "/buying/#paid"
+NOT_PAID = "/buying/#not-paid"
+SIGNED_OUT = "/buying/#signed-out"
+NOT_FOR_SALE = "/buying/#not-for-sale"
+STRIPE_UNREACHED = "/buying/#stripe-unreached"
 
 ASKS: Sequence[Ask[Record, Record]] = tuple(
     named for named in [*vars(page_asks).values(), *globals().values()] if isinstance(named, Ask)

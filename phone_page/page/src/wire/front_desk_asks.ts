@@ -82,7 +82,7 @@ export interface Receipt {
   readonly credits_before: string;
   readonly credits_after: string;
   readonly out_of_credits: boolean;
-  readonly speech_models: SpeechModels | null;
+  readonly speech_models: SpeechModels;
   readonly input_cost: string;
   readonly output_cost: string;
 }
@@ -276,17 +276,6 @@ export interface RemoveMember {
   readonly group_may_go: boolean;
 }
 
-export interface Buy {
-  readonly kind: "buy";
-  readonly sign_in: SignInMark;
-  readonly offer: number;
-}
-
-export interface CheckoutOpened {
-  readonly kind: "checkout_opened";
-  readonly address: string;
-}
-
 export interface Refund {
   readonly kind: "refund";
   readonly sign_in: SignInMark;
@@ -323,7 +312,7 @@ const records: Records = {
   member: {"group": "whole number", "account": "whole number", "name": "text", "you": "yes or no"},
   voice_in_group: {"group": "whole number", "id": "text", "name": "text", "whose": {"words": ["yours", "someones", "nobodys"]}},
   money: {"credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "refund_days": "whole number", "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
-  receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no", "speech_models": {"orNone": {"records": ["speech_models"]}}, "input_cost": "text", "output_cost": "text"},
+  receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no", "speech_models": {"records": ["speech_models"]}, "input_cost": "text", "output_cost": "text"},
   speech_models: {"ctc": {"words": ["300M", "1B", "3B", "7B"]}, "llm": {"words": ["300M", "1B", "3B", "7B"]}},
   buy_offer: {"pays": "text", "gets": "text"},
   signed_out: {"signs_in": {"records": ["by_google", "by_host_link"]}},
@@ -356,8 +345,6 @@ const records: Records = {
   membership_refused: {"why": "text"},
   say_whose_voice: {"sign_in": "text", "group": "whole number", "voice": "text", "mine": "yes or no"},
   remove_member: {"sign_in": "text", "group": "whole number", "account": "whole number", "group_may_go": "yes or no"},
-  buy: {"sign_in": "text", "offer": "whole number"},
-  checkout_opened: {"address": "text"},
   refund: {"sign_in": "text", "amount": "text"},
   refundable_changed: {"account": {"records": ["account_shown"]}},
   end_session_first: {},
@@ -427,11 +414,6 @@ export const asks = {
     "asked": oneOf<RemoveMember>(records, ["remove_member"]),
     "answers": oneOf<AccountShown | SignedOut>(records, ["account_shown", "signed_out"]),
   },
-  "buy": {
-    "path": "/buy",
-    "asked": oneOf<Buy>(records, ["buy"]),
-    "answers": oneOf<CheckoutOpened | SignedOut>(records, ["checkout_opened", "signed_out"]),
-  },
   "refund": {
     "path": "/refund",
     "asked": oneOf<Refund>(records, ["refund"]),
@@ -447,6 +429,12 @@ export const asks = {
     "asked": oneOf<SeeReceipt>(records, ["see_receipt"]),
     "answers": oneOf<Receipt | NoReceiptYet>(records, ["receipt", "no_receipt_yet"]),
   },
+} as const;
+
+export const BUY_FORM = {
+  "path": "/buy",
+  "sign_in": "sign_in",
+  "offer": "offer",
 } as const;
 
 export const KEY_BYTES = 32;

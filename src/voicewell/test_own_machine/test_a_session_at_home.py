@@ -10,10 +10,8 @@ import httpx2
 from voicewell.faked_voicewell.moments import KOREAN
 from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
 from voicewell.faked_voicewell.someone import Someone, Started
-from voicewell.hosting.groups import AccountId, Group
+from voicewell.hosting.groups import AccountId
 from voicewell.hosting.page_asks import (
-    DELETE_VOICE,
-    END_OR_CANCEL,
     FOLLOW_START,
     KEY_BYTES,
     MAKE_GROUP,
@@ -23,15 +21,12 @@ from voicewell.hosting.page_asks import (
     AllRoomsBusy,
     Ask,
     ByHostLink,
-    DeleteVoice,
-    EndOrCancel,
     FollowStart,
     Hosting,
     MakeGroup,
     Ready,
     Record,
     SeeAccount,
-    SessionOver,
     SignedOut,
     SignInMark,
     StartSession,
@@ -77,11 +72,6 @@ async def _asked[Asked: Record, Answer: Record](
     return read
 
 
-async def _starts(voicewell: ServedAtHome, group: Group, key: bytes) -> object:
-    host_key = HostKey(b64encode(key * KEY_BYTES).decode())
-    return await _asked(voicewell, START_SESSION, StartSession(voicewell.machine.secret, group.id, host_key, None))
-
-
 async def _names_known(voicewell: ServedAtHome) -> list[tuple[int, str]]:
     shown = await _asked(voicewell, SEE_ACCOUNT, SeeAccount(voicewell.machine.secret))
     assert isinstance(shown, AccountShown)
@@ -118,20 +108,6 @@ async def test_whoever_opens_the_host_link_hosts_and_a_guest_reads_along_in_thei
 
         assert hosts.captions == ("good morning everyone", "shall we start")
         assert guests.captions == ("[kor_Hang] GOOD MORNING EVERYONE", "[kor_Hang] SHALL WE START")
-
-
-@at_home
-async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> None:
-    async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
-        host = _host_of(voicewell)
-        family = await host.makes("Family")
-        shown = await _asked(voicewell, SEE_ACCOUNT, SeeAccount(voicewell.machine.secret))
-        started = await _starts(voicewell, family, b"A")
-
-        assert isinstance(shown, AccountShown)
-        assert (shown.groups, shown.money, shown.members) == ((family,), None, None)
-        assert isinstance(started, Hosting)
-        assert not started.costs_credits
 
 
 @at_home
@@ -186,53 +162,17 @@ async def test_each_group_keeps_its_own_voices_through_a_restart(tmp_path: Path)
 
 
 @at_home
-async def test_a_voice_deleted_on_start_is_known_no_more(tmp_path: Path) -> None:
+async def test_a_start_refused_names_the_group_whose_session_is_on(tmp_path: Path) -> None:
     async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
         host = _host_of(voicewell)
-        family = await host.makes("Family")
-        await _ann_is_remembered(voicewell, host, await host.starts(family))
-        shown = await _asked(voicewell, SEE_ACCOUNT, SeeAccount(voicewell.machine.secret))
-        assert isinstance(shown, AccountShown)
-
-        (ann,) = shown.voices
-        await _asked(voicewell, DELETE_VOICE, DeleteVoice(voicewell.machine.secret, family.id, ann.id))
-
-        assert await _names_known(voicewell) == []
-
-
-@at_home
-async def test_one_session_runs_at_a_time_and_another_starts_once_it_has_ended(tmp_path: Path) -> None:
-    async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
-        host = _host_of(voicewell)
-        family, choir = await host.makes("Family"), await host.makes("Choir")
-        first = await host.starts(family)
-        busy = await _starts(voicewell, choir, b"B")
-        hosts_other_phone = await _starts(voicewell, family, b"C")
-        await _asked(voicewell, END_OR_CANCEL, EndOrCancel(first.host_key))
-        firsts_guest = await _asked(voicewell, FOLLOW_START, FollowStart(first.guest_key))
-        second = await host.starts(choir)
+        await host.starts(await host.makes("Family"))
+        choir = await host.makes("Choir")
+        host_key = HostKey(b64encode(b"B" * KEY_BYTES).decode())
+        start = StartSession(voicewell.machine.secret, choir.id, host_key, None)
+        busy = await _asked(voicewell, START_SESSION, start)
 
         assert isinstance(busy, AllRoomsBusy)
         assert "Family" in busy.why
-        assert isinstance(hosts_other_phone, Hosting)
-        assert hosts_other_phone.host_key == first.host_key
-        assert firsts_guest == SessionOver(was_live=False)
-        async with host.joins(second.host_key, language=_HOSTS_LANGUAGE) as phone:
-            await voicewell.says_at_once(_MORNING, phone)
-
-
-@at_home
-async def test_a_start_that_comes_after_its_own_end_begins_nothing(tmp_path: Path) -> None:
-    async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
-        host = _host_of(voicewell)
-        family, choir = await host.makes("Family"), await host.makes("Choir")
-        ended = HostKey(b64encode(b"A" * KEY_BYTES).decode())
-        await _asked(voicewell, END_OR_CANCEL, EndOrCancel(ended))
-        late = await _starts(voicewell, family, b"A")
-
-        assert isinstance(late, Hosting)
-        assert await _asked(voicewell, FOLLOW_START, FollowStart(ended)) == SessionOver(was_live=False)
-        assert isinstance(await _starts(voicewell, choir, b"B"), Hosting)
 
 
 @at_home

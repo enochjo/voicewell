@@ -15,6 +15,9 @@ class FakeTranslator:
     async def made_ready(self) -> NoAnswer | None:
         return None
 
+    async def let_go(self) -> None:
+        pass
+
     async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None:
         schema = json.dumps(schema_of(asked.form))
         (answer,) = (answer for field, answer in self._answers.items() if f'"{field}"' in schema)

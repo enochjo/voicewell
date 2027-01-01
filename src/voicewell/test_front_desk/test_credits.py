@@ -1,8 +1,5 @@
 import json
-import sqlite3
-from collections.abc import Mapping
-from contextlib import closing
-from dataclasses import asdict, replace
+from dataclasses import replace
 
 import httpx2
 import pytest
@@ -22,7 +19,6 @@ from voicewell.test_front_desk.evening import (
     FIRST,
     SECOND,
     Voicewell,
-    a_receipt,
     amounts,
     at,
     buys,
@@ -58,7 +54,7 @@ async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_
     address = await page.opens_checkout(1)
     assert [cents for _account, cents in v.stripe.checkouts.values()] == [1000]
     for no_offer in (4, -1):
-        assert await page.is_refused(asks.BUY, asks.Buy(page.sign_in, no_offer))
+        assert await page.opens_checkout(no_offer) == asks.NOT_FOR_SALE
     assert len(v.stripe.checkouts) == 1
 
     called = v.stripe.pay(address, fee_cents=74)
@@ -75,10 +71,22 @@ async def test_while_stripe_takes_test_cards_only_the_owner_may_buy(v: Voicewell
     stranger, owner = await v.signed_in("Sam"), await v.signed_in("Owner")
 
     assert money_in(await stranger.account()).buy_offers == ()
-    assert await stranger.is_refused(asks.BUY, asks.Buy(stranger.sign_in, 1))
+    assert await stranger.opens_checkout(1) == asks.NOT_FOR_SALE
     assert v.stripe.checkouts == {}
     assert [offer.pays for offer in money_in(await owner.account()).buy_offers] == ["$5", "$10", "$20", "$50"]
-    await owner.opens_checkout(1)
+    assert await owner.opens_checkout(1) in v.stripe.checkouts
+
+
+@on_an_evening
+async def test_the_tab_opened_to_buy_says_when_they_are_signed_out_or_stripe_cant_be_reached(v: Voicewell) -> None:
+    page = await v.signed_in("Sam")
+    v.stripe.goes_out_of_reach()
+    assert await page.opens_checkout(1) == asks.STRIPE_UNREACHED
+    v.stripe.answers_again()
+    assert await page.opens_checkout(1) in v.stripe.checkouts
+
+    await page.ask(page_asks.SIGN_OUT, page_asks.SignOut(page.sign_in))
+    assert await page.opens_checkout(1) == asks.SIGNED_OUT
 
 
 @on_an_evening
@@ -193,72 +201,6 @@ async def test_what_the_tokens_cost_adds_up_to_the_translation(v: Voicewell) -> 
 
     (receipt,) = money_in(await host.account()).receipts
     assert (receipt.input_cost, receipt.output_cost, receipt.translation_cost) == ("$0.02", "$0.02", "$0.04")
-
-
-@pytest.mark.parametrize(
-    ("added_later", "models"),
-    [
-        ({}, None),
-        ({"speech_models": None}, None),
-        ({"speech_models": {"kind": "speech_models", "ctc": "7B", "llm": "3B"}}, {"ctc": "7B", "llm": "3B"}),
-        ({"speech_models": None, "input_cost": "", "output_cost": ""}, None),
-    ],
-    ids=["before the Sizes", "with no Sizes", "with Sizes", "with token costs left empty"],
-)
-@on_an_evening
-async def test_a_receipt_an_older_front_desk_saved_still_shows_the_same(
-    v: Voicewell, added_later: Mapping[str, object], models: Mapping[str, str] | None
-) -> None:
-    host = await v.host()
-    await host.starts(FIRST)
-    await v.until(5)
-    v.sessions[0].ends()
-    await v.until(6)
-    saved = {
-        "kind": "receipt",
-        "group": "Book club",
-        "started_at": "2026-01-01T00:00:00.000+00:00",
-        "ended_at": "2026-01-01T01:11:30.000+00:00",
-        "graphics_card": "RTX A5000",
-        "hourly_price": "$0.58",
-        "start_up_minutes": 2,
-        "start_up_cost": "$0.02",
-        "session_minutes": 70,
-        "session_cost": "$0.68",
-        "translator": "Haiku 5.5",
-        "input_tokens": 240_000,
-        "input_price": "$0.10",
-        "output_tokens": 22_000,
-        "output_price": "$0.50",
-        "translation_cost": "$0.04",
-        "total": "$0.74",
-        "credits_before": "$0.70",
-        "credits_after": "-$0.04",
-        "out_of_credits": True,
-    }
-    with closing(sqlite3.connect(v.outside.disk / "front_desk.sqlite3", isolation_level=None)) as disk:
-        disk.execute("UPDATE tabs SET kept = ?", (json.dumps({**saved, **added_later}),))
-
-    receipt = a_receipt(
-        at(71, seconds=30),
-        hourly_price="$0.58",
-        start_up_minutes=2,
-        start_up_cost="$0.02",
-        session_minutes=70,
-        session_cost="$0.68",
-        input_tokens=240_000,
-        output_tokens=22_000,
-        input_cost="$0.02",
-        output_cost="$0.02",
-        translation_cost="$0.04",
-        total="$0.74",
-        credits_before="$0.70",
-        credits_after="-$0.04",
-        out_of_credits=True,
-        speech_models=models,
-    )
-    assert await host.receipt(FIRST) == receipt
-    assert [asdict(each) for each in money_in(await host.account()).receipts] == [receipt]
 
 
 @on_an_evening
