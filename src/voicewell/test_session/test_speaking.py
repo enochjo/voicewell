@@ -316,6 +316,17 @@ class TestOnAMachineThatFellBehind:
 
             assert host.screen.bubbles[0].heard == "one two three four five six seven eight"
 
+    @played
+    async def test_words_still_show_as_they_are_said_while_earlier_ones_wait_to_be_settled(self) -> None:
+        script = [Said("Ann", 1.0, "one two three", EVERY_PHONE), Said("Ann", 4.0, "red green blue white", EVERY_PHONE)]
+        listener = FakeListener(script)
+        listener.has_time_to_settle = asyncio.Semaphore(0)
+        async with a_session(listener) as session:
+            host = await the_host_hearing(session, script, seconds=5.9)
+
+            heard = " ".join(bubble.heard or "" for bubble in host.screen.bubbles)
+            assert heard.startswith("one two three red green")
+
 
 def sound_held() -> int:
     gc.collect()

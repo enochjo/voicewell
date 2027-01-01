@@ -146,6 +146,7 @@ interfaces = [
     "voicewell.**.command",
     "voicewell.**.main",
     "voicewell.front_desk.website.asks",
+    "voicewell.session.hearing.recordings",
     "voicewell.session.ids",
     "voicewell.session.messages",
     "voicewell.session.listener.speech_models.apple",
