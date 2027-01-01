@@ -4,7 +4,7 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Look
 
-★ **Proximity: space shows what belongs together.** The gap between groups is a clear step larger than the gap inside one (Williams, *The Non-Designer's Design Book*, "Proximity"; Refactoring UI, "Layout and spacing": start with too much white space). Inside a group it is 4 to 8 px, or 12 between words and the control they explain, and between groups 20 to 28. Where one box holds two jobs, a hairline parts them. Bubbles, the Menu, the naming card and small phones have less room, so their gaps are smaller.
+★ **Proximity: space shows what belongs together.** The gap between groups is a clear step larger than the gap inside one (Williams, *The Non-Designer's Design Book*, "Proximity"; Refactoring UI, "Layout and spacing": start with too much white space). Inside a group it is 4 to 8 px, or 12 to 16 between words and the control they explain, and between groups about 20 to 28. Where one box holds two jobs, a hairline parts them. Bubbles, the Menu, the naming card and small phones have less room, so their gaps are smaller.
 
 ★ **White space: the more something matters, the more space it has around it** (Refactoring UI, "Layout and spacing"; Tschichold, *The New Typography*). Empty space is left empty, not filled because it is there.
 
@@ -18,7 +18,7 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Hierarchy and type
 
-★ **Visual hierarchy: one thing comes first** (Refactoring UI, "Hierarchy is everything"; Nielsen Norman Group, "5 Principles of Visual Design in UX"). Each screen has one focal point, its large title if it has one, and at most one primary action, a filled blue button. In a session, the focal point is the QR code until people talk, and then the newest Bubble. Everything else is plainly secondary, or tertiary in grey. What is inside a row or panel never outshines its title. While the Account is open, or a Group is being named, the page shows nothing else of Start. To make something stand out, first quiet what competes with it. The squint test checks this: in a blurred picture, the focal point is still seen first (Nielsen Norman Group, "Squint Test").
+★ **Visual hierarchy: one thing comes first** (Refactoring UI, "Hierarchy is everything"; Nielsen Norman Group, "5 Principles of Visual Design in UX"). Each screen has one focal point, its large title if it has one, and at most one primary action, a filled blue button. In a session, the focal point is the QR code until people talk, and then the newest Bubble. Everything else is plainly secondary, or tertiary in grey. What is inside a row or panel never outshines its title. While the Account is open, or a Group is being named, the page shows nothing else of Start but the message that the last session is still ending. To make something stand out, first quiet what competes with it. The squint test checks this: in a blurred picture, the focal point is still seen first (Nielsen Norman Group, "Squint Test").
 
 ★ **Type scale: every text has one of five text styles** (Bringhurst, *The Elements of Typographic Style*, "Harmony and Counterpoint"; Refactoring UI, "Designing text"). They are named as Apple names its own. On a phone at its usual text size, they are large title 38 px, title 20, body 17, subheadline 15 and footnote 13. A small phone's large title is smaller. The Privacy page's title and the receipt have their own sizes.
 
@@ -26,7 +26,7 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 **Typeface: there is one, the phone's own** (Apple, Human Interface Guidelines, "Typography": minimize the number of typefaces). Only the receipt has another, to look printed.
 
-**Emphasis: bold is for what matters, and italics for an aside** (Lidwell, Holden and Butler, *Universal Principles of Design*, "Highlighting"; Butterick, *Practical Typography*, "Bold or italic"). There are two weights, regular and bold. Bold marks titles, speakers' names, buttons, the chosen option and totals. Italics mark only Voicewell's own asides, never what people said. Nothing is both. Only a link among other words is underlined.
+**Emphasis: bold is for what matters, and italics for an aside** (Lidwell, Holden and Butler, *Universal Principles of Design*, "Highlighting"; Butterick, *Practical Typography*, "Bold or italic"). There are two weights, regular and bold. Bold marks titles, speakers' names, buttons, the chosen option and totals. Two kinds of button are quieter, with regular words: the Account's, and a choice that isn't chosen, such as another Group. Italics mark only Voicewell's own asides, never what people said. Nothing is both. Only a link among other words is underlined.
 
 ## Meaning
 
