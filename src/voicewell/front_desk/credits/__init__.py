@@ -126,7 +126,7 @@ class Credits:
         with self._database.changing():
             if self._tabs.any_open(account):
                 return "still_hosting"
-            if str(self._ledger.refundable(account)) != amount:
+            if self._ledger.refundable(account) != Cents.typed(amount):
                 return "refundable_changed"
             self._take_to_refund(account)
             return "refunded"
