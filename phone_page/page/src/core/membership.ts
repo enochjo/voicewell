@@ -1,8 +1,7 @@
 import type { AnswerHandlers } from "./answers_wanted";
 import { type AnswerTo, asking, UNREACHED } from "./front_desk";
 import type { MembershipHappening } from "./happening";
-import { type PageHeld, pageIn, placeIn } from "./held";
-import type { Membership, Place } from "./place";
+import type { Membership, Place, PlaceOf } from "./place";
 import type { GoogleButtonShown, SignInState } from "./sign_in";
 import { assertShowing, type Handlers, type Step } from "./step";
 
@@ -54,9 +53,7 @@ export interface MembershipShown {
   readonly button: MembershipButton | null;
 }
 
-export function membershipShown(page: PageHeld): MembershipShown | null {
-  const { membership } = placeIn(page, "in_session");
-  const { signIn } = pageIn(page);
+export function membershipShown({ membership }: PlaceOf<"in_session">, signIn: SignInState): MembershipShown | null {
   return membership === null || !hasMembers(signIn)
     ? null
     : { offer: OFFER, note: noteOn(membership), button: buttonFor(membership, signIn) };

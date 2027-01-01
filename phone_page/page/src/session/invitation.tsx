@@ -1,7 +1,6 @@
 import { memo, useRef } from "react";
 import { encode } from "uqr";
-import type { PageHeld } from "../core/held";
-import { inviteShown } from "../core/invitation";
+import { type InviteShown, inviteShown } from "../core/invitation";
 import { useChanged } from "../look/hooks/changed";
 import { timed } from "../look/motion";
 import { QuietButton } from "../parts/parts";
@@ -12,14 +11,15 @@ import { StartUp } from "./start_up";
 import "./invitation.css";
 
 export function Invitation() {
-  const { world, page } = usePage();
-  if (!inviteShown(page, world.opening.address).stands) {
+  const { page } = usePage();
+  const invite = inviteShown(page);
+  if (!invite.stands) {
     return null;
   }
   return (
     <div {...markedAs("invitation")}>
       <VoicewellsBubble rises={false}>
-        <InviteLink page={page} />
+        <InviteLink invite={invite} />
         <StartUp />
       </VoicewellsBubble>
     </div>
@@ -28,9 +28,8 @@ export function Invitation() {
 
 const GREYS = timed("--motion-over", "--ease-gently");
 
-export function InviteLink({ page }: { readonly page: PageHeld }) {
-  const { happened, world } = usePage();
-  const { link, over, sends, copyLabel } = inviteShown(page, world.opening.address);
+export function InviteLink({ invite: { link, over, sends, copyLabel } }: { readonly invite: InviteShown }) {
+  const { happened } = usePage();
   const drawn = useRef<HTMLDivElement>(null);
   useChanged(drawn, { look: "opacity", ...GREYS, there: null }, over);
   const tapped = (kind: "share_link_tapped" | "copy_link_tapped") =>

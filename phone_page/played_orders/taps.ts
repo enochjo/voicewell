@@ -6,9 +6,9 @@ import { inviteShown } from "../page/src/core/invitation";
 import { pageShown } from "../page/src/core/joining";
 import { languagesShown } from "../page/src/core/languages";
 import { membersShown } from "../page/src/core/members";
-import { membershipShown } from "../page/src/core/membership";
-import { menuShown } from "../page/src/core/menu";
-import type { AccountRow, MenuRow, StartOpen } from "../page/src/core/place";
+import type { MembershipShown } from "../page/src/core/membership";
+import { type MenuRowShown, menuShown } from "../page/src/core/menu";
+import type { AccountRow, StartOpen } from "../page/src/core/place";
 import { rememberedShown } from "../page/src/core/remembered";
 import type { RemovalShown } from "../page/src/core/removal";
 import { sessionShown } from "../page/src/core/session";
@@ -27,7 +27,6 @@ export interface Tap {
 
 export interface TappedOn {
   readonly page: PageHeld;
-  readonly address: string;
   readonly newKey: HostKey;
   readonly now: number;
 }
@@ -225,8 +224,6 @@ const deletionTaps = ({ ready, whichIsYou }: DeletionShown): readonly Tap[] =>
       ]
     : [];
 
-export const buysCredits = (page: PageHeld): boolean => (accountShown(page)?.money?.buying ?? null) !== null;
-
 function sessionTaps(on: TappedOn): readonly Tap[] {
   const { naming, covered, conversation, voicesNameable, problems, ended } = sessionShown(on.page);
   const veil = tap("beside what is open", { kind: "veil_tapped" });
@@ -270,8 +267,8 @@ const startUpTaps: TapsOn = ({ page, now }) => {
   }
 };
 
-const inviteTaps: TapsOn = ({ page, address }) => {
-  const { stands, sends } = inviteShown(page, address);
+const inviteTaps: TapsOn = ({ page }) => {
+  const { stands, sends } = inviteShown(page);
   return stands && sends !== null
     ? [
         tap("Share link", { kind: "share_link_tapped", link: sends }),
@@ -286,32 +283,40 @@ function menuTaps(on: TappedOn): readonly Tap[] {
     return [];
   }
   const tab = tap(menu.out ? "the Menu's tab, to shut it" : "the Menu's tab", { kind: "menu_pulled", out: !menu.out });
-  const rows = menu.rows.flat().filter(({ name }) => name !== "credits" || buysCredits(on.page));
+  const rows = menu.rows.flat();
   const open = rows.find(({ name }) => name === menu.open);
   return menu.out
     ? [
         tab,
-        ...rows.map(({ name, tapped }) => tap(`the Menu's row ${name}`, tapped)),
-        ...(open === undefined ? [] : IN_MENU[open.name](on)),
+        ...rows.flatMap(({ name, tapped }) => (tapped === null ? [] : [tap(`the Menu's row ${name}`, tapped)])),
+        ...(open === undefined ? [] : menuRowTaps(open, on)),
       ]
     : [tab];
 }
 
-const IN_MENU: Readonly<Record<MenuRow, TapsOn>> = {
-  language: languageTaps,
-  mic: () => [],
-  invite: inviteTaps,
-  credits: () => [],
-  end: () => [tap("End for everyone", { kind: "end_confirmed" })],
-  member: ({ page }) => {
-    const button = membershipShown(page)?.button ?? null;
-    switch (button?.kind) {
-      case undefined:
-        return [];
-      case "google":
-        return googleTaps(button);
-      case "become_a_member":
-        return when(button.ready, tap("Become a Member", { kind: "become_member_tapped" }));
-    }
-  },
-};
+function menuRowTaps(row: MenuRowShown, on: TappedOn): readonly Tap[] {
+  switch (row.name) {
+    case "language":
+      return languageTaps(on);
+    case "invite":
+      return inviteTaps(on);
+    case "end":
+      return [tap("End for everyone", { kind: "end_confirmed" })];
+    case "member":
+      return memberTaps(row.membership);
+    case "mic":
+    case "credits":
+      return [];
+  }
+}
+
+function memberTaps({ button }: MembershipShown): readonly Tap[] {
+  switch (button?.kind) {
+    case undefined:
+      return [];
+    case "google":
+      return googleTaps(button);
+    case "become_a_member":
+      return when(button.ready, tap("Become a Member", { kind: "become_member_tapped" }));
+  }
+}

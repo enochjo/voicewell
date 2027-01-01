@@ -1,6 +1,6 @@
 import { moneyShown } from "./account";
 import type { Happening } from "./happening";
-import { menuOf } from "./menu";
+import { hasMenu } from "./menu";
 import type { PlaceOf } from "./place";
 import type { SignInState } from "./sign_in";
 
@@ -24,7 +24,7 @@ export function problemsShown(place: PlaceOf<"in_session">, signIn: SignInState)
     button:
       (moneyShown(signIn)?.buying ?? null) === null
         ? null
-        : { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
+        : { label: "Buy Credits", tapped: hasMenu(place) ? { kind: "buy_credits_tapped" } : null },
   };
   return [...(creditsLow ? [low] : []), ...(recorder.kind === "off" ? [MIC_OFF] : [])];
 }

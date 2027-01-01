@@ -53,7 +53,7 @@ function carriedBy({ pageAddress, name }: { readonly pageAddress: string; readon
   return new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(name);
 }
 
-interface InviteShown {
+export interface InviteShown {
   readonly stands: boolean;
   readonly link: string | null;
   readonly over: boolean;
@@ -61,10 +61,10 @@ interface InviteShown {
   readonly copyLabel: string;
 }
 
-export function inviteShown(page: PageHeld, pageAddress: string): InviteShown {
-  const { place } = pageIn(page);
+export function inviteShown(page: PageHeld): InviteShown {
+  const { address, place } = pageIn(page);
   const guestKey = guestKeyKnown(place);
-  const link = guestKey === null ? null : linkWith({ guestKey, pageAddress });
+  const link = guestKey === null ? null : linkWith({ guestKey, pageAddress: address });
   const over = place.kind === "session_ended";
   return {
     stands: guestKey !== null || startWaitedOn(place),

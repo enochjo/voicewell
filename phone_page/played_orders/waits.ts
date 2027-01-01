@@ -2,13 +2,12 @@ import { accountShown } from "../page/src/core/account";
 import { endedShown } from "../page/src/core/ending";
 import type { PageHeld } from "../page/src/core/held";
 import { pageShown } from "../page/src/core/joining";
-import { membershipShown } from "../page/src/core/membership";
 import { sessionShown } from "../page/src/core/session";
 import { speechModelsShown } from "../page/src/core/speech_models";
 import { newGroupShown, openShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
 import { pageAfter } from "../page/src/core/whole_page";
-import { inSeoul } from "../played_page";
+import { inSeoul, memberOn } from "../played_page";
 import { hasGroup, languageShownOn, removalsOn } from "./taps";
 
 export function waitsFor(page: PageHeld): string | null {
@@ -47,11 +46,11 @@ function sessionWaitsFor(page: PageHeld): string | null {
   if (startUpShown(page, 0)?.kind === "filling") {
     return "the session to start";
   }
-  const { ended, problems } = sessionShown(page);
+  const { ended } = sessionShown(page);
   if (ended) {
     const receipt = endedShown(page, true, inSeoul).receipt;
     return receipt === null || receipt.stage === "come" ? null : "a Receipt";
   }
-  const button = problems === null ? null : (membershipShown(page)?.button ?? null);
+  const button = memberOn(page)?.button ?? null;
   return button?.kind === "become_a_member" && !button.ready && accountShown(page) !== null ? "Become a Member" : null;
 }

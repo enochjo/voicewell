@@ -1,5 +1,6 @@
 import type { Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
+import { languagesShown } from "../core/languages";
 import { LanguageIcon } from "../parts/icons";
 import { LanguageChoices } from "../parts/parts";
 import { type TappableRow, UnderWords } from "../parts/rows";
@@ -21,7 +22,7 @@ export function languageRow({
     end: speaks,
     opens: (
       <UnderWords>
-        <LanguageChoices page={page} />
+        <LanguageChoices languages={languagesShown(page)} />
       </UnderWords>
     ),
     tapped,

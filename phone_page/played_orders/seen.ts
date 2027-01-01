@@ -5,7 +5,6 @@ import type { PageHeld } from "../page/src/core/held";
 import { pageShown } from "../page/src/core/joining";
 import { languagesShown } from "../page/src/core/languages";
 import { membersShown } from "../page/src/core/members";
-import { membershipShown } from "../page/src/core/membership";
 import { menuShown } from "../page/src/core/menu";
 import { sessionShown } from "../page/src/core/session";
 import { speechModelsShown } from "../page/src/core/speech_models";
@@ -38,7 +37,6 @@ export function seenOn(page: PageHeld): string {
         startUpShown(page, 0),
         menuShown(page),
         inviteOn(page).copyLabel,
-        menuShown(page) === null ? null : membershipShown(page),
         accountShown(page),
         sessionShown(page).ended ? endedShown(page, true, inSeoul) : null,
       ]);

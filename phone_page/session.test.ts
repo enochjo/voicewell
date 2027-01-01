@@ -128,6 +128,22 @@ describe("Low Credits", () => {
     expect(menuShown(isOut)?.rows).toEqual([offering("language", "mic", "invite"), offering("end")]);
   });
 
+  test("the Menu always says a Host's Credits, and opens them only for one who may buy more", () => {
+    const creditsOn = (page: PageHeld) =>
+      menuShown(page)
+        ?.rows.flat()
+        .find(({ name }) => name === "credits");
+    const mayNotBuy = hostRecording().page;
+    const mayBuy = pageAfter(mayNotBuy, answered(seeAccount, samsAccount({ buy_offers }))).page;
+
+    expect(creditsOn(mayNotBuy)).toMatchObject({ credits: "$5.25", tapped: null });
+    expect(creditsOn(mayBuy)).toMatchObject({
+      credits: "$5.25",
+      tapped: { kind: "menu_row_tapped", row: "credits" },
+      buying: { offers: buy_offers },
+    });
+  });
+
   test("the Host's page says so while they are low, and Buy Credits opens them", () => {
     const hosting = told(hostRecording().page, [{ kind: "hosts_credits", low: true }]).page;
     const low = pageAfter(hosting, answered(seeAccount, samsAccount({ buy_offers }))).page;

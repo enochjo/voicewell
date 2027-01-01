@@ -59,7 +59,7 @@ export function languageShown(page: PageHeld): LanguageCode | null {
   return pageIn(page).place.speaks;
 }
 
-interface LanguageShown {
+export interface LanguageShown {
   readonly code: LanguageCode;
   readonly name: string;
   readonly chosen: boolean;
@@ -70,6 +70,6 @@ export function languagesShown(page: PageHeld): readonly LanguageShown[] {
   return READABLE.map((code) => ({ code, name: nameOf(code), chosen: code === speaks }));
 }
 
-export function nameOf(code: LanguageCode): string {
+function nameOf(code: LanguageCode): string {
   return targetLanguages[code];
 }

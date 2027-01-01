@@ -1,6 +1,5 @@
 import { type ReactNode, type Ref, useCallback, useRef } from "react";
-import type { PageHeld } from "../core/held";
-import { languagesShown } from "../core/languages";
+import type { LanguageShown } from "../core/languages";
 import type { GoogleButtonShown } from "../core/sign_in";
 import { useChanged } from "../look/hooks/changed";
 import { TURNS } from "../look/motion";
@@ -101,11 +100,11 @@ function Choice({
   );
 }
 
-export function LanguageChoices({ page }: { readonly page: PageHeld }) {
+export function LanguageChoices({ languages }: { readonly languages: readonly LanguageShown[] }) {
   const { happened } = usePage();
   return (
     <Choices>
-      {languagesShown(page).map(({ code, name, chosen }) => (
+      {languages.map(({ code, name, chosen }) => (
         <Choice
           key={code}
           is={chosen ? "chosen" : "another"}
