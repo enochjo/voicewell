@@ -126,8 +126,9 @@ function wrongAfter(phone: FollowedPhone, by: Act["by"]): string | null {
     return null;
   }
   const wrongNow = by === "anyone else" ? phone.wrongForTheReader() : null;
+  const wrongStill = by === "time" ? phone.wrongOnceStill() : null;
   phone.readsOn();
-  return wrongNow ?? (by === "time" && !phone.is.underAFinger ? phone.wrongOnceStill() : null);
+  return wrongNow ?? wrongStill;
 }
 
 function played(seed: number) {

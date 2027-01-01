@@ -118,9 +118,9 @@ export class FollowedPhone {
 
   readerScrolls(by: number): void {
     this.#glidesTo = null;
-    const goesUp = by < 0 && this.#scrolledTo > 0;
-    this.#becomes({ mayBeTheReaders: true, askedForLatest: this.is.askedForLatest && !goesUp });
+    const was = this.#from;
     this.scrolls(by);
+    this.#becomes({ mayBeTheReaders: true, askedForLatest: this.is.askedForLatest && this.#from >= was });
   }
 
   tapsLatest(): void {
@@ -187,6 +187,10 @@ export class FollowedPhone {
   }
 
   wrongOnceStill(): string | null {
+    if (this.is.underAFinger) {
+      const isPulledAway = this.#reads.length > 0 && !this.isPaused;
+      return isPulledAway ? "the page left the reader's place under a resting finger" : null;
+    }
     if (this.#waits.size > 0 || this.#glidesTo !== null) {
       return null;
     }
