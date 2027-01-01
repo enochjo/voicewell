@@ -45,7 +45,6 @@ export class PlayedFrontDesk {
   #marksGiven = 1;
   #refundable = 5;
   #refunded = 0;
-  #answersGiven = 0;
 
   readonly #ways: Ways = {
     see_account: ({ sign_in }) =>
@@ -185,7 +184,6 @@ export class PlayedFrontDesk {
 
   #shown(mark: SignInMark): AccountShown {
     const { theirs: groups, members, voices } = this.#groups;
-    this.#answersGiven += 1;
     const shown = samsAccount({
       sign_in: mark,
       groups,
@@ -195,7 +193,6 @@ export class PlayedFrontDesk {
       refunded: dollars(this.#refunded),
       receipts: this.#refunded === 0 ? [] : [aReceipt],
       buy_offers: [{ kind: "buy_offer", pays: "$10", gets: "$8" }],
-      as_of: this.#answersGiven,
     });
     return this.#isOwnMachine ? { ...shown, money: null } : shown;
   }

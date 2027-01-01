@@ -105,10 +105,7 @@ async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first
         None,
         "$12.47",
     )
-    again = await host.refunds()
-    assert isinstance(again, page_asks.AccountShown)
-    assert again.as_of > refunded.as_of
-    assert money_in(again) == money_in(refunded)
+    assert await host.refunds() == refunded
     await v.passes(minutes=61)
     assert v.stripe.refunds == {"pi_2": [410], "pi_1": [837]}
 

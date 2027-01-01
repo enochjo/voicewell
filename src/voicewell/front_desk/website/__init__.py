@@ -222,7 +222,6 @@ class Website:
                 money.buy_offers if self._may_buy(account, money) else (),
                 money.buy_terms,
             ),
-            money.as_of.timestamp(),
         )
 
     def _may_buy(self, account: Account, money: Statement) -> bool:

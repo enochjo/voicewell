@@ -334,7 +334,6 @@ export function samsAccount(standing: Partial<Standing> = {}): AccountShown {
       buy_offers: buy_offers ?? [],
       buy_terms: buy_terms ?? "",
     },
-    as_of: 0,
     ...rest,
   };
 }

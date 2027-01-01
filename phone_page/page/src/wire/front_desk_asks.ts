@@ -18,7 +18,6 @@ export interface AccountShown {
   readonly members: readonly Member[] | null;
   readonly voices: readonly VoiceInGroup[];
   readonly money: Money | null;
-  readonly as_of: number;
 }
 
 export interface Group {
@@ -313,7 +312,7 @@ export interface NoReceiptYet {
 
 const records: Records = {
   see_account: {"sign_in": {"orNone": "text"}},
-  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"orNone": {"list": {"records": ["member"]}}}, "voices": {"list": {"records": ["voice_in_group"]}}, "money": {"orNone": {"records": ["money"]}}, "as_of": "number"},
+  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"orNone": {"list": {"records": ["member"]}}}, "voices": {"list": {"records": ["voice_in_group"]}}, "money": {"orNone": {"records": ["money"]}}},
   group: {"id": "whole number", "name": "text"},
   member: {"group": "whole number", "account": "whole number", "name": "text", "you": "yes or no"},
   voice_in_group: {"group": "whole number", "id": "text", "name": "text", "whose": {"words": ["yours", "someones", "nobodys"]}},

@@ -138,6 +138,7 @@ class Website:
         mark = asked.sign_in
         if mark is None or not self._is_the_hosts(mark):
             return _SIGNED_OUT
+        self._sessions.host_is_here()
         return self._shown()
 
     async def _sign_out(self, _asked: SignOut) -> SignedOut:
@@ -181,5 +182,4 @@ class Website:
             members=None,
             voices=self._groups.voices_known_to(_THE_HOST),
             money=None,
-            as_of=self._sessions.host_is_here().timestamp(),
         )
