@@ -333,14 +333,14 @@ class TestRentingAGpu:
 
         assert [gpu.name for gpu in bench.runpod.gpus] == [name]
 
-    @pytest.mark.parametrize("away", ["the Home shelf", "RunPod"])
-    def test_with_the_home_shelf_or_runpod_out_of_reach_the_owner_is_told_and_nothing_is_rented(
+    @pytest.mark.parametrize("away", ["Home shelf", "RunPod"])
+    def test_with_the_home_shelf_or_runpod_out_of_reach_the_owner_is_told_which_and_nothing_is_rented(
         self, bench: Bench, away: str
     ) -> None:
-        bench.shelf.unreachable = away == "the Home shelf"
+        bench.shelf.unreachable = away == "Home shelf"
         bench.runpod.meets(lambda _ask: Trouble.NOT_REACHED if away == "RunPod" else None)
 
-        with pytest.raises(Stopped, match="No GPU was rented"):
+        with pytest.raises(Stopped, match=away):
             bench.runs("make-on-gpu", bench.script())
 
         assert bench.runpod.gpus == []

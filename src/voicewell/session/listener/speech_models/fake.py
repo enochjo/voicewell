@@ -5,10 +5,10 @@ from dataclasses import dataclass, field, replace
 import torch
 
 from voicewell.session.listener.speech_models import Letters, Read
-from voicewell.shared.languages import SPEAKABLE, LanguageCode
+from voicewell.shared.languages import SPEAKABLE, SpokenLanguage
 
 _SILENCE, _ENDS = 0, 1
-_ASKS: Mapping[LanguageCode, int] = {language: _ENDS + place for place, language in enumerate(SPEAKABLE, start=1)}
+_ASKS: Mapping[SpokenLanguage, int] = {language: _ENDS + place for place, language in enumerate(SPEAKABLE, start=1)}
 _SURE = 20.0
 _RATHER_SILENCE = 1.0
 
@@ -20,7 +20,7 @@ class Drafted:
 
 
 class FakeSpeechModels:
-    def __init__(self, *drafted: Drafted, llm_hears: Mapping[LanguageCode, str]) -> None:
+    def __init__(self, *drafted: Drafted, llm_hears: Mapping[SpokenLanguage, str]) -> None:
         said = "".join([*(each.words + "".join(each.less_sure_of) for each in drafted), *llm_hears.values(), " "])
         self._tokens = ["<s>", "</s>", *(f"<{language}>" for language in SPEAKABLE), *sorted(set(said))]
         self._drafted = drafted
