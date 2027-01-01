@@ -36,7 +36,9 @@ function Page({ held }: { readonly held: PageHeld }) {
   switch (shown.kind) {
     case "unanswered":
       return (
-        <SentencePlace corner={null} instead={null} sentence={null} line={shown.line} button={null} folds={FOLDS} />
+        <SentencePlace corner={null} instead={null} sentence={null} line={shown.line} button={null} folds={FOLDS}>
+          <h1 className="said-aloud">Opening the session</h1>
+        </SentencePlace>
       );
     case "invited":
       return <Invited shown={shown.invited} />;
