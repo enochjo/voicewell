@@ -85,3 +85,16 @@ export const SILENT_AFTER_SECONDS = 3;
 export const UNREACHED = "Voicewell couldn't be reached. Please try again.";
 
 export const STILL_UNREACHED = "Voicewell can't be reached. Trying again.";
+
+export type AskFailed = "hosting" | "unreached";
+
+export function whyFailed(failed: AskFailed | null): string | null {
+  switch (failed) {
+    case null:
+      return null;
+    case "hosting":
+      return "End your session first. If it has just ended, try again in a minute.";
+    case "unreached":
+      return UNREACHED;
+  }
+}

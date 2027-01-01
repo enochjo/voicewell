@@ -40,7 +40,7 @@ export type StartHappening =
   | { readonly kind: "cards_tapped" }
   | GroupChosen;
 
-export type RemovalHappening =
+type RemovalHappening =
   | { readonly kind: "removal_tapped"; readonly of: Removable }
   | { readonly kind: "elsewhere_tapped" };
 
@@ -96,16 +96,19 @@ export type SignInHappening =
   | { readonly kind: "google_again_tapped" }
   | { readonly kind: "google_signed_in"; readonly idToken: string }
   | { readonly kind: "sign_out_tapped" }
-  | RemovalHappening
-  | AccountHappening;
+  | AccountAskHappening
+  | AccountChoiceHappening;
 
-export type AccountHappening =
+export type AccountAskHappening =
+  | RemovalHappening
   | { readonly kind: "buy_tapped"; readonly offer: number }
   | { readonly kind: "delete_account_tapped" }
   | { readonly kind: "own_voice_tapped"; readonly voice: VoiceInGroup }
-  | GroupChosen
-  | { readonly kind: "model_size_chosen"; readonly of: ModelKind; readonly size: ModelSize }
   | { readonly kind: "group_named"; readonly name: string };
+
+export type AccountChoiceHappening =
+  | GroupChosen
+  | { readonly kind: "model_size_chosen"; readonly of: ModelKind; readonly size: ModelSize };
 
 interface GroupChosen {
   readonly kind: "group_chosen";

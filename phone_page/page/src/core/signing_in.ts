@@ -1,5 +1,6 @@
 import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
-import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./account";
+import { choiceHandlers } from "./account";
+import { accountTold, askAnswers, askHandlers, askingAccount } from "./account_asks";
 import {
   type AnsweredTo,
   ASKED_AGAIN_AFTER_SECONDS,
@@ -12,9 +13,9 @@ import {
 } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import { removalHandlers } from "./removal";
 import type { GoogleButtonShown, HostLink, SignInState, SignInWay } from "./sign_in";
-import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
+import { speechModelsTold } from "./speech_models";
+import { type Effect, type SignInAnswers, type SignInHandlers, type SignInStep, signedIn } from "./step";
 
 const awaitingSilence: Effect = {
   kind: "later",
@@ -64,8 +65,9 @@ function markHeld(signIn: SignInState): string | null {
   }
 }
 
-const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAnswers> = {
-  ...accountAnswers,
+const ANSWERS: SignInAnswers<"see_account" | "sign_in" | "see_speech_models" | keyof typeof askAnswers> = {
+  ...askAnswers,
+  see_speech_models: signedIn(speechModelsTold),
   see_account: afterSignIn,
   sign_in: afterSignIn,
 };
@@ -97,8 +99,8 @@ function afterSignIn(
 }
 
 export const signInHandlers: SignInHandlers<SignInHappening> = {
-  ...accountHandlers,
-  ...removalHandlers,
+  ...choiceHandlers,
+  ...askHandlers,
   front_desk_answered: (signIn, answered) => {
     const { asked, text } = answered;
     if (("sign_in" in asked ? asked.sign_in : null) !== markHeld(signIn)) {

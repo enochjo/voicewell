@@ -213,5 +213,6 @@ export function newGroupShown(page: PageHeld): NewGroupShown | null {
   if (signIn.kind !== "signed_in" || placeIn(page, "start").open !== "new_group") {
     return null;
   }
-  return { making: signIn.newGroup === "asking", note: signIn.newGroup === "unreached" ? UNREACHED : null };
+  const { newGroup } = signIn.asks;
+  return { making: newGroup === "asking", note: newGroup === "unreached" ? UNREACHED : null };
 }

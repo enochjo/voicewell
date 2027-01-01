@@ -5,7 +5,7 @@ import type { AnswerHandlers, AskEffect, AskName } from "./front_desk";
 import type { Connection, Happening } from "./happening";
 import type { KeepEffect } from "./kept";
 import type { Place, PlaceOf } from "./place";
-import type { SignInState } from "./sign_in";
+import type { SignedIn, SignInState } from "./sign_in";
 
 export interface Step {
   readonly place: Place;
@@ -67,4 +67,15 @@ export function assertShowing<Kind extends Place["kind"]>(place: Place, kind: Ki
   if (place.kind !== kind) {
     throw new Error(`The page got a happening for ${kind} while showing ${place.kind}`);
   }
+}
+
+export function signedIn<Rest extends readonly unknown[]>(
+  then: (account: SignedIn, ...rest: Rest) => SignInStep,
+): (signIn: SignInState, ...rest: Rest) => SignInStep {
+  return (signIn, ...rest) => {
+    if (signIn.kind !== "signed_in") {
+      throw new Error(`The page got what comes only while signed in while ${signIn.kind}`);
+    }
+    return then(signIn, ...rest);
+  };
 }
