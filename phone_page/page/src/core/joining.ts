@@ -2,7 +2,7 @@ import type { OnItsWay, Ready, SessionOver, StartFailed } from "../wire/front_de
 import type { SessionKey } from "../wire/keys";
 import type { LanguageCode, LetIn } from "../wire/session_messages";
 import { nothingSaid } from "./conversation";
-import { ENDED_LINE, lettingGoOf } from "./ending";
+import { lettingGoOf } from "./ending";
 import {
   type AnswerHandlers,
   ASKED_AGAIN_AFTER_SECONDS,
@@ -92,9 +92,12 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
         return { place: waiting.place, effects: [keeping({ key: keyOf(answer) }), ...waiting.effects] };
       }
       case "all_rooms_busy":
-        return { place: atStart({ speaks, problem: answer.why }), effects: [forgetting(host_key)] };
+        return {
+          place: atStart({ speaks, problem: { kind: "start_failed", why: answer.why } }),
+          effects: [forgetting(host_key)],
+        };
       case "not_a_member":
-        return { place: atStart({ speaks, problem: NOT_A_MEMBER }), effects: [forgetting(host_key)] };
+        return { place: atStart({ speaks, problem: { kind: "not_a_member" } }), effects: [forgetting(host_key)] };
       case "signed_out":
         return { place: atStart({ speaks, problem: null }), effects: [forgetting(host_key)] };
     }
@@ -117,8 +120,6 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
     }
   },
 };
-
-const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with another.";
 
 export function opened(address: string, speaks: LanguageCode | null, key: Kept["key"]): Step {
   const guestKey = invitedBy(address);
@@ -169,12 +170,12 @@ function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place
     return { kind: "session_ended", speaks, was: { kind: "unseen", notStarted: whyNotStarted(answer, place) } };
   }
   if (answer.kind === "start_failed") {
-    return atStart({ speaks, problem: answer.why });
+    return atStart({ speaks, problem: { kind: "start_failed", why: answer.why } });
   }
   if (session.kind === "start_tap") {
-    return atStart({ speaks, problem: UNREACHED });
+    return atStart({ speaks, problem: { kind: "start_failed", why: UNREACHED } });
   }
-  return atStart({ speaks, problem: lost === null ? null : ENDED_LINE });
+  return atStart({ speaks, problem: lost === null ? null : { kind: "session_ended" } });
 }
 
 function whyNotStarted(answer: StartFailed | SessionOver, { session, lost }: StartingUp): "failed" | "ended" | null {

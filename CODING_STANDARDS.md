@@ -27,8 +27,8 @@
 
 ## Fix or explain
 
-**8. Make illegal states impossible to write.** Name every option of a fixed set, with no catch-all.
-*Breach:* two flags that must change together; a field that means something only when another is set; state read back from words shown to a person.
+**8. Make illegal states impossible to write.** Name every option of a fixed set, with no catch-all. What is kept about something goes when that thing does.
+*Breach:* two flags that must change together; a field that means something only when another is set; state read back from words shown to a person; something kept after what it was about has gone, such as a tap on a voice that was deleted.
 
 **9. Do the same thing the same way.** A better way replaces the old one everywhere, or isn't brought in.
 *Breach:* a second way to name, retry, wait or report a failure beside the one the code has.
@@ -36,7 +36,7 @@
 **10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter for each kind of outside system behind it, what they share written once, and at most one fake, all beside it in the module that owns it. Fake only what lies outside the program under test.
 *Breach:* code that asks which adapter it was given.
 
-**11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. In every other program, what decides is told what happened and hands back what to ask, and the shell does the waiting. Such code can be read alone and tried in every order of events. Let a handler change what is known, and work out what follows from that in one place.
+**11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages, taps, touches and scrolls into what to show and do, and the views only draw it and report taps. In every other program, what decides is told what happened and hands back what to ask, and the shell does the waiting. Such code can be read alone and tried in every order of events. Let a handler change what is known, and work out what follows from that in one place.
 *Breach:* a view that decides what to ask for, or when; a handler that lists by itself who must be told or asked.
 
 **12. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.

@@ -7,7 +7,7 @@ from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.listener import HeardAs
 from voicewell.session.spoken_language import Misfits
 from voicewell.session.spoken_words import finished, letters, shared_out
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import SpokenLanguage
 
 __all__ = ["Chosen", "Phrase", "as_heard", "fittest_first", "heard_in", "is_sure", "or_perhaps"]
 
@@ -16,7 +16,7 @@ _IN_DOUBT_PER_LETTER = -1.0
 
 @dataclass(frozen=True)
 class Chosen:
-    language: LanguageCode
+    language: SpokenLanguage
     words: str
     or_perhaps: tuple[str, ...]
     sure: bool
@@ -71,12 +71,12 @@ def fittest_first(made_out: Sequence[HeardAs]) -> Sequence[HeardAs]:
     return sorted(made_out, key=lambda each: -each.fit)
 
 
-def as_heard(hearings: Sequence[HeardAs], *, language: LanguageCode, may_change: bool) -> Chosen:
+def as_heard(hearings: Sequence[HeardAs], *, language: SpokenLanguage, may_change: bool) -> Chosen:
     best = hearings[0]
     return Chosen(language, best.words, or_perhaps(best, hearings), is_sure(best), may_change, read_with=None)
 
 
-def heard_in(language: LanguageCode, fittest_first: Sequence[HeardAs]) -> Sequence[HeardAs]:
+def heard_in(language: SpokenLanguage, fittest_first: Sequence[HeardAs]) -> Sequence[HeardAs]:
     return [each for each in fittest_first if each.language == language] or fittest_first
 
 

@@ -63,9 +63,9 @@ class Receipt:
     credits_before: str
     credits_after: str
     out_of_credits: bool
-    speech_models: SpeechModels | None = None
-    input_cost: str = ""
-    output_cost: str = ""
+    speech_models: SpeechModels | None
+    input_cost: str
+    output_cost: str
 
 
 @dataclass(frozen=True)

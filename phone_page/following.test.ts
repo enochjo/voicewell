@@ -1,274 +1,162 @@
-import { describe, expect, test } from "vitest";
-import { placeKept } from "./page/src/session/following/place_kept";
+import { expect, test } from "vitest";
+import { FollowedPhone } from "./followed_phone";
+import { lotsFrom } from "./lots";
+import type { FollowingHappening } from "./page/src/session/following/after";
 
-const ORDERS = 4000;
-const LONGEST = 40;
-const SCREEN = 800;
-const MORE_THAN_A_JITTER = 30;
-const ROUNDING = 0.001;
+const ORDERS = 3000;
+const ACTS_IN_AN_ORDER = 40;
+const MOST_BUBBLES_AT_FIRST = 30;
 
-interface Row {
-  readonly bubble: number;
-  readonly high: number;
+type Random = (below: number) => number;
+
+interface Act {
+  readonly by: "the reader" | "anyone else" | "time";
+  readonly named: string;
+  readonly can: (phone: FollowedPhone) => boolean;
+  readonly does: (phone: FollowedPhone, random: Random) => void;
 }
 
-interface Laid {
-  readonly from: number;
-  readonly rows: ReadonlyMap<Row, { readonly top: number; readonly bottom: number }>;
-}
+const isTalkedIn = ({ is }: FollowedPhone) => is.connected;
+const canBeScrolled = ({ is, isCovered }: FollowedPhone) => is.connected && !isCovered;
+const isLeftToTheBrowser = (phone: FollowedPhone) => isTalkedIn(phone) && !phone.is.mayBeTheReaders;
+const mostlyUp = (random: Random) => random(900) - 600;
 
-const bubbleIn = (laid: Laid, bubble: number) => [...laid.rows].find(([row]) => row.bubble === bubble);
+const ACTS: readonly Act[] = [
+  { by: "time", named: "time passes", can: () => true, does: (phone) => phone.timePasses() },
+  {
+    by: "anyone else",
+    named: "a Bubble comes",
+    can: isTalkedIn,
+    does: (phone, random) => phone.bubbleComes(1 + random(4)),
+  },
+  {
+    by: "anyone else",
+    named: "a row changes height",
+    can: isTalkedIn,
+    does: (phone, random) => phone.rowChanges({ place: random(100), lines: 1 + random(6) }),
+  },
+  {
+    by: "anyone else",
+    named: "the newest Bubble is taken back",
+    can: isTalkedIn,
+    does: (phone) => phone.bubbleGoes(0),
+  },
+  {
+    by: "anyone else",
+    named: "a Bubble is taken back, perhaps while the connection is down",
+    can: () => true,
+    does: (phone, random) => phone.bubbleGoes(random(MOST_BUBBLES_AT_FIRST)),
+  },
+  { by: "anyone else", named: "the phone turns", can: () => true, does: (phone) => phone.turns() },
+  {
+    by: "anyone else",
+    named: "a Bubble comes, and the browser scrolls by itself",
+    can: isLeftToTheBrowser,
+    does: (phone, random) => {
+      phone.bubbleComes(1 + random(4));
+      phone.scrolls(mostlyUp(random));
+    },
+  },
+  {
+    by: "anyone else",
+    named: "the browser scrolls behind the Menu",
+    can: (phone) => isLeftToTheBrowser(phone) && phone.isCovered,
+    does: (phone, random) => phone.scrollsBehindTheMenu(mostlyUp(random)),
+  },
+  { by: "anyone else", named: "the connection drops", can: isTalkedIn, does: (phone) => phone.connects(false) },
+  {
+    by: "anyone else",
+    named: "the connection is back",
+    can: ({ is }) => !is.connected,
+    does: (phone) => phone.connects(true),
+  },
+  { by: "anyone else", named: "the Menu opens", can: canBeScrolled, does: (phone) => phone.covers(true) },
+  {
+    by: "anyone else",
+    named: "the Menu shuts",
+    can: ({ isCovered }) => isCovered,
+    does: (phone) => phone.covers(false),
+  },
+  { by: "the reader", named: "a finger lands", can: canBeScrolled, does: (phone) => phone.lands() },
+  {
+    by: "the reader",
+    named: "the finger swipes",
+    can: (phone) => canBeScrolled(phone) && phone.is.underAFinger,
+    does: (phone, random) => phone.swipes(mostlyUp(random)),
+  },
+  { by: "the reader", named: "the finger lifts", can: ({ is }) => is.underAFinger, does: (phone) => phone.lifts() },
+  {
+    by: "the reader",
+    named: "the reader scrolls without a touch",
+    can: (phone) => canBeScrolled(phone) && !phone.hasJustChangedSize,
+    does: (phone, random) => phone.readerScrolls(mostlyUp(random)),
+  },
+  {
+    by: "the reader",
+    named: "the reader taps Latest",
+    can: (phone) => canBeScrolled(phone) && phone.isPaused && !phone.is.underAFinger,
+    does: (phone) => phone.tapsLatest(),
+  },
+];
 
-const DRAWING = {
-  laidFrom: (from: number, rows: Laid["rows"]): Laid => ({ from, rows }),
-  movedDown: (row: Row, { was, rows }: { readonly was: Laid; readonly rows: Laid["rows"] }) =>
-    (rows.get(row)?.top ?? 0) - (was.rows.get(row)?.top ?? 0),
-  foundAgain: (laid: Laid, rows: Laid["rows"]): Laid => ({
-    ...laid,
-    rows: new Map(
-      [...laid.rows].map(([row, span]) => [[...rows.keys()].find(({ bubble }) => bubble === row.bubble) ?? row, span]),
-    ),
-  }),
+const EVERY_HAPPENING: Readonly<Record<FollowingHappening["kind"], true>> = {
+  touched: true,
+  lifted: true,
+  hand_moved: true,
+  scrolled: true,
+  resized: true,
+  went_still: true,
+  drawn: true,
+  latest_tapped: true,
+  covered: true,
+  measured: true,
+  stands: true,
 };
 
-class Reader {
-  laid: Laid = { from: 0, rows: new Map() };
-  #feed: readonly Row[] = [];
-  #screen = SCREEN;
-  #newest = 0;
-  readonly #told = { isPaused: false };
-  readonly #kept = placeKept<Row, Laid>(DRAWING, (isPaused) => {
-    this.#told.isPaused = isPaused;
-  });
-
-  get isPaused(): boolean {
-    return this.#told.isPaused;
-  }
-
-  get isAtTheEnd(): boolean {
-    return !this.isPaused && this.laid.from === this.end;
-  }
-
-  get bubbles(): readonly number[] {
-    return this.#feed.map(({ bubble }) => bubble);
-  }
-
-  get end(): number {
-    return Math.max(0, this.#feed.reduce((high, row) => high + row.high, 0) - this.#screen);
-  }
-
-  get inView(): readonly number[] {
-    return [...this.laid.rows]
-      .filter(([, { top, bottom }]) => bottom > this.laid.from && top < this.laid.from + this.#screen)
-      .map(([{ bubble }]) => bubble);
-  }
-
-  onScreenAt(bubble: number): number | null {
-    const found = bubbleIn(this.laid, bubble);
-    return found === undefined ? null : found[1].top - this.laid.from;
-  }
-
-  comes(high: number): void {
-    this.#newest += 1;
-    this.#shows([...this.#feed, { bubble: this.#newest, high }]);
-  }
-
-  becomes({ bubble, high }: Row): void {
-    this.#redraws((row) => (row.bubble === bubble ? { bubble, high } : row));
-  }
-
-  goes(bubble: number): void {
-    this.#shows(this.#feed.filter((row) => row.bubble !== bubble));
-  }
-
-  reconnects(without: number | null): void {
-    this.#shows(this.#feed.filter(({ bubble }) => bubble !== without).map((row) => ({ ...row })));
-  }
-
-  turns(): void {
-    this.#screen = this.#screen === SCREEN ? SCREEN / 2 : SCREEN;
-    this.#settles();
-  }
-
-  swipes(by: number): void {
-    const from = Math.min(this.end, Math.max(0, this.laid.from + by));
-    const moved = from - this.laid.from;
-    this.laid = { ...this.laid, from };
-    if (moved !== 0) {
-      this.#kept.readerScrolled({ laid: this.laid, by: moved, end: this.end });
-    }
-  }
-
-  tapsLatest(): void {
-    this.#kept.latestAsked();
-  }
-
-  rests(): void {
-    this.#kept.rested();
-    this.#settles();
-  }
-
-  #redraws(drawn: (row: Row) => Row): void {
-    this.#shows(this.#feed.map(drawn));
-  }
-
-  #shows(feed: readonly Row[]): void {
-    this.#feed = feed;
-    this.#settles();
-  }
-
-  #settles(): void {
-    let top = 0;
-    const rows = new Map(
-      this.#feed.map((row) => {
-        const span = { top, bottom: top + row.high };
-        top = span.bottom;
-        return [row, span];
-      }),
-    );
-    const from = this.#kept.settles({ conversing: true, rows, end: this.end });
-    this.laid = { from, rows };
-  }
+function randomFrom(seed: number): Random {
+  const lot = lotsFrom(seed);
+  return (below) => Math.floor(lot() * below);
 }
 
-type Roll = (sides: number) => number;
-
-function dice(seed: number): Roll {
-  let state = seed;
-  return (sides) => {
-    state = (state * 48_271 + 11) % 2_147_483_647;
-    return Math.floor((state / 2_147_483_647) * sides);
-  };
-}
-
-const someHeight = (roll: Roll) => 60 + 24 * roll(8);
-
-interface Told {
-  readonly name: string;
-  readonly happens: (reader: Reader) => void;
-}
-
-function somethingTold(reader: Reader, roll: Roll): Told {
-  const { bubbles } = reader;
-  const one = bubbles[roll(bubbles.length)] ?? 0;
-  const high = someHeight(roll);
-  const may: readonly Told[] = [
-    { name: `a Bubble ${high} high comes`, happens: (it) => it.comes(high) },
-    { name: `Bubble ${one} becomes ${high} high`, happens: (it) => it.becomes({ bubble: one, high }) },
-    { name: `Bubble ${one} is taken back`, happens: (it) => it.goes(one) },
-    { name: "the newest is taken back", happens: (it) => it.goes(bubbles.at(-1) ?? 0) },
-    { name: "the phone reconnects", happens: (it) => it.reconnects(null) },
-    { name: `the phone reconnects without Bubble ${one}`, happens: (it) => it.reconnects(one) },
-    { name: "the phone turns", happens: (it) => it.turns() },
-  ];
-  return may[roll(may.length)] ?? { name: "nothing", happens: () => undefined };
-}
-
-function playedFrom(seed: number): { readonly reader: Reader; readonly roll: Roll } {
-  const [reader, roll] = [new Reader(), dice(seed)];
-  for (let bubble = 0; bubble < 20; bubble++) {
-    reader.comes(someHeight(roll));
+function wrongAfter(phone: FollowedPhone, by: Act["by"]): string | null {
+  if (phone.is.scrolledUnderAFinger) {
+    return "the page scrolled itself under a finger";
   }
-  return { reader, roll };
+  if (!canBeScrolled(phone)) {
+    return null;
+  }
+  const wrongNow = by === "anyone else" ? phone.wrongForTheReader() : null;
+  const wrongStill = by === "time" ? phone.wrongOnceStill() : null;
+  phone.readsOn();
+  return wrongNow ?? wrongStill;
 }
 
-interface Happened {
-  readonly happened: string;
-  readonly wrong: string | null;
-}
-
-type Plays = (reader: Reader, roll: Roll) => Happened;
-
-function firstWrong(plays: Plays): string | null {
-  for (let seed = 0; seed < ORDERS; seed++) {
-    const { reader, roll } = playedFrom(seed);
-    const all = [`seed ${seed}`];
-    for (let step = 0; step < LONGEST; step++) {
-      const { happened, wrong } = plays(reader, roll);
-      all.push(happened);
+function played(seed: number) {
+  const random = randomFrom(seed);
+  const phone = new FollowedPhone(random(MOST_BUBBLES_AT_FIRST));
+  const did: string[] = [];
+  for (let acts = 0; acts < ACTS_IN_AN_ORDER; acts += 1) {
+    const possible = ACTS.filter(({ can }) => can(phone));
+    const act = possible[random(possible.length)];
+    if (act !== undefined) {
+      act.does(phone, random);
+      did.push(act.named);
+      const wrong = wrongAfter(phone, act.by);
       if (wrong !== null) {
-        return [...all, wrong].join("\n");
+        return { happened: phone.happened, did, wrong };
       }
     }
   }
-  return null;
+  return { happened: phone.happened, did, wrong: null };
 }
 
-function scrollsUp(reader: Reader, roll: Roll): void {
-  reader.swipes(-MORE_THAN_A_JITTER - roll(1200));
-}
+test("in whatever order people talk, touch and scroll, the page follows the newest words or keeps the reader's place", () => {
+  const orders = Array.from({ length: ORDERS }, (_, seed) => played(seed + 1));
+  const [shortest] = orders
+    .filter(({ wrong }) => wrong !== null)
+    .toSorted((one, other) => one.did.length - other.did.length)
+    .map(({ did, wrong }) => `${wrong}, after: ${did.join(", ")}`);
 
-function movedOnScreen(reader: Reader, before: ReadonlyMap<number, number | null>): number {
-  const first = [...before.keys()].find((bubble) => reader.bubbles.includes(bubble));
-  const isAtAnEdge = reader.laid.from === 0 || reader.laid.from === reader.end;
-  return first === undefined || isAtAnEdge ? 0 : (reader.onScreenAt(first) ?? 0) - (before.get(first) ?? 0);
-}
-
-function leavesTheEnd(reader: Reader, roll: Roll): Happened {
-  scrollsUp(reader, roll);
-  const isFollowed = !reader.isPaused && reader.end - reader.laid.from >= MORE_THAN_A_JITTER;
-  return { happened: "the reader scrolls up", wrong: isFollowed ? "they are still followed" : null };
-}
-
-function readsOn(reader: Reader, told: Told): Happened {
-  const before = new Map(reader.inView.map((bubble) => [bubble, reader.onScreenAt(bubble)]));
-  told.happens(reader);
-  const moved = movedOnScreen(reader, before);
-  const isPulledBack = !(reader.isPaused || reader.isAtTheEnd);
-  const isWrong = Math.abs(moved) > ROUNDING || isPulledBack;
-  return { happened: told.name, wrong: isWrong ? `what they read moves ${moved}px` : null };
-}
-
-describe("Following the newest words, whatever order things happen in", () => {
-  test("a reader at the end is kept at the end by all that is told", () => {
-    const wrong = firstWrong((reader, roll) => {
-      const told = somethingTold(reader, roll);
-      told.happens(reader);
-      return { happened: told.name, wrong: reader.isAtTheEnd ? null : "they are left behind" };
-    });
-
-    expect(wrong).toBeNull();
-  });
-
-  test("a reader who scrolled up keeps what they read where it is", () => {
-    let held = 0;
-    const wrong = firstWrong((reader, roll) => {
-      if (!reader.isPaused) {
-        return leavesTheEnd(reader, roll);
-      }
-      held += 1;
-      return readsOn(reader, somethingTold(reader, roll));
-    });
-
-    expect(wrong).toBeNull();
-    expect(held).toBeGreaterThan(ORDERS);
-  });
-
-  test.each<[string, (reader: Reader, roll: Roll) => void]>([
-    ["scrolling back to the end", (reader) => reader.swipes(reader.end)],
-    [
-      "a tap on Latest, whatever comes on the way,",
-      (reader, roll) => {
-        reader.tapsLatest();
-        somethingTold(reader, roll).happens(reader);
-        reader.rests();
-      },
-    ],
-  ])("%s follows again", (_name, goesBack) => {
-    let wentBack = 0;
-    const wrong = firstWrong((reader, roll) => {
-      scrollsUp(reader, roll);
-      const told = somethingTold(reader, roll);
-      told.happens(reader);
-      wentBack += reader.isPaused ? 1 : 0;
-      goesBack(reader, roll);
-      return {
-        happened: `they scroll up, ${told.name}, they go back`,
-        wrong: reader.isAtTheEnd ? null : "they aren't followed",
-      };
-    });
-
-    expect(wrong).toBeNull();
-    expect(wentBack).toBeGreaterThan(ORDERS);
-  });
+  expect(shortest).toBeUndefined();
+  expect(new Set(orders.flatMap(({ happened }) => [...happened]))).toEqual(new Set(Object.keys(EVERY_HAPPENING)));
 });

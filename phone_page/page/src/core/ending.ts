@@ -7,7 +7,7 @@ import { micWanted } from "./mic";
 import type { Hosted, Place, PlaceOf } from "./place";
 import { hostKeyOf } from "./place";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
-import { askingToEnd, atStart, cancelling } from "./start";
+import { askingToEnd, atStart, cancelling, ENDED_LINE } from "./start";
 import { assertShowing, type Effect, type Handlers, type Step, unchanged } from "./step";
 
 export const endingHandlers: Handlers<EndingHappening> = {
@@ -144,8 +144,6 @@ function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): HostsRece
 }
 
 const cameOf = ({ receipt }: Hosted): Receipt | null => (typeof receipt === "string" ? null : receipt);
-
-export const ENDED_LINE = "Session ended";
 
 const ENDED_LINES = {
   started: ENDED_LINE,

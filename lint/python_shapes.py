@@ -33,7 +33,8 @@ def misshapes(
     yield from _constants_kept_twice(trees)
     yield from _second_fakes(trees, tests)
     yield from _ids_as_plain_values(trees)
-    saved = _saved_records(trees)
+    yield from _tables_with_gaps(trees)
+    saved = saved_records(trees)
     for path, tree in shipped.items():
         yield from _left_out_inputs(path, tree)
         yield from _left_out_fields(path, tree, saved)
@@ -229,6 +230,40 @@ def _id_types(tree: ast.Module) -> Iterator[tuple[str, tuple[str, str]]]:
                 pass
 
 
+def _tables_with_gaps(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
+    fixed_sets = {name: options for tree in trees.values() for name, options in _fixed_sets(tree)}
+    for path, tree in trees.items():
+        for node in tree.body:
+            match node:
+                case ast.AnnAssign(
+                    annotation=ast.Subscript(
+                        value=ast.Name(id="Mapping" | "dict"), slice=ast.Tuple(elts=[ast.Name(id=keyed_by), _])
+                    ),
+                    value=ast.Dict(keys=keys),
+                ) if None not in keys:
+                    covered = {ast.unparse(key) for key in keys if key is not None}
+                    if missing := [option for option in fixed_sets.get(keyed_by, ()) if option not in covered]:
+                        yield (
+                            f"{path}:{node.lineno}: tables: This has nothing for {', '.join(missing)} of {keyed_by}. Add "
+                            "it, or key the table by a type of only the options it is for"
+                        )
+                case _:
+                    pass
+
+
+def _fixed_sets(tree: ast.Module) -> Iterator[tuple[str, list[str]]]:
+    for node in tree.body:
+        match node:
+            case ast.TypeAlias(
+                name=ast.Name(id=name), value=ast.Subscript(value=ast.Name(id="Literal"), slice=ast.Tuple(elts=options))
+            ):
+                yield name, list(map(ast.unparse, options))
+            case ast.ClassDef(name=name, bases=bases) if any(ast.unparse(base).endswith("Enum") for base in bases):
+                yield name, [f"{name}.{option}" for each in node.body for option in _declared(each)]
+            case _:
+                pass
+
+
 def _annotated(tree: ast.Module) -> Iterator[tuple[str, ast.expr, int]]:
     for node in ast.walk(tree):
         match node:
@@ -278,7 +313,7 @@ def _is_a_default(value: ast.expr) -> bool:
     return True
 
 
-def _saved_records(trees: Mapping[PurePath, ast.Module]) -> set[str]:
+def saved_records(trees: Mapping[PurePath, ast.Module]) -> set[str]:
     types = {
         name: node
         for tree in trees.values()
