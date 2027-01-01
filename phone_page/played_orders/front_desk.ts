@@ -45,6 +45,7 @@ export class PlayedFrontDesk {
   #marksGiven = 1;
   #refundable = 5;
   #refunded = 0;
+  readonly #creditsTold = new Map<string, number>();
 
   readonly #ways: Ways = {
     see_account: ({ sign_in }) =>
@@ -93,13 +94,18 @@ export class PlayedFrontDesk {
       { says: "a checkout", answer: () => ({ kind: "checkout_opened", address: "https://stripe.test" }) },
       { says: "Stripe is down", answer: () => null },
     ],
-    refund: ({ sign_in }) =>
-      this.#isHosting()
-        ? only("end the session first", () => ({ kind: "end_session_first" }))
-        : this.#shownAfter(sign_in, () => {
-            this.#refunded += this.#refundable;
-            this.#refundable = 0;
-          }),
+    refund: ({ sign_in, amount }) => {
+      if (this.#isHosting()) {
+        return only("end the session first", () => ({ kind: "end_session_first" }));
+      }
+      if (amount !== dollars(this.#refundable)) {
+        return only("the amount has changed", () => ({ kind: "refundable_changed", account: this.#shown(sign_in) }));
+      }
+      return this.#shownAfter(sign_in, () => {
+        this.#refunded += this.#refundable;
+        this.#refundable = 0;
+      });
+    },
     delete_account: () =>
       this.#isHosting()
         ? only("end the session first", () => ({ kind: "end_session_first" }))
@@ -118,6 +124,10 @@ export class PlayedFrontDesk {
     this.#isOwnMachine = isOwnMachine;
     this.#groups = new GroupsKept({ hasMembers: !isOwnMachine });
     this.sessions = new SessionsHosted({ costsCredits: !isOwnMachine, isTranslated });
+  }
+
+  timesToldBy(credits: string): number {
+    return this.#creditsTold.get(credits) ?? 0;
   }
 
   waysToAnswer(asked: Asked): readonly Way[] {
@@ -155,6 +165,10 @@ export class PlayedFrontDesk {
     if (group === undefined) {
       return only("not a Member", () => ({ kind: "not_a_member" }));
     }
+    const over = this.sessions.endedBeforeStart(group, host_key);
+    if (over !== null) {
+      return only("ended before it started", () => over);
+    }
     const on = this.sessions.alreadyOn(group, host_key);
     return on === null
       ? [
@@ -184,7 +198,11 @@ export class PlayedFrontDesk {
 
   #shown(mark: SignInMark): AccountShown {
     const { theirs: groups, members, voices } = this.#groups;
+    const times = this.#creditsTold.size + 1;
+    const credits = `$${times}.00`;
+    this.#creditsTold.set(credits, times);
     const shown = samsAccount({
+      credits,
       sign_in: mark,
       groups,
       members,

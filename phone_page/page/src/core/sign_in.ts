@@ -37,12 +37,13 @@ export interface HostLink {
 }
 
 export interface Account extends Omit<AccountShown, "kind"> {
+  readonly toldAt: number;
   readonly group: Group | null;
   readonly speechModels: SpeechModels | null;
   readonly offered: SpeechModelsOffered | null;
   readonly buyNote: string | null;
   readonly removals: readonly Removal[];
-  readonly refund: Exclude<RowAsk, "asking">;
+  readonly refund: Exclude<RowAsk, "asking"> | "changed";
   readonly deletion: RowAsk | "keeping_taps" | "not_yours";
   readonly ownTaps: readonly OwnTap[];
   readonly keepsTap: boolean;

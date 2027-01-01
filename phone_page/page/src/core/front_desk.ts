@@ -21,11 +21,15 @@ export interface AskEffect {
   readonly after: number;
 }
 
-export interface Answered {
-  readonly kind: "front_desk_answered";
-  readonly asked: Asked;
-  readonly text: string | null;
+export interface AnsweredTo<Name extends AskName = AskName> {
+  readonly asked: Asked<Name>;
+  readonly askedAt: number;
   readonly at: number;
+}
+
+export interface Answered extends AnsweredTo {
+  readonly kind: "front_desk_answered";
+  readonly text: string | null;
 }
 
 export const asking = (asked: Asked): AskEffect => askingLater(asked, 0);
@@ -35,11 +39,7 @@ export function askingLater(asked: Asked, after: number): AskEffect {
 }
 
 export type AnswerHandlers<Name extends AskName, Held, Takes, Handled = never> = {
-  readonly [Each in Name]: (
-    held: Held,
-    answer: Exclude<AnswerTo<Each>, Handled> | null,
-    to: { readonly asked: Asked<Each>; readonly at: number },
-  ) => Takes;
+  readonly [Each in Name]: (held: Held, answer: Exclude<AnswerTo<Each>, Handled> | null, to: AnsweredTo<Each>) => Takes;
 };
 
 interface Answering<Name extends AskName, Held, Takes, Handled extends AnswerTo<AskName>> {
@@ -54,14 +54,14 @@ export function answerIn<Name extends AskName>(name: Name, text: string | null):
 export function onAnswer<Name extends AskName, Held, Takes, Handled extends AnswerTo<AskName>>(
   { handlers, handled }: Answering<Name, Held, Takes, Handled>,
   held: Held,
-  { asked, text, at }: Answered,
+  { asked, text, askedAt, at }: Answered,
 ): Takes | null {
   if (!isAskedOf(handlers, asked)) {
     return null;
   }
   const name: Name = asked.kind;
   const answer = answerIn(name, text);
-  return answer === null || isLeft(answer, handled) ? handlers[name](held, answer, { asked, at }) : null;
+  return answer === null || isLeft(answer, handled) ? handlers[name](held, answer, { asked, askedAt, at }) : null;
 }
 
 function isAskedOf<Name extends AskName>(

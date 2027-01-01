@@ -5,19 +5,24 @@ import { newGroupShown, openShown, otherGroupsShown, startShown } from "./page/s
 import { pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
+  askedEarlier,
   asking,
   everyRoomBusy,
   groupId,
   hostStarting,
   NEXT_HOST_KEY,
   SAMS_SIGN_IN,
+  samsAccount,
   samsPage,
+  seeAccount,
   signedInAsSam,
   something,
   start,
   startAnswered,
 } from "./played_page";
 
+const makeChoir = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
+const choir = { kind: "group", id: groupId(3), name: "Choir" } as const;
 const tapped = (page: PageHeld, opens: StartOpen) => pageAfter(page, { kind: "panel_tapped", opens });
 
 describe("Making a Group", () => {
@@ -48,6 +53,15 @@ describe("Making a Group", () => {
     );
   });
 
+  test("a Group just made stays chosen when an older answer about the Account comes without it", () => {
+    const naming = pageAfter(samsPage(), { kind: "group_named", name: "Choir" }).page;
+    const made = pageAfter(naming, answered(makeChoir, { kind: "group_made", group: choir })).page;
+    const late = pageAfter(made, askedEarlier(answered(seeAccount, samsAccount())));
+
+    expect(startShown(late.page)).toMatchObject({ group: { name: "Choir" } });
+    expect(late.effects).toContainEqual(asking(seeAccount));
+  });
+
   test("while a Group is named, Start session and what stands beneath it are gone, for a first Group and a further one", () => {
     const first = tapped(signedInAsSam({ groups: [] }).page, "new_group").page;
     const further = tapped(tapped(samsPage(["xx-XX"]), "groups").page, "new_group").page;
@@ -62,7 +76,6 @@ describe("Making a Group", () => {
   });
 
   test("Cancel goes back to Start as it was, even after the Front desk couldn't be reached", () => {
-    const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
     const withNone = signedInAsSam({ groups: [] }).page;
 
     for (const [before, naming] of [
@@ -71,7 +84,7 @@ describe("Making a Group", () => {
     ] as const) {
       const unreached = pageAfter(
         pageAfter(naming, { kind: "group_named", name: "Choir" }).page,
-        answered(makeIt, null),
+        answered(makeChoir, null),
       ).page;
 
       for (const page of [naming, unreached]) {

@@ -288,7 +288,7 @@ async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v
     assert isinstance(await host.follows(FIRST), StartFailed)
     assert isinstance(await Page(v).follows(hosts.guest_key), StartFailed)
     assert await host.receipt(FIRST) is None
-    refunded = await host.refunds()
+    refunded = await host.refunds("$0.00")
     assert isinstance(refunded, page_asks.AccountShown)
     assert (money_in(refunded).credits, money_in(refunded).receipts) == ("$5.00", ())
     await v.until(65)
@@ -460,6 +460,23 @@ async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothi
     assert v.cloudflare.tunnels == {}
     account = await host.account()
     assert (money_in(account).credits, money_in(account).receipts) == ("$5.00", ())
+
+
+@on_an_evening
+async def test_a_start_that_comes_after_its_own_end_begins_nothing(v: Voicewell) -> None:
+    host = await v.host()
+    await host.ends(FIRST)
+    await host.starts(FIRST)
+    assert await host.follows(FIRST) == SessionOver(was_live=False)
+    await v.until(1)
+    assert v.runpod.gpus == []
+
+    await host.starts(SECOND)
+    await v.until(3)
+    assert isinstance(await host.follows(SECOND), Ready)
+    await host.starts(FIRST)
+    assert await host.follows(FIRST) == SessionOver(was_live=False)
+    assert len(v.runpod.gpus) == 1
 
 
 @on_an_evening

@@ -10,6 +10,7 @@ import type { Removable } from "../page/src/core/sign_in";
 import { speechModelsShown } from "../page/src/core/speech_models";
 import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/src/core/start";
 import type { TurnId } from "../page/src/wire/session_messages";
+import type { PlayedFrontDesk } from "./front_desk";
 import { answerTo, isAnswerTo, isTheirs, type OpensOrShuts, opensOrShuts } from "./happenings";
 import type { JustHappened, OpenedAgain, PhoneNow } from "./phone";
 import { keepsRefusals } from "./refusals";
@@ -152,13 +153,8 @@ function savesNames(): (just: JustHappened) => string | null {
   };
 }
 
-function opensCheckouts(): (just: JustHappened) => string | null {
-  let isSignedIn = true;
-  return ({ happening, phone: { page, checkoutIsBlank } }) => {
-    isSignedIn = (isSignedIn || happening.kind === "buy_tapped") && accountShown(page) !== null;
-    return isSignedIn && isAnswerTo(happening, "buy") && checkoutIsBlank ? "a blank one" : null;
-  };
-}
+const fillsCheckouts = ({ happening, phone: { checkoutIsBlank } }: JustHappened): string | null =>
+  isAnswerTo(happening, "buy") && checkoutIsBlank ? "a blank one" : null;
 
 const amountOf = (of: Removable | undefined): string | null => (of?.kind === "refund" ? of.amount : null);
 
@@ -197,7 +193,8 @@ const stillTapped = (amount: string | null, page: PageHeld) => (amount === amoun
 function countsEachTap({ before, happening, effects, phone: { page } }: JustHappened): string | null {
   const isBlankName = happening.kind === "group_named" && happening.name.trim() === "";
   const isButton = isTheirs(happening) && happening.kind !== "elsewhere_tapped" && !isBlankName;
-  return !(isAtStart(before) && isButton) || effects.length > 0 || seenOn(before) !== seenOn(page)
+  const isPromised = (isAtStart(before) && isButton) || happening.kind === "mic_tapped";
+  return !isPromised || effects.length > 0 || seenOn(before) !== seenOn(page)
     ? null
     : `nothing happened, on ${happening.kind}`;
 }
@@ -214,20 +211,56 @@ const seenOn = (page: PageHeld): string | null =>
       ])
     : null;
 
-export class PromisesKept {
-  readonly #promises: Readonly<Record<string, (just: JustHappened) => string | null>> = {
-    "A refusal stays until they tap something": keepsRefusals(),
-    "Delete Account never stops over a voice that is gone": deletionGoesOn,
-    "A tap opens or shuts what it says": doesWhatItSays,
-    "What looks as if it can be tapped on Start does something": countsEachTap,
-    "A name they save reaches their session": savesNames(),
-    "The mic is open only in a session, while its Menu says so": micIsAsShown,
-    "They read the language the page shows": readsInTheirLanguage,
-    "They read all that is said": readsAllThatIsSaid,
-    "A tab opened to buy Credits never stays blank while they stay signed in": opensCheckouts(),
-    "A refund is asked for only by a second tap on the amount the first one named": confirmsRefunds(),
-    "No refund is asked for while another is waited for": refundsOneByOne(),
+function neverGoesBack(desk: PlayedFrontDesk): (just: JustHappened) => string | null {
+  const timesToldOn = (page: PageHeld) => desk.timesToldBy(accountShown(page)?.money?.credits ?? "");
+  return ({ before, happening, phone: { page } }) => {
+    const [was, now] = [timesToldOn(before), timesToldOn(page)];
+    return now === 0 || now >= was || isAnswerTo(happening, "refund")
+      ? null
+      : `what was told ${was} times gave way to what was told ${now} times`;
   };
+}
+
+const groupChosenOn = (page: PageHeld) => (isAtStart(page) ? startShown(page).group?.name : undefined);
+
+function keepsGroupsMade(): (just: JustHappened) => string | null {
+  let made = { name: "", at: 0 };
+  return ({ before, happening, phone: { page } }) => {
+    if (happening.kind !== "front_desk_answered") {
+      return null;
+    }
+    const answer = answerTo(happening);
+    if (answer?.kind === "group_made") {
+      made = { name: answer.group.name, at: happening.at };
+    }
+    const now = groupChosenOn(page);
+    const isGone = groupChosenOn(before) === made.name && now !== undefined && now !== made.name;
+    return isGone && answer?.kind === "account_shown" && happening.askedAt < made.at
+      ? `${made.name} gave way to ${now}`
+      : null;
+  };
+}
+
+export class PromisesKept {
+  readonly #promises: Readonly<Record<string, (just: JustHappened) => string | null>>;
+
+  constructor(desk: PlayedFrontDesk) {
+    this.#promises = {
+      "An older answer about the Account never undoes a newer one": neverGoesBack(desk),
+      "A Group just made stays chosen when an older answer comes": keepsGroupsMade(),
+      "A refusal stays until they tap something": keepsRefusals(),
+      "Delete Account never stops over a voice that is gone": deletionGoesOn,
+      "A tap opens or shuts what it says": doesWhatItSays,
+      "What looks as if it can be tapped on Start, or turns the mic on or off, does something": countsEachTap,
+      "A name they save reaches their session": savesNames(),
+      "The mic is open only in a session, while its Menu says so": micIsAsShown,
+      "They read the language the page shows": readsInTheirLanguage,
+      "They read all that is said": readsAllThatIsSaid,
+      "A tab opened to buy Credits never stays blank": fillsCheckouts,
+      "A refund is asked for only by a second tap on the amount the first one named": confirmsRefunds(),
+      "No refund is asked for while another is waited for": refundsOneByOne(),
+    };
+  }
 
   brokenAt(just: JustHappened): Broken | null {
     const seen = Object.entries(this.#promises).map(([promise, sees]) => ({ promise, saw: sees(just) }));
@@ -244,14 +277,14 @@ export class PromisesKept {
       : null;
   }
 
-  brokenOnceAllWentWell({ page, shutBeforeAnEnd }: PhoneNow, sessions: SessionsHosted): Broken | null {
+  brokenOnceAllWentWell({ page }: PhoneNow, sessions: SessionsHosted): Broken | null {
     const waits = waitsFor(page);
     if (waits !== null) {
       return { promise: "Once all goes well, nothing is waited for", saw: `the page still waits for ${waits}` };
     }
-    return isAtStart(page) && !shutBeforeAnEnd && sessions.isHostedBy("this phone")
+    return isAtStart(page) && sessions.isHostedBy("this phone")
       ? {
-          promise: "Nobody pays for a session they left, unless they shut the page before it could say so",
+          promise: "Nobody pays for a session they left",
           saw: "Start, with their session going on",
         }
       : null;

@@ -1,7 +1,7 @@
 import type { MicHappening } from "./happening";
 import { chosen, speaking } from "./languages";
 import { hasJoined, type Place, type PlaceOf, type RecorderPart } from "./place";
-import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
+import { assertShowing, connectionAddress, type Handlers, type Step } from "./step";
 
 export function micWanted({ kind }: RecorderPart): boolean {
   return kind === "record_starting" || kind === "recording";
@@ -44,7 +44,6 @@ export const micHandlers: Handlers<MicHappening> = {
       case "off":
         return startRecording(place);
       case "record_starting":
-        return unchanged(place);
       case "recording":
         return {
           place: { ...place, recorder: { kind: "off" } },

@@ -394,7 +394,7 @@ async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_an
 async def test_a_refund_whose_answer_from_stripe_is_lost_isnt_made_twice(v: Voicewell, suppliers: Suppliers) -> None:
     host = await signed_in_with_credits(v)
     suppliers.loses_the_next_refunds_answer = True
-    refunded = await host.refunds()
+    refunded = await host.refunds("$8.47")
     assert isinstance(refunded, page_asks.AccountShown)
     assert money_in(refunded).refunded == "$8.47"
     assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$8.47"]

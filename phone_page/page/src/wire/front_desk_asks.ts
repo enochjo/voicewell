@@ -290,6 +290,12 @@ export interface CheckoutOpened {
 export interface Refund {
   readonly kind: "refund";
   readonly sign_in: SignInMark;
+  readonly amount: string;
+}
+
+export interface RefundableChanged {
+  readonly kind: "refundable_changed";
+  readonly account: AccountShown;
 }
 
 export interface EndSessionFirst {
@@ -352,7 +358,8 @@ const records: Records = {
   remove_member: {"sign_in": "text", "group": "whole number", "account": "whole number", "group_may_go": "yes or no"},
   buy: {"sign_in": "text", "offer": "whole number"},
   checkout_opened: {"address": "text"},
-  refund: {"sign_in": "text"},
+  refund: {"sign_in": "text", "amount": "text"},
+  refundable_changed: {"account": {"records": ["account_shown"]}},
   end_session_first: {},
   delete_account: {"sign_in": "text"},
   see_receipt: {"host_key": "text"},
@@ -428,7 +435,7 @@ export const asks = {
   "refund": {
     "path": "/refund",
     "asked": oneOf<Refund>(records, ["refund"]),
-    "answers": oneOf<AccountShown | EndSessionFirst | SignedOut>(records, ["account_shown", "end_session_first", "signed_out"]),
+    "answers": oneOf<AccountShown | RefundableChanged | EndSessionFirst | SignedOut>(records, ["account_shown", "refundable_changed", "end_session_first", "signed_out"]),
   },
   "delete_account": {
     "path": "/account/delete",

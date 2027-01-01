@@ -64,7 +64,7 @@ class Hosts:
             if self._luck.happens(chance=0.2):
                 await self._buys(host)
             if self._luck.happens(chance=0.15):
-                await self._asking.insisted(asks.REFUND, asks.Refund(host.sign_in))
+                await self._asking.refund(host)
             if self._invites and self._luck.happens(chance=0.4):
                 await self._visits(host, self._random.choice(self._invites))
             if self._luck.happens(chance=0.3) and (groups := (await self._asking.account(host)).groups):

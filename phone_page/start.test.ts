@@ -270,9 +270,23 @@ describe("Signing out", () => {
     ]);
     expect(startShown(signedOutPage).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
     for (const page of [out.page, signedOutPage]) {
-      const buy = { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 1 } as const;
-      for (const late of [answered(signOut, null), answered(seeAccount, samsAccount()), answered(buy, null)]) {
+      for (const late of [answered(signOut, null), answered(seeAccount, samsAccount())]) {
         expect(pageAfter(page, late)).toEqual({ page, effects: [] });
+      }
+    }
+  });
+
+  test("the tab opened to buy Credits closes if they are signed out before the answer, however they were", () => {
+    const buy = { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 1 } as const;
+    const buying = pageAfter(samsPage(), { kind: "buy_tapped", offer: 1 }).page;
+    const opens = { kind: "checkout_opened", address: "https://checkout.stripe.test/1" } as const;
+
+    for (const { page } of [
+      pageAfter(buying, { kind: "sign_out_tapped" }),
+      pageAfter(buying, answered(seeAccount, signedOut)),
+    ]) {
+      for (const late of [answered(buy, opens), answered(buy, signedOut), answered(buy, null)]) {
+        expect(pageAfter(page, late)).toEqual({ page, effects: [{ kind: "close_checkout" }] });
       }
     }
   });
@@ -288,7 +302,7 @@ describe("Signing out", () => {
         onceTapped({ kind: "group_named", name: "Choir" }),
         { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
       ],
-      [pageAfter(onceTapped(refundTap).page, refundTap), { kind: "refund", sign_in: SAMS_SIGN_IN }],
+      [pageAfter(onceTapped(refundTap).page, refundTap), { kind: "refund", sign_in: SAMS_SIGN_IN, amount: "$8.47" }],
       [onceTapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 0 }],
       [hostStarting(), start],
     ] as const;
