@@ -8,13 +8,15 @@ import torch
 
 from voicewell.session.hearing.recordings import (
     Ask,
+    HowTheySound,
     LivePhrase,
     PhraseGone,
     Recordings,
     SettledPhrase,
-    WhatIsBeingSaid,
     WhatWasSaid,
+    WhichWords,
     WhoTalks,
+    answer,
 )
 from voicewell.session.ids import AudioKey, PhraseId
 from voicewell.session.listener import RATE, RecordingId
@@ -57,7 +59,6 @@ class NoisyEvening:
             self._listener.streaming,
             began=datetime(2026, 1, 1, tzinfo=UTC),
             take=self._take,
-            is_shown=lambda phrase: phrase in self.told and self.told[phrase][-1] != "gone",
         )
 
     @property
@@ -124,10 +125,8 @@ class NoisyEvening:
         match ask:
             case WhoTalks(steps, then):
                 then([self._with_mistakes(each) for each in await self._listener.who_talks(steps)], now=self._now)
-            case WhatIsBeingSaid(talking, then):
-                then(await self._listener.live(talking))
-            case WhatWasSaid(clearest_first, then):
-                then(await self._listener.settled(clearest_first))
+            case WhichWords() | HowTheySound() | WhatWasSaid():
+                await answer(ask, self._listener)
         self._asked += self._recordings.to_ask()
 
     def _with_mistakes(self, chances: torch.Tensor) -> torch.Tensor:

@@ -1,21 +1,21 @@
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol, Self
 
 import torch
 
-from voicewell.session.ids import AudioKey, PhraseId
+from voicewell.session.ids import AudioKey
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
 from voicewell.shared.voiceprints import RATE
 
 __all__ = [
     "HOPELESSLY_WORSE",
     "RATE",
+    "TELLS_WHO_SECONDS",
     "DiarizerStep",
     "Heard",
     "HeardAs",
-    "HeardLive",
     "Listener",
     "ModelsDontFit",
     "Piece",
@@ -23,10 +23,12 @@ __all__ = [
     "RememberedWhileHeld",
     "Streaming",
     "Stretch",
+    "Word",
     "as_heard",
 ]
 
 HOPELESSLY_WORSE = 100.0
+TELLS_WHO_SECONDS = 4.0
 _TELLS_A_VOICE_SECONDS = 0.4
 
 
@@ -50,6 +52,13 @@ class Streaming:
 
     def seconds(self, frames: int) -> float:
         return frames * self.frame_samples / RATE
+
+    def frames(self, seconds: float) -> int:
+        return round(seconds / self.seconds(1))
+
+    @property
+    def frames_ahead(self) -> int:
+        return self.step(self.frames_per_step).stop // self.frame_samples - 2 * self.frames_per_step
 
     @property
     def closing_silence(self) -> int:
@@ -88,6 +97,7 @@ class Stretch:
     recording: RecordingId
     whole: Piece
     alone: tuple[Piece, ...]
+    around: Piece
 
     def __post_init__(self) -> None:
         assert self.whole.seconds, "a Stretch holds sound"
@@ -106,9 +116,24 @@ class Stretch:
 
 
 @dataclass(frozen=True)
-class HeardLive:
-    words: str
-    voiceprint: tuple[float, ...]
+class Word:
+    letters: str
+    starts: tuple[float, ...]
+    end: float
+
+    def __post_init__(self) -> None:
+        assert len(self.starts) == len(self.letters), "each letter has its time"
+
+    def later_by(self, seconds: float) -> Self:
+        return replace(self, starts=tuple(start + seconds for start in self.starts), end=self.end + seconds)
+
+    def until(self, time: float) -> Self:
+        before = sum(start < time for start in self.starts)
+        return replace(self, letters=self.letters[:before], starts=self.starts[:before], end=min(self.end, time))
+
+    def since(self, time: float) -> Self:
+        before = sum(start < time for start in self.starts)
+        return replace(self, letters=self.letters[before:], starts=self.starts[before:])
 
 
 @dataclass(frozen=True)
@@ -138,7 +163,9 @@ class Listener(Protocol):
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]: ...
 
-    async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]: ...
+    async def words(self, sounds: Sequence[Stretch]) -> Sequence[Sequence[Word]]: ...
+
+    async def voiceprints(self, voices: Sequence[Stretch]) -> Sequence[tuple[float, ...]]: ...
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> Heard | None: ...
 

@@ -134,6 +134,10 @@ The model that tells who is talking when in one **Recording**, without knowing w
 The one **Phone** a session listens through at a moment: the one that hears speech most clearly.
 _Avoid_: Main phone, primary
 
+**Lateness**:
+How much later one **Phone**'s sound comes than the **Ear**'s. It is worked out from the sound, as no two **Phones** keep the same time.
+_Avoid_: Offset, drift, latency
+
 **Hearing**:
 The words one of the **Speech models** wrote down of a **Phrase** as if it were spoken in one language.
 
@@ -150,7 +154,7 @@ How well some words match the sound of a **Phrase**, as both **Speech models** j
 _Avoid_: Confidence, score
 
 **Phrase**:
-What someone says in one breath, which the **Speech models** hear once. Readers never see where one ends.
+What someone says in one breath: a run of one **Speaker**'s words, cut between two of them. The **Speech models** settle on its words by hearing it by itself. Readers never see where one ends.
 _Avoid_: Segment, chunk
 
 **Turn**:

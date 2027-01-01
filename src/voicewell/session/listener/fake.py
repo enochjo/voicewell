@@ -3,7 +3,7 @@ import functools
 import math
 import sys
 import zlib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from weakref import WeakSet
 
@@ -11,16 +11,16 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.ids import AudioKey, PhraseId
+from voicewell.session.ids import AudioKey
 from voicewell.session.listener import (
     RATE,
     DiarizerStep,
     HeardAs,
-    HeardLive,
     RecordingId,
     RememberedWhileHeld,
     Streaming,
     Stretch,
+    Word,
     as_heard,
 )
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
@@ -33,6 +33,7 @@ _TELLS_A_WORD = 0.5
 _HALF_A_SAMPLE = 0.5 / RATE
 _SOUND = 0.01
 _REAL_SPEAKERS = 8
+_STILL_MARKED = 0.8
 _SOUND_RATE = 48_000
 _WAY_NUMBERS = 400
 _EVERYONE_SHARE = 0.15
@@ -55,6 +56,7 @@ class Said:
     unlike_everyone: bool = False
     lasts: float | None = None
     parts_words: bool = False
+    still_marked_for: float = 0.0
 
     @property
     def end(self) -> float:
@@ -155,17 +157,16 @@ class FakeListener:
         await self.has_time_to_hear.acquire()
         return [self._chances(step) for step in steps]
 
-    async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
+    async def words(self, sounds: Sequence[Stretch]) -> Sequence[Sequence[Word]]:
         await self.has_time_for_live.acquire()
-        return {
-            phrase: HeardLive(words, self._voiceprint(stretch))
-            for phrase, stretch in talking.items()
-            if (words := self._words(stretch))
-        }
+        return [[*self._words_in(sound)] for sound in sounds]
+
+    async def voiceprints(self, voices: Sequence[Stretch]) -> Sequence[tuple[float, ...]]:
+        return [self._voiceprint(voice) for voice in voices]
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardInTheScript | None":
         await self.has_time_to_settle.acquire()
-        said = self._words(clearest_first[0])
+        said = "".join(word.letters for word in self._words_in(clearest_first[0])).strip()
         if not said:
             return None
         line = next((line for line in self._script if line.words == said), None)
@@ -192,11 +193,15 @@ class FakeListener:
         frame_seconds = self.streaming.seconds(1)
         frames = step.starts_at + torch.arange(self.streaming.frames_per_step, dtype=torch.float64) * frame_seconds
         chances = torch.zeros(len(frames), _REAL_SPEAKERS)
+        if not step.samples.any():
+            return chances
         lines = self._lines(step.recording)
         speakers = list(dict.fromkeys(said.speaker for said in lines))
         for said in lines:
-            talking, speaker = (frames >= said.at) & (frames < said.end), speakers.index(said.speaker)
-            chances[talking, speaker % _REAL_SPEAKERS] = 1.0
+            speaker = speakers.index(said.speaker) % _REAL_SPEAKERS
+            still_marked = (frames >= said.end) & (frames < said.end + said.still_marked_for)
+            chances[still_marked, speaker] = chances[still_marked, speaker].clamp(min=_STILL_MARKED)
+            chances[(frames >= said.at) & (frames < said.end), speaker] = 1.0
         return chances
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
@@ -214,13 +219,15 @@ class FakeListener:
         everyone = -math.sqrt(_EVERYONE_SHARE) if unlike_everyone else math.sqrt(_EVERYONE_SHARE)
         return (everyone, *torch.cat([person, _way(own, _STRETCH_SHARE)]).tolist())
 
-    def _words(self, stretch: Stretch) -> str:
-        words = [
+    def _words_in(self, stretch: Stretch) -> Iterator[Word]:
+        words = sorted(
             (said.at + number * _WORD_SECONDS, word, _WORD_SECONDS if said.lasts is None else said.lasts)
             for said in self._lines(stretch.recording)
             for number, word in enumerate(said.words.split())
-        ]
-        return " ".join(word for start, word, lasts in sorted(words) if self._sounds(stretch, start, lasts=lasts))
+        )
+        for start, word, lasts in words:
+            if self._sounds(stretch, start, lasts=lasts):
+                yield _spoken(f" {word}", start=start, seconds=lasts - _BETWEEN_WORDS_SECONDS)
 
     @staticmethod
     def _sounds(stretch: Stretch, start: float, *, lasts: float) -> bool:
@@ -238,6 +245,11 @@ class _HeardInTheScript:
     async def judged(self, readings: Sequence[str], *, language: SpokenLanguage) -> Sequence[HeardAs]:
         said = self.said if _is_in(language, words=self.said) else ""
         return [HeardAs(language, words, _fit(words, said=said)) for words in readings]
+
+
+def _spoken(letters: str, *, start: float, seconds: float) -> Word:
+    starts = (start + seconds * max(0, place - 1) / (len(letters) - 1) for place in range(len(letters)))
+    return Word(letters, tuple(starts), start + seconds)
 
 
 def _language_of(words: str) -> SpokenLanguage:

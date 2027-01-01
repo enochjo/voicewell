@@ -10,7 +10,7 @@ from voicewell.played_phone import Screen
 from voicewell.session.conversation import Conversation
 from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SaidPhrase, SettledPhrase
 from voicewell.session.ids import AudioKey, PhraseId
-from voicewell.session.listener import HeardAs, HeardLive
+from voicewell.session.listener import HeardAs
 from voicewell.session.messages import CaughtUp, EndSession, FromPhoneLetIn, LanguageChosen, NameVoice, ToPhone
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.languages import LanguageCode, SpokenLanguage
@@ -216,8 +216,8 @@ class Play:
         self._last_said_live[phrase] = says.words
         self._gone.discard(phrase)
         self._live.add(phrase)
-        live = HeardLive(says.words, self._sound(phrase))
-        self._conversation.turns.heard(LivePhrase(phrase, self._after(says.carries_on), 1.0, live))
+        live = LivePhrase(phrase, self._after(says.carries_on), 1.0, says.words, self._sound(phrase))
+        self._conversation.turns.heard(live)
 
     def _settles(self, settling: Settles) -> None:
         phrase, seconds = settling.phrase, settling.seconds

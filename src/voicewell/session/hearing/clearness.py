@@ -18,10 +18,9 @@ class Clearness:
 
     def hear(self, samples: torch.Tensor) -> None:
         self._pending = torch.cat([self._pending, samples])
-        whole = len(self._pending) // _FRAME * _FRAME
-        loudness = self._pending[:whole].reshape(-1, _FRAME).square().mean(dim=1).sqrt()
+        loudness = _loudness_of(self._pending)
         self._loudness = torch.cat([self._loudness, loudness])[-_FRAMES_REMEMBERED:]
-        self._pending = self._pending[whole:]
+        self._pending = self._pending[len(loudness) * _FRAME :]
 
     @property
     def decibels(self) -> float:
@@ -32,8 +31,13 @@ class Clearness:
         return tells and self.decibels > other.decibels + _CLEARER_BY_DECIBELS
 
     def of(self, samples: torch.Tensor) -> float:
-        return self._above_the_quiet(samples.square().mean().sqrt())
+        return self._above_the_quiet(_loudness_of(samples).median()) if len(samples) >= _FRAME else 0.0
 
     def _above_the_quiet(self, loudness: torch.Tensor) -> float:
         quiet = self._loudness.quantile(0.1).clamp(min=_QUIETEST)
         return 20 * float((loudness.clamp(min=_QUIETEST) / quiet).log10())
+
+
+def _loudness_of(samples: torch.Tensor) -> torch.Tensor:
+    whole = len(samples) // _FRAME * _FRAME
+    return samples[:whole].reshape(-1, _FRAME).square().mean(dim=1).sqrt()

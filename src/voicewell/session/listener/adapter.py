@@ -1,20 +1,18 @@
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import torch
 
-from voicewell.session.ids import PhraseId
-from voicewell.session.listener import RATE, DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
+from voicewell.session.listener import RATE, TELLS_WHO_SECONDS, DiarizerStep, HeardAs, Streaming, Stretch, Word
 from voicewell.session.listener.diarizer import Diarizer
 from voicewell.session.listener.gpu import gpu_here, has_to_fit
-from voicewell.session.listener.speech_models import WordsHeard, load_speech_models
+from voicewell.session.listener.speech_models import AmongOthers, WordsHeard, load_speech_models
 from voicewell.shared.languages import SpokenLanguage
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.voiceprints import VoiceprintModel
 
 _LOUDEST = 0.5
-_GUESSES_WHO_BY_SECONDS = 4
 
 
 class GpuListener:
@@ -35,32 +33,26 @@ class GpuListener:
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         return await asyncio.to_thread(self._diarizer, steps)
 
-    async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
-        sounds = {phrase: _as_loud(stretch.whole.samples) for phrase, stretch in talking.items()}
-        return {
-            phrase: HeardLive(
-                words,
-                await asyncio.to_thread(
-                    self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]
-                ),
-            )
-            for phrase, words in (await self._gpu.does(self._words.live, sounds)).items()
-            if words
-        }
+    async def words(self, sounds: Sequence[Stretch]) -> Sequence[Sequence[Word]]:
+        written = await self._gpu.does(self._words.as_said, [_as_loud(sound.whole.samples) for sound in sounds])
+        return [
+            [each.later_by(sound.whole.starts_at) for each in said] for sound, said in zip(sounds, written, strict=True)
+        ]
+
+    async def voiceprints(self, voices: Sequence[Stretch]) -> Sequence[tuple[float, ...]]:
+        newest = [stretch.voice[-round(TELLS_WHO_SECONDS * RATE) :] for stretch in voices]
+        return [await asyncio.to_thread(self._how_it_sounds, voice) for voice in newest]
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardOnTheGpu | None":
-        words = await self._words.settled([_as_loud(stretch.whole.samples) for stretch in clearest_first])
+        words = await self._words.settled([*map(_among_others, clearest_first)])
         if words is None:
             return None
-        return _HeardOnTheGpu(
-            words, await asyncio.to_thread(self._how_it_sounds, [stretch.voice for stretch in clearest_first])
-        )
+        return _HeardOnTheGpu(words, await asyncio.to_thread(self._how_it_sounds, clearest_first[0].voice))
 
     @torch.inference_mode()
-    def _how_it_sounds(self, through_each: Sequence[torch.Tensor]) -> tuple[float, ...]:
-        voices = [self._voiceprint(_as_loud(voice).to(self._gpu.voices_on)) for voice in through_each]
-        voice = torch.nn.functional.normalize(torch.stack(voices), dim=1).mean(dim=0)
-        return tuple(voice.tolist())
+    def _how_it_sounds(self, voice: torch.Tensor) -> tuple[float, ...]:
+        voiceprint = self._voiceprint(_as_loud(voice).to(self._gpu.voices_on))
+        return tuple(torch.nn.functional.normalize(voiceprint, dim=0).tolist())
 
 
 @dataclass(frozen=True)
@@ -74,6 +66,11 @@ class _HeardOnTheGpu:
 
     async def judged(self, readings: Sequence[str], *, language: SpokenLanguage) -> Sequence[HeardAs]:
         return await self.words.judged([(language, words) for words in readings])
+
+
+def _among_others(stretch: Stretch) -> AmongOthers:
+    since = stretch.whole.starts_at - stretch.around.starts_at
+    return AmongOthers(_as_loud(stretch.around.samples), _as_loud(stretch.whole.samples), since)
 
 
 def _as_loud(samples: torch.Tensor) -> torch.Tensor:

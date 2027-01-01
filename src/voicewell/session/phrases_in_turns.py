@@ -32,9 +32,6 @@ class PhrasesInTurns:
         self._changed = set[TurnId]()
         self._unheard = set[TurnId]()
 
-    def __contains__(self, phrase: PhraseId) -> bool:
-        return phrase in self._phrases
-
     def settled(self, phrase: PhraseId) -> Phrase | None:
         said = self._phrases.get(phrase)
         return said if isinstance(said, Phrase) else None
@@ -109,7 +106,7 @@ class PhrasesInTurns:
                 sound = direction(seconds @ np.array([phrase.voiceprint for phrase in settled]))
                 self._voices.heard(turn, tuple(sound.tolist()), float(seconds.sum()), settled=True)
             elif live := self.live_in(turn):
-                self._voices.heard(turn, live[-1].heard.voiceprint, live[-1].seconds_alone, settled=False)
+                self._voices.heard(turn, live[-1].voiceprint, live[-1].seconds_alone, settled=False)
             else:
                 self._voices.gone(turn)
 

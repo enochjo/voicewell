@@ -4,13 +4,15 @@ from dataclasses import dataclass, field
 
 import torch
 
-from voicewell.session.listener.speech_models import Letters
+from voicewell.session.listener import RATE
+from voicewell.session.listener.speech_models import AmongOthers, Letters
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage
 
 _SILENCE, _ENDS = 0, 1
 _ASKS: Mapping[SpokenLanguage, int] = {language: _ENDS + place for place, language in enumerate(SPEAKABLE, start=1)}
 _SURE = 20.0
 _RATHER_SILENCE = 1.0
+_LONG_ENOUGH = 60 * RATE
 
 
 @dataclass(frozen=True)
@@ -21,7 +23,13 @@ class Drafted:
 
 class FakeSpeechModels:
     def __init__(self, *drafted: Drafted, llm_hears: Mapping[SpokenLanguage, str]) -> None:
-        said = "".join([*(each.words + "".join(each.less_sure_of) for each in drafted), *llm_hears.values(), " "])
+        said = "".join(
+            [
+                *(each.words + "".join(each.less_sure_of) for each in drafted),
+                *llm_hears.values(),
+                " ",
+            ]
+        )
         self._tokens = ["<s>", "</s>", *(f"<{language}>" for language in SPEAKABLE), *sorted(set(said))]
         self._drafted = drafted
         self._llm_hears = llm_hears
@@ -34,6 +42,7 @@ class FakeSpeechModels:
         )
         self.letters_read = 0
         self.sounds = [torch.zeros(number) for number, _ in enumerate(drafted, start=1)]
+        self.phrases = [AmongOthers(sound, torch.zeros(_LONG_ENOUGH), 0.0) for sound in self.sounds]
 
     def encoder(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
         return [self._chances(self._drafted[len(sound) - 1]) for sound in sounds]

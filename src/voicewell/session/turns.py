@@ -95,9 +95,6 @@ class Turns:
     def now(self, turn: TurnId) -> TurnNow | None:
         return self._turns.get(turn)
 
-    def is_shown(self, phrase: PhraseId) -> bool:
-        return phrase in self._phrases
-
     def in_order(self, turns: Container[TurnId]) -> Sequence[TurnId]:
         return [turn for turn in self._turns if turn in turns]
 
@@ -123,7 +120,7 @@ class Turns:
     def _look_again(self, turn: TurnId) -> None:
         settled, live = self._phrases.settled_in(turn), self._phrases.live_in(turn)
         if settled or live:
-            being_said = " ".join(each.heard.words for each in live)
+            being_said = " ".join(each.words for each in live)
             self._turns[turn] = TurnNow(self._as_one(turn, settled) if settled else None, being_said)
         else:
             self._turns.pop(turn, None)

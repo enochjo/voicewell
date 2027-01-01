@@ -16,6 +16,7 @@ from voicewell.test_session.playing import (
     a_guest,
     a_session,
     all_words,
+    heard_by_two,
     played,
     shown,
     the_host,
@@ -136,6 +137,17 @@ class TestTalkingAtLength:
 
             assert listener.phrases_remembered <= STILL_TO_BE_DECIDED
 
+    @played
+    async def test_talk_nobody_can_write_down_holds_up_nothing_said_after_it(self) -> None:
+        script = [
+            Said("The radio", 1.0, "", EVERY_PHONE, lasts=40.0),
+            Said("Ann", 43.0, "shall we start", EVERY_PHONE),
+        ]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=50)
+
+            assert shown(host) == ["shall we start"]
+
 
 class TestASecondPhoneWhileSomeoneTalks:
     @played
@@ -170,3 +182,16 @@ class TestASecondPhoneWhileSomeoneTalks:
                 assert none_shown_twice(guest)
 
             assert all_words(guest) == " ".join(said.words for said in ON_AND_ON)
+
+    @played
+    async def test_a_loud_noise_in_a_pause_that_only_the_other_phone_hears_shows_nothing_twice(self) -> None:
+        script = [
+            Said("Ann", 1.0, "we will all meet", EVERY_PHONE),
+            Said("Ann", 3.2, "clink", {"guest": 0.4}, lasts=0.15),
+            Said("Ann", 3.55, "in the big hall", EVERY_PHONE),
+        ]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script)
+            await session.play_for(12)
+
+            assert shown(two.host) == ["we will all meet in the big hall"]

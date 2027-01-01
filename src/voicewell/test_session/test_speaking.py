@@ -98,6 +98,21 @@ class TestSpeaking:
             assert {"not", "until", "nine", "tomorrow"} <= set(bobs_own.caption.split())
 
     @played
+    async def test_who_starts_the_moment_another_stops_has_their_first_words_only_under_their_own_name(self) -> None:
+        script = [
+            Said("The video", 1.0, "and then we add the eggs and the", EVERY_PHONE, still_marked_for=1.2),
+            Said("Ann", 5.0, "did you see what they put in there", EVERY_PHONE),
+        ]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script)
+            await session.play_for(16)
+
+            assert who_said(two.host) == [
+                ("Voice 1", "and then we add the eggs and the"),
+                ("Voice 2", "did you see what they put in there"),
+            ]
+
+    @played
     async def test_a_quick_reply_shows_between_what_the_other_said_before_and_after_it(self) -> None:
         script = [
             Said("Ann", 1.0, "do you want tea or coffee", EVERY_PHONE),
@@ -164,7 +179,8 @@ class TestSpeaking:
     @played
     async def test_what_the_phone_listened_through_barely_hears_is_read_from_one_that_heard_it_well(self) -> None:
         script = [
-            Said("Ann", 1.0, "we will meet in the hall", EVERY_PHONE),
+            Said("Ann", 1.0, "we will meet in the hall", {"host": 0.1}),
+            Said("Ann", 1.5, "we will meet in the hall", {"guest": 0.1}),
             Said("Bob", 7.0, "not until nine", {"host": 0.009}),
             Said("Bob", 7.5, "not until nine", {"guest": 0.1}),
         ]
@@ -235,11 +251,11 @@ class TestSpeaking:
             await guest.tap(sound_at(script, "guest"))
             await session.play_for(6)
             await guest.lose_signal()
-            await session.play_for(9)
+            await session.play_for(8)
 
             assert shown(reader) == ["[kor_Hang] GOOD MORNING EVERYONE.", "[kor_Hang] WE BEGIN WITH THE HALL."]
 
-            await session.play_for(5)
+            await session.play_for(6)
 
             assert shown(reader)[2:] == ["[kor_Hang] THE FOOD IS LATE."]
 

@@ -8,13 +8,13 @@ import numpy.typing as npt
 import torch
 from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedTokenizerBase
 
-from voicewell.session.ids import PhraseId
-from voicewell.session.listener import HOPELESSLY_WORSE, RATE, HeardAs, as_heard
+from voicewell.session.listener import HOPELESSLY_WORSE, RATE, HeardAs, Word, as_heard
 from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
 from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
 
 __all__ = [
+    "AmongOthers",
     "Does",
     "Encoder",
     "Letters",
@@ -29,6 +29,8 @@ _LLMS_SHARE_OF_THE_FIT = 0.5
 _MOST_CORRECTIONS = 24
 _READS_AHEAD_AT_LEAST = 4
 _SAMPLES_A_FRAME = RATE // 50
+_FRAME_SECONDS = _SAMPLES_A_FRAME / RATE
+_KHMER_JOINS = "\u17d2"
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
 _LEVEL_GUARD = 1e-5
@@ -40,6 +42,13 @@ type Llm = Callable[[torch.Tensor], Memory]
 
 class Memory(Protocol):
     def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor: ...
+
+
+@dataclass(frozen=True)
+class AmongOthers:
+    around: torch.Tensor
+    itself: torch.Tensor
+    since: float
 
 
 @dataclass(frozen=True)
@@ -82,6 +91,9 @@ class Letters:
     def spelled(self, words: str) -> list[int]:
         return [self._places[letter] for letter in words if letter in self._places] or [self._places[" "]]
 
+    def letter(self, letter: int) -> str:
+        return "" if letter in self._silent else self._tokens[letter]
+
     def written(self, letters: Sequence[int]) -> str:
         return "".join(self._tokens[letter] for letter in letters if letter not in self._silent).strip()
 
@@ -92,22 +104,27 @@ class LoadedSpeechModels:
         self._ctc = _Ctc(encoder, letters)
         self._llm = _Corrector(llm, letters)
 
-    def live(self, phrases: Mapping[PhraseId, torch.Tensor]) -> Mapping[PhraseId, str]:
-        return dict(zip(phrases, self._ctc.written_live([*phrases.values()]), strict=True))
+    def as_said(self, sounds: Sequence[torch.Tensor]) -> Sequence[Sequence[Word]]:
+        return self._ctc.as_said(sounds)
 
-    async def settled(self, clearest_first: Sequence[torch.Tensor]) -> WordsHeard | None:
-        clearest, *others = [await self._does(self._ctc.drafted, sound) for sound in clearest_first]
-        chances, drafts, of_others = clearest.chances, clearest.drafts, [each.drafts for each in others]
-        if not any(as_heard(words) for written in (drafts, *of_others) for words in written.values()):
-            return None
-        heard = await self._does(self._llm.hears, clearest_first[0])
+    async def settled(self, clearest_first: Sequence[AmongOthers]) -> WordsHeard | None:
+        for sound in clearest_first:
+            drafted = await self._does(self._ctc.drafted, sound)
+            if any(as_heard(words) for words in drafted.drafts.values()):
+                return await self._made_out(sound, drafted.chances, drafted.drafts)
+        return None
+
+    async def _made_out(
+        self, sound: AmongOthers, chances: torch.Tensor, drafts: Mapping[SpokenLanguage, str]
+    ) -> WordsHeard:
+        heard = await self._does(self._llm.hears, sound.itself)
         likely = await self._does(functools.partial(self._ctc.likely, chances), drafts)
         corrected = {language: await self._corrected(heard, drafts[language], language) for language in likely}
         said = {
             (language, words): None
-            for written in (drafts, corrected, *of_others)
+            for written in (drafts, corrected)
             for language, words in written.items()
-            if language in (likely or SPEAKABLE) and as_heard(words)
+            if language in likely and as_heard(words)
         }
         judged = functools.partial(self._judged, chances=chances, heard=heard)
         return WordsHeard(await judged([*said]), judged)
@@ -144,18 +161,40 @@ class _Ctc:
     def chances(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
         return self._encoder([*map(_even, sounds)])
 
-    def drafted(self, sound: torch.Tensor) -> _InEachLanguage:
-        (chances,) = self.chances([sound])
+    def drafted(self, sound: AmongOthers) -> _InEachLanguage:
+        (around,) = self.chances([sound.around])
+        since = round(sound.since / _FRAME_SECONDS)
+        chances = around[since : since + len(sound.itself) // _SAMPLES_A_FRAME]
         never_in = self._letters.never_in.items()
         return _InEachLanguage(
             chances, {language: self._likeliest(chances, never=never) for language, never in never_in}
         )
 
-    def written_live(self, sounds: Sequence[torch.Tensor]) -> Sequence[str]:
+    def as_said(self, sounds: Sequence[torch.Tensor]) -> Sequence[Sequence[Word]]:
         return [
-            self._likeliest(chances[: len(sound) // _SAMPLES_A_FRAME], never=self._letters.never_heard)
+            self._words(chances[: len(sound) // _SAMPLES_A_FRAME])
             for sound, chances in zip(sounds, self.chances(sounds), strict=True)
         ]
+
+    def _words(self, chances: torch.Tensor) -> Sequence[Word]:
+        frames = _without(self._letters.never_heard, chances).argmax(dim=-1)
+        written, lasts = torch.unique_consecutive(frames, return_counts=True)
+        words, starts_anew, frame = list[Word](), True, 0
+        for letter, frames_long in zip(written.tolist(), lasts.tolist(), strict=True):
+            start, end = frame * _FRAME_SECONDS, (frame + frames_long) * _FRAME_SECONDS
+            frame += frames_long
+            text = self._letters.letter(letter)
+            if not text:
+                continue
+            if text == " ":
+                starts_anew = True
+            elif starts_anew or _may_part(words[-1].letters, then=text):
+                spaced = f" {text}" if starts_anew else text
+                words.append(Word(spaced, (start,) * len(spaced), end))
+                starts_anew = False
+            else:
+                words[-1] = Word(words[-1].letters + text, (*words[-1].starts, *(start,) * len(text)), end)
+        return words
 
     def likely(self, chances: torch.Tensor, drafts: Mapping[SpokenLanguage, str]) -> Sequence[SpokenLanguage]:
         heard = {language: words for language, draft in drafts.items() if (words := as_heard(draft))}
@@ -307,6 +346,10 @@ def _without(never: Sequence[int], chances: torch.Tensor) -> torch.Tensor:
     allowed = chances.clone()
     allowed[:, never] = -torch.inf
     return allowed
+
+
+def _may_part(before: str, *, then: str) -> bool:
+    return "\u1780" <= then <= "\u17b3" and not before.endswith(_KHMER_JOINS)
 
 
 def _what_follows(so_far: Sequence[int], *, draft: Sequence[int]) -> Sequence[int]:

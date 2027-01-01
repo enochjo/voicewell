@@ -11,7 +11,7 @@ from voicewell.session.asks import in_time
 from voicewell.session.connections import phone_connections
 from voicewell.session.conversation import Conversation
 from voicewell.session.hearing import Hearing, LivePhrase, PhraseGone, SettledPhrase
-from voicewell.session.ids import PhraseId, TurnId
+from voicewell.session.ids import TurnId
 from voicewell.session.listener import Heard, HeardAs, Listener
 from voicewell.session.phones import Phones
 from voicewell.session.turns import TURNS_BEFORE, Settled
@@ -56,7 +56,6 @@ class Session:
             outside.listener,
             outside.clock,
             take=self._heard,
-            is_shown=self._is_shown,
         )
         self.web = Starlette(routes=phone_connections(self._phones, self._hearing))
 
@@ -107,9 +106,6 @@ class Session:
 
     def _heard(self, what: LivePhrase | SettledPhrase | PhraseGone) -> None:
         self._begun.result().turns.heard(what)
-
-    def _is_shown(self, phrase: PhraseId) -> bool:
-        return self._begun.result().turns.is_shown(phrase)
 
     async def _phones(self) -> Phones:
         return (await asyncio.shield(self._begun)).phones

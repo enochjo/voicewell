@@ -103,7 +103,7 @@ name = "Hearing a session imports one way"
 type = "layers"
 containers = ["voicewell.session.hearing"]
 exhaustive = true
-layers = ["recordings", "recording", "clearness | sound | talk", "lining_up"]
+layers = ["recordings", "recording", "speech", "talked", "phrases", "clearness | sound | talk", "lining_up"]
 
 [[tool.importlinter.contracts]]
 name = "What is shared imports one way"

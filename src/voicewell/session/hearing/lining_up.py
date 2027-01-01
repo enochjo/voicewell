@@ -7,11 +7,17 @@ _STEP = RATE // 50
 _WINDOW = RATE // 20
 _BANDS = 20
 _LOWEST_HERTZ, _HIGHEST_HERTZ = 100.0, 7000.0
-_LOUDEST_DECIBELS = 20.0
 _QUIETEST = 1e-9
-_SAME_SPEECH = 0.5
-_TELLS_THE_SAME_SPEECH = 25
 _A_MOMENT = 5
+_MOST_CHANGE_DECIBELS = 6.0
+_MOST_STEPS = 30
+_FADES_EACH_TIME = 0.95
+_SAME_SOUND = 0.3
+_TELLS_THE_SAME_SOUND_STEPS = 25
+
+STEP_SECONDS = _STEP / RATE
+LINED_UP_WITHIN_STEPS = 2
+MOST_LATE_SECONDS = _MOST_STEPS * STEP_SECONDS
 
 
 class Loudness:
@@ -33,8 +39,9 @@ class Loudness:
             self._kept = torch.cat([self._kept, 10 * power.clamp(min=_QUIETEST).log10()], dim=1)
             self._pending = self._pending[steps * _STEP :].clone()
 
-    def between(self, start: int, *, end: int) -> torch.Tensor:
-        since, to = start // _STEP, end // _STEP
+    def between(self, start: int, *, steps: int) -> torch.Tensor:
+        since = round(start / _STEP)
+        to = since + steps
         heard = torch.full((_BANDS, to - since), torch.nan)
         first, last = max(since, self._kept_from), min(to, self._kept_from + self._kept.shape[1])
         if first < last:
@@ -42,9 +49,13 @@ class Loudness:
         return heard
 
     def quietest(self, start: int, *, end: int) -> int:
-        power = (10 ** (self.between(start, end=end) / 10)).sum(dim=0).nan_to_num(nan=torch.inf)
+        power = (
+            (10 ** (self.between(start, steps=max(_A_MOMENT, (end - start) // _STEP)) / 10))
+            .sum(dim=0)
+            .nan_to_num(nan=torch.inf)
+        )
         moments = power.unfold(0, _A_MOMENT, 1).sum(dim=1)
-        return (start // _STEP + int(moments.argmin())) * _STEP + _A_MOMENT * _STEP // 2
+        return (round(start / _STEP) + int(moments.argmin())) * _STEP + _A_MOMENT * _STEP // 2
 
     def forget_before(self, place: int) -> None:
         step = place // _STEP
@@ -53,23 +64,45 @@ class Loudness:
             self._kept_from = step
 
 
-def seconds_late(said: torch.Tensor, *, within: torch.Tensor) -> float | None:
-    steps = said.shape[1]
-    if steps == 0:
-        return None
-    here, there = said[:, None], within.unfold(1, steps, 1)
-    both = ~(here + there).isnan()
-    one, others = _shape(here, heard=both), _shape(there, heard=both)
+class Lateness:
+    def __init__(self) -> None:
+        self._likeness = torch.zeros(2 * _MOST_STEPS + 1)
+        self._middle = 0
+
+    @property
+    def steps(self) -> int:
+        likeliest = int(self._likeness.argmax())
+        return self._middle + (likeliest - _MOST_STEPS if self._likeness[likeliest] > 0 else 0)
+
+    @property
+    def around(self) -> range:
+        return range(self._middle - _MOST_STEPS, self._middle + _MOST_STEPS + 1)
+
+    def hears(self, said: torch.Tensor, *, beside: torch.Tensor) -> None:
+        here, there = _changes(said), _changes(beside)
+        likeness = _likeness_of(here[:, None], others=there.unfold(1, here.shape[1], 1)).flip(0)
+        self._likeness = self._likeness * _FADES_EACH_TIME + likeness
+        off = self.steps - self._middle
+        if abs(off) > _MOST_STEPS // 2:
+            self._likeness = torch.roll(self._likeness, -off)
+            self._likeness[range(-off, 0) if off > 0 else range(-off)] = 0.0
+            self._middle += off
+
+
+def sound_different(one: torch.Tensor, *, around: torch.Tensor, where: torch.Tensor) -> bool:
+    tells = where[1:]
+    if int(tells.sum()) < _TELLS_THE_SAME_SOUND_STEPS:
+        return False
+    here, there = _changes(one)[:, None, tells], _changes(around).unfold(1, len(tells), 1)[:, :, tells]
+    return bool(_likeness_of(here, others=there).max() < _SAME_SOUND)
+
+
+def _likeness_of(one: torch.Tensor, *, others: torch.Tensor) -> torch.Tensor:
+    one, others = one - one.mean(dim=2, keepdim=True), others - others.mean(dim=2, keepdim=True)
     sizes = (one.square().sum(dim=(0, 2)) * others.square().sum(dim=(0, 2))).sqrt()
-    likeness = (one * others).sum(dim=(0, 2)) / sizes.clamp(min=1e-6)
-    tells = both[0].sum(dim=1) >= min(steps, _TELLS_THE_SAME_SPEECH)
-    best, not_late = int(likeness.where(tells, 0.0).argmax()), (within.shape[1] - steps) // 2
-    if not tells[not_late] or likeness[best] < _SAME_SPEECH:
-        return None
-    return (best - not_late) * _STEP / RATE
+    likeness: torch.Tensor = (one * others).sum(dim=(0, 2)) / sizes.clamp(min=1e-6)
+    return likeness
 
 
-def _shape(loudness: torch.Tensor, *, heard: torch.Tensor) -> torch.Tensor:
-    loudest = loudness.where(heard, -torch.inf).amax(dim=2, keepdim=True)
-    loud = torch.maximum(loudness, loudest - _LOUDEST_DECIBELS).where(heard, torch.nan)
-    return (loud - loud.nanmean(dim=2, keepdim=True)).nan_to_num(nan=0.0)
+def _changes(loudness: torch.Tensor) -> torch.Tensor:
+    return torch.diff(loudness, dim=1).clamp(-_MOST_CHANGE_DECIBELS, _MOST_CHANGE_DECIBELS).nan_to_num(nan=0.0)

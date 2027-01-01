@@ -9,9 +9,8 @@ import pytest
 import torch
 from transformers import OmniASRConfig, OmniASRCTCConfig, OmniASRForConditionalGeneration, OmniASRForCTC
 
-from voicewell.session.ids import PhraseId
-from voicewell.session.listener import HeardAs
-from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, WordsHeard
+from voicewell.session.listener import RATE, HeardAs
+from voicewell.session.listener.speech_models import AmongOthers, Llm, LoadedSpeechModels, WordsHeard
 from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
 from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
@@ -27,7 +26,7 @@ async def does[A, B](work: Callable[[A], B], on: A) -> B:
 
 def settled(models: FakeSpeechModels) -> WordsHeard | None:
     loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does)
-    return asyncio.run(loaded.settled(models.sounds))
+    return asyncio.run(loaded.settled(models.phrases))
 
 
 def words_heard(models: FakeSpeechModels) -> WordsHeard:
@@ -65,11 +64,24 @@ class TestSettlingOnWords:
         assert {hearing.language for hearing in heard.hearings} == languages
         assert fittest(heard.hearings) == "i am sorry"
 
-    @pytest.mark.parametrize("drafted", ["we will", ""])
-    def test_words_that_only_another_phone_caught_are_offered_too(self, drafted: str) -> None:
-        models = FakeSpeechModels(Drafted(drafted), Drafted("we will meet"), llm_hears={"eng_Latn": "we will meat"})
+    def test_words_that_the_clearest_phone_didnt_catch_are_heard_through_another(self) -> None:
+        models = FakeSpeechModels(Drafted(""), Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"})
 
-        assert "we will meet" in [hearing.words for hearing in words_heard(models).hearings]
+        assert fittest(words_heard(models).hearings) == "we will meet"
+
+    def test_only_a_phrases_own_words_are_kept_of_what_is_heard_around_it(self) -> None:
+        models = FakeSpeechModels(Drafted("you said which one"), llm_hears={"eng_Latn": "which"})
+        two_frames_a_letter, a_silent_frame, a_frame = 2, 1, 320
+        which = range(len("you said "), len("you said which"))
+        models.phrases = [
+            AmongOthers(
+                models.sounds[0],
+                torch.zeros(len(which) * two_frames_a_letter * a_frame),
+                (a_silent_frame + which.start * two_frames_a_letter) * a_frame / RATE,
+            )
+        ]
+
+        assert {hearing.words for hearing in words_heard(models).hearings} == {"which"}
 
     def test_nothing_is_made_up_where_the_first_model_hears_nothing(self) -> None:
         models = FakeSpeechModels(Drafted(""), llm_hears={"eng_Latn": "thank you"})
@@ -97,11 +109,11 @@ class TestSettlingOnWords:
             loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=in_turn)
 
             async def settles() -> None:
-                await loaded.settled(models.sounds)
+                await loaded.settled(models.phrases)
                 done.append("settled")
 
             async def shows_live() -> None:
-                await in_turn(loaded.live, {PhraseId(1): models.sounds[0]})
+                await in_turn(loaded.as_said, [models.sounds[0]])
                 done.append("live")
 
             await asyncio.gather(settles(), shows_live())

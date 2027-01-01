@@ -3,19 +3,20 @@ from array import array
 from collections.abc import Awaitable, Callable
 from functools import partial
 
+from voicewell.session.hearing.phrases import CarriesOn
 from voicewell.session.hearing.recordings import (
     Ask,
-    CarriesOn,
+    HowTheySound,
     LivePhrase,
     PhraseGone,
     Recordings,
     SaidPhrase,
     SettledPhrase,
-    WhatIsBeingSaid,
     WhatWasSaid,
+    WhichWords,
     WhoTalks,
+    answer,
 )
-from voicewell.session.ids import PhraseId
 from voicewell.session.listener import Listener, RecordingId
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import Work, first_done
@@ -30,12 +31,11 @@ class Hearing:
         clock: Clock,
         *,
         take: Callable[[LivePhrase | SettledPhrase | PhraseGone], None],
-        is_shown: Callable[[PhraseId], bool],
     ) -> None:
         self._listener = listener
         self._clock = clock
         self._started = clock.now()
-        self._recordings = Recordings(listener.streaming, began=self._started, take=take, is_shown=is_shown)
+        self._recordings = Recordings(listener.streaming, began=self._started, take=take)
         self._handed_in = asyncio.Event()
         self._idle = asyncio.Event()
         self._idle.set()
@@ -93,8 +93,6 @@ class Hearing:
         match ask:
             case WhoTalks(steps, then):
                 then(await self._listener.who_talks(steps), now=self._now())
-            case WhatIsBeingSaid(talking, then):
-                then(await self._listener.live(talking))
-            case WhatWasSaid(clearest_first, then):
-                then(await self._listener.settled(clearest_first))
+            case WhichWords() | HowTheySound() | WhatWasSaid():
+                await answer(ask, self._listener)
         self._ask_on()
