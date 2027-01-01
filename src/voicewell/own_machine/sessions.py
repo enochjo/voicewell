@@ -113,8 +113,10 @@ class OneAtATime:
     def are_likely_soon(self) -> bool:
         return self._latest.is_used_soon(self._hears.clock.now())
 
-    def host_is_here(self) -> None:
-        self._latest.is_used(self._hears.clock.now())
+    def host_is_here(self) -> datetime:
+        now = self._hears.clock.now()
+        self._latest.is_used(now)
+        return now
 
     def start(self, group: Group, host_key: HostKey) -> YourSession | AllRoomsBusy:
         on = self._latest.on

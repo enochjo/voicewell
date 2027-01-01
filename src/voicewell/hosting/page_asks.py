@@ -92,6 +92,7 @@ class AccountShown:
     members: tuple[Member, ...] | None
     voices: tuple[VoiceInGroup, ...]
     money: Money | None
+    as_of: float
 
 
 @dataclass(frozen=True)

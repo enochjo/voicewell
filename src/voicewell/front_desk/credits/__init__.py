@@ -44,6 +44,7 @@ class Statement:
     buy_offers: tuple[BuyOffer, ...]
     buy_terms: str
     real_money: bool
+    as_of: datetime
 
 
 @dataclass(frozen=True)
@@ -88,9 +89,10 @@ class Credits:
         self._ledger.refund_made(refund.key)
 
     def statement(self, account: AccountId) -> Statement:
+        now = self._clock.now()
         held = self._ledger.held(account)
         refundable = self._ledger.refundable(account)
-        refunded = self._ledger.on_its_way_back(account, made_since=self._clock.now() - _REFUND_REACHES_THE_CARD_IN)
+        refunded = self._ledger.on_its_way_back(account, made_since=now - _REFUND_REACHES_THE_CARD_IN)
         return Statement(
             credits=str(held.credits),
             unspent_gifts=str(held.gifts),
@@ -105,6 +107,7 @@ class Credits:
             buy_offers=_buy_offers(),
             buy_terms=f"After Stripe's fee and Voicewell's {_CUT_SHARE:.0%}",
             real_money=not self._stripe.test_mode,
+            as_of=now,
         )
 
     async def buy(self, account: AccountId, offer: int) -> str | None:

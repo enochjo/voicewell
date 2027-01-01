@@ -116,6 +116,12 @@ function hasRemoved(
 }
 
 export function accountTold(signIn: SignInState, answer: AccountShown): SignInStep & { readonly signIn: SignedIn } {
+  return signIn.kind === "signed_in" && answer.as_of < signIn.as_of
+    ? { signIn, effects: [] }
+    : newestTold(signIn, answer);
+}
+
+function newestTold(signIn: SignInState, answer: AccountShown): SignInStep & { readonly signIn: SignedIn } {
   const { groups } = answer;
   const before = signIn.kind === "signed_in" ? signIn : null;
   return {

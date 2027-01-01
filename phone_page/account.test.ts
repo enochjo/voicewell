@@ -190,6 +190,13 @@ describe("What a refund says", () => {
     });
   });
 
+  test("an older answer about the Account that comes late never offers again what was refunded", () => {
+    const made = then(asked.page, answered(refund, { ...once, as_of: 2 }));
+    const late = answered(seeAccount, samsAccount({ credits: "$13.47", refundable: "$8.47", as_of: 1 }));
+
+    expect(then(made, late)).toEqual(made);
+  });
+
   test("with nothing to refund and nothing on its way there is nothing to show", () => {
     expect(refundAfter(accountOfSam({ refundable: null, refunded: null }))).toBeNull();
   });
