@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Literal, assert_never
 
 import numpy as np
 
@@ -18,6 +19,10 @@ from voicewell.shared.desk_link import HostKey, SessionKey
 _STEPS = 40
 _KEYS = tuple(HostKey(b64encode(letter * KEY_BYTES).decode()) for letter in (b"A", b"B", b"C", b"D", b"E", b"F"))
 _MINUTES_THAT_PASS = (0, 1, 4, 20)
+
+type _Choice = Literal["starts", "ends", "time passes", "host is here"]
+
+_CHOICES: tuple[_Choice, ...] = ("starts", "starts", "ends", "time passes", "host is here")
 
 
 @dataclass(frozen=True)
@@ -77,7 +82,7 @@ class PlayedSessions:
 
     async def _something_happens(self) -> _Event:
         key = _KEYS[self._random.integers(len(_KEYS))]
-        match str(self._random.choice(["starts", "starts", "ends", "time passes", "host is here"])):
+        match choice := _CHOICES[self._random.integers(len(_CHOICES))]:
             case "starts":
                 return self._starts(self._groups[self._random.integers(len(self._groups))], key)
             case "ends":
@@ -87,9 +92,11 @@ class PlayedSessions:
                 minutes = int(self._random.choice(_MINUTES_THAT_PASS))
                 await self._clock.run_on(minutes * 60)
                 return TimePasses(minutes)
-            case _:
+            case "host is here":
                 self._sessions.host_is_here()
                 return HostIsHere()
+            case _:
+                assert_never(choice)
 
     def _starts(self, group: Group, key: HostKey) -> Starts:
         answer = self._sessions.start(group, key)

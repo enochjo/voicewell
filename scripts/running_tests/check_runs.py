@@ -15,6 +15,7 @@ from typing import IO
 from checkout import ROOT, SEAM_TEST, kept_files
 from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_find_unreliable, read
 from run_of_tests import a_run_of_tests, started_as
+from searched import seeds
 
 from voicewell.shared.clock.adapter import SystemClock
 
@@ -23,7 +24,6 @@ _STOP_GRACE_SECONDS = 30
 _MINUTE_SECONDS = 60
 
 _ON_THE_HELD_PHONE = "src/voicewell/test_faked_voicewell/"
-_SEARCHES_FURTHER = "nightly="
 
 _VITEST = str(ROOT / "node_modules/.bin/vitest")
 
@@ -142,6 +142,15 @@ def _what_can_be_named(files: Sequence[str]) -> str:
             "  a test file:",
             *(f"    {file}" for file in files),
         ]
+    )
+
+
+def _searches_further(file: str) -> bool:
+    return any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == seeds.__module__
+        and seeds.__name__ in (each.name for each in node.names)
+        for node in ast.walk(ast.parse((ROOT / file).read_text(), filename=file))
     )
 
 
@@ -277,7 +286,8 @@ if __name__ == "__main__":
         case ["all"]:
             sys.exit(_run_at_once([file for file in _test_files() if not file.startswith(_ON_THE_HELD_PHONE)]))
         case ["nightly"]:
-            sys.exit(_run_at_once([file for file in _test_files() if _SEARCHES_FURTHER in (ROOT / file).read_text()]))
+            further = [file for file in _test_files() if file.endswith(".py") and _searches_further(file)]
+            sys.exit(_run_at_once(further) if further else "No test takes seeds from searched.py, so none ran.")
         case ["tests", *names]:
             with a_run_of_tests(started_as(), megabytes=0):
                 try:

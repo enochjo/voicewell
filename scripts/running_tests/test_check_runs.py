@@ -19,7 +19,9 @@ def test_it_needs_what_is_not_there():
 
 _FAILS = "def test_it_fails():\n    assert 1 == 2\n"
 
-_TRIES_MORE_AT_NIGHT = "def test_it_holds(nightly=2):\n    assert nightly == {found}\n"
+_TRIES_MORE_AT_NIGHT = (
+    "from searched import seeds\n\ndef test_it_holds():\n    assert len(seeds(1, nightly=2)) == {found}\n"
+)
 
 
 class Checkout:
@@ -68,9 +70,10 @@ def test_what_could_not_run_neither_passes_nor_fails_and_hides_no_failure(checko
 
 
 def test_a_night_runs_each_file_that_has_more_to_try_and_no_other(checkout: Checkout) -> None:
-    checkout.holds("test_one.py", body=_FAILS)
-    checkout.holds("test_two.py", body=_TRIES_MORE_AT_NIGHT.format(found=2))
+    checkout.holds("test_one.py", body=f'{_FAILS}_SAYS = "from searched import seeds"\n')
+    assert checkout.status_of_a_night() == 1
 
-    assert checkout.status_of_a_night() == 0
     checkout.holds("test_two.py", body=_TRIES_MORE_AT_NIGHT.format(found=1))
+    assert checkout.status_of_a_night() == 0
+    checkout.holds("test_two.py", body=_TRIES_MORE_AT_NIGHT.format(found=2))
     assert checkout.status_of_a_night() == 1

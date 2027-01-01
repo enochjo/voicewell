@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+from searched import seeds
 
 from voicewell.hosting.groups import Group
 from voicewell.hosting.page_asks import AllRoomsBusy, Hosting
@@ -18,7 +19,6 @@ from voicewell.test_own_machine.played_sessions import (
     Stops,
     TimePasses,
 )
-from voicewell.test_session.searched import seeds
 
 _LEFT_EMPTY = timedelta(minutes=5)
 _ANOTHER_IS_LIKELY_WITHIN = timedelta(minutes=30)
@@ -27,7 +27,7 @@ _ANOTHER_IS_LIKELY_WITHIN = timedelta(minutes=30)
 class _WhatTheHostIsPromised:
     def __init__(self, began: datetime) -> None:
         self._on: tuple[Group, Hosting, datetime] | None = None
-        self._ended = set[HostKey]()
+        self._spent = set[HostKey]()
         self._used_at = began
 
     @property
@@ -45,7 +45,7 @@ class _WhatTheHostIsPromised:
             case Starts():
                 self._starts(moment.happened, moment.now)
             case Ends(key):
-                self._ended.add(key)
+                self._spent.add(key)
                 self._is_over(moment.now, if_it_is=key in self.keys_let_in)
             case Stops():
                 self._is_over(moment.now, if_it_is=self._on is not None)
@@ -55,11 +55,13 @@ class _WhatTheHostIsPromised:
                 pass
 
     def _starts(self, asked: Starts, now: datetime) -> None:
-        if self._on is None or asked.key in self._ended:
+        is_repeated = asked.key in self._spent and asked.key not in self.keys_let_in
+        if self._on is None or is_repeated:
             assert isinstance(asked.answer, Hosting)
             assert asked.answer.host_key == asked.key
-            if asked.key not in self._ended:
+            if not is_repeated:
                 self._on = asked.group, asked.answer, now
+                self._spent.add(asked.key)
         elif asked.group == self._on[0]:
             assert asked.answer == self._on[1]
         else:

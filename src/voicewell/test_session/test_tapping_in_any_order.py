@@ -1,9 +1,9 @@
 from collections import defaultdict
 
 import pytest
+from searched import seeds
 
 from voicewell.test_session.played_orders import PlayedTaps
-from voicewell.test_session.searched import seeds
 
 
 @pytest.mark.parametrize("seed", seeds(50, nightly=1000))
