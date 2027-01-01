@@ -53,7 +53,9 @@ async def _is_rented(v: Voicewell, session: _UnderWay) -> None:
         session.secret, v.outside.address, FIRST, session.guest_key, at(140), anthropic_api_key="made up"
     )
     settings = {**as_environment(order), "STAYS_SECONDS_AFTER_FAILING": "90"}
-    await v.runpod.rent(session.name, Machine(A5000, 50), start_script="", settings=settings, stop_at=at(145))
+    await v.runpod.rent(
+        session.name, Machine(A5000.with_disk(50), 50), start_script="", settings=settings, stop_at=at(145)
+    )
 
 
 def _still_signed_in(v: Voicewell) -> list[Page]:

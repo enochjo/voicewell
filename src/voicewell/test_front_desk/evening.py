@@ -16,8 +16,7 @@ import httpx2
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line, buy_form
 from voicewell.front_desk.website import asks
-from voicewell.gpus import Card
-from voicewell.gpus.runpod.fake import FakeGpu
+from voicewell.gpus.runpod.fake import CardWithoutDisk, FakeGpu
 from voicewell.hosting import page_asks
 from voicewell.hosting.groups import Group, GroupId
 from voicewell.hosting.page_asks import (
@@ -53,7 +52,7 @@ from voicewell.shared.settings import read_settings
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import read_exactly, written
 
-A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
+A5000 = CardWithoutDisk("NVIDIA RTX A5000", Decimal("0.59"), 24, "NVIDIA")
 
 
 ANN, BOB = EnrolledVoice(VoiceId("ann"), "Ann", (0.5, 0.25)), EnrolledVoice(VoiceId("bob"), "Bob", (0.25, 0.5))

@@ -17,7 +17,7 @@ from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.main import assembled
 from voicewell.front_desk.website.asks import NOT_PAID, PAID
-from voicewell.gpus import Card
+from voicewell.gpus.runpod.fake import CardWithoutDisk
 from voicewell.hosting.groups import Group
 from voicewell.hosting.phone_page import PHONE_PAGE
 from voicewell.session import Outside, Session
@@ -43,22 +43,22 @@ _CHECKOUT_PAGE = """<!doctype html>
 </html>
 """
 _CARDS = (
-    Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
-    Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
-    Card("NVIDIA RTX A4500", Decimal("0.25"), 20, "NVIDIA"),
-    Card("NVIDIA RTX A5000", Decimal("0.27"), 24, "NVIDIA"),
-    Card("NVIDIA RTX 4000 Ada Generation", Decimal("0.28"), 20, "NVIDIA"),
-    Card("NVIDIA GeForce RTX 3090", Decimal("0.50"), 24, "NVIDIA"),
-    Card("NVIDIA RTX PRO 4000 Blackwell", Decimal("0.57"), 24, "NVIDIA"),
-    Card("NVIDIA A40", Decimal("0.59"), 48, "NVIDIA"),
-    Card("NVIDIA L4", Decimal("0.69"), 24, "NVIDIA"),
-    Card("NVIDIA RTX A6000", Decimal("0.69"), 48, "NVIDIA"),
-    Card("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb", Decimal("0.69"), 24, "NVIDIA"),
-    Card("NVIDIA RTX PRO 4500 Blackwell", Decimal("0.72"), 32, "NVIDIA"),
-    Card("NVIDIA L40", Decimal("0.82"), 48, "NVIDIA"),
-    Card("NVIDIA GeForce RTX 4090", Decimal("0.89"), 24, "NVIDIA"),
-    Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.96"), 48, "NVIDIA"),
-    Card("NVIDIA GeForce RTX 5090", Decimal("1.12"), 32, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX A4500", Decimal("0.25"), 20, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX A5000", Decimal("0.27"), 24, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX 4000 Ada Generation", Decimal("0.28"), 20, "NVIDIA"),
+    CardWithoutDisk("NVIDIA GeForce RTX 3090", Decimal("0.50"), 24, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX PRO 4000 Blackwell", Decimal("0.57"), 24, "NVIDIA"),
+    CardWithoutDisk("NVIDIA A40", Decimal("0.59"), 48, "NVIDIA"),
+    CardWithoutDisk("NVIDIA L4", Decimal("0.69"), 24, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX A6000", Decimal("0.69"), 48, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb", Decimal("0.69"), 24, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX PRO 4500 Blackwell", Decimal("0.72"), 32, "NVIDIA"),
+    CardWithoutDisk("NVIDIA L40", Decimal("0.82"), 48, "NVIDIA"),
+    CardWithoutDisk("NVIDIA GeForce RTX 4090", Decimal("0.89"), 24, "NVIDIA"),
+    CardWithoutDisk("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.96"), 48, "NVIDIA"),
+    CardWithoutDisk("NVIDIA GeForce RTX 5090", Decimal("1.12"), 32, "NVIDIA"),
 )
 
 GOOGLES_SCRIPT = b"https://accounts.google.com/gsi/client"

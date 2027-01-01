@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -55,10 +55,7 @@ class Refused(RunPodFailed):
 
 
 class RunPod(Protocol):
-    async def cards(self) -> list[Card]: ...
-
-    @property
-    def disk_dollars_per_gb_hour(self) -> Decimal: ...
+    async def cards(self, disks_gb: Collection[int]) -> Mapping[int, list[Card]]: ...
 
     async def rent(
         self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime

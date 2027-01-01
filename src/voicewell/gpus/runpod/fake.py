@@ -1,6 +1,6 @@
 import asyncio
 import itertools
-from collections.abc import Callable, Coroutine, Mapping, Sequence
+from collections.abc import Callable, Collection, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
@@ -11,7 +11,22 @@ from voicewell.gpus.runpod import Card, GpuId, GpuState, Machine, Refused, Rente
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
-A_CARD = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
+_DISK_DOLLARS_PER_GB_HOUR = Decimal("0.0002")
+
+
+@dataclass(frozen=True)
+class CardWithoutDisk:
+    name: str
+    dollars_per_hour_without_disk: Decimal
+    memory_gb: int
+    maker: str
+
+    def with_disk(self, disk_gb: int) -> Card:
+        dollars_per_hour = self.dollars_per_hour_without_disk + _DISK_DOLLARS_PER_GB_HOUR * disk_gb
+        return Card(self.name, dollars_per_hour, self.memory_gb, self.maker)
+
+
+A_CARD = CardWithoutDisk("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
 
 
 class Trouble(Enum):
@@ -40,11 +55,10 @@ class FakeRunPod:
     def __init__(
         self,
         clock: Clock,
-        cards: Sequence[Card] = (A_CARD,),
+        cards: Sequence[CardWithoutDisk] = (A_CARD,),
         program: Callable[[Mapping[str, str]], Coroutine[object, object, None]] | None = None,
     ) -> None:
         self._clock = clock
-        self.disk_dollars_per_gb_hour = Decimal(0)
         self._program = program
         self._ids = (GpuId(f"gpu-{number}") for number in itertools.count(1))
         self._gpus: dict[GpuId, FakeGpu] = {}
@@ -55,7 +69,7 @@ class FakeRunPod:
         self._seconds: Callable[[Ask], float] = lambda _ask: 0
         self._shown: Callable[[RentedGpu], RentedGpu | None] = lambda gpu: gpu
 
-    def offers(self, *cards: Card) -> None:
+    def offers(self, *cards: CardWithoutDisk) -> None:
         self._offered = cards
 
     def has_free(self, is_free: Callable[[Card], bool]) -> None:
@@ -82,8 +96,10 @@ class FakeRunPod:
         if not self._is_stopped(gpu):
             self._end(gpu.id)
 
-    async def cards(self) -> list[Card]:
-        return await self._asked("cards", lambda: list(self._offered))
+    async def cards(self, disks_gb: Collection[int]) -> Mapping[int, list[Card]]:
+        return await self._asked(
+            "cards", lambda: {disk_gb: [card.with_disk(disk_gb) for card in self._offered] for disk_gb in disks_gb}
+        )
 
     async def rent(
         self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
