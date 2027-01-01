@@ -23,6 +23,8 @@ rule:
         has:
           any: &worked_out
             - { kind: shorthand_property_identifier, pattern: $COPIED }
+            - kind: spread_element
+              has: { kind: call_expression, has: { stopBy: end, kind: identifier, pattern: $COPIED } }
             - kind: pair
               has:
                 field: value

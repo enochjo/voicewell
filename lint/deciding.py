@@ -1,7 +1,6 @@
 import ast
-import re
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from functools import cached_property
@@ -10,11 +9,12 @@ from pathlib import PurePath
 from lint.files import module_of
 from lint.one_place import its_own
 from lint.rules import stands_in
-from lint.waiting import begun_as, changes_by_method, decides, ever_waits, other_names
+from lint.waiting import begun_as, changes_by_method, changes_in, decides, ever_waits, kinds_held, other_names
 
-_KIND = re.compile(r"= (\w+)\(|\w: '?(\w+)")
 _DRAWS_LOTS = "default_rng"
-_COME_IN_AN_ORDER = 2
+_FEWEST_WITH_AN_ORDER = 2
+
+type _Spot = tuple[int, int]
 
 
 @dataclass(frozen=True, eq=False)
@@ -33,6 +33,11 @@ class _Class:
             name: {fact for each in self._reached(name) for fact in by_itself.get(each, ())} for name in self.methods
         }
 
+    def changes_within(self, part: ast.AST, *, called: Mapping[str, str]) -> set[str]:
+        asked = [_fact_of(node, {}) for node in ast.walk(part)]
+        by_others = {fact for name in asked if name is not None for fact in self.changes.get(name, ())}
+        return by_others.union(changes_in(part, begun_as(self.node), called=called))
+
     def _reached(self, method: str) -> set[str]:
         reached, further = set[str](), {method}
         while further:
@@ -40,6 +45,10 @@ class _Class:
             used = [_fact_of(node, {}) for name in further for node in ast.walk(self.methods[name])]
             further = {name for name in used if name is not None and name in self.methods} - reached
         return reached
+
+    def helpers_reached(self, name: str) -> list[ast.FunctionDef]:
+        reached = self._reached(name) if name in self.methods else ()
+        return [each for other in reached if isinstance(each := self.methods[other], ast.FunctionDef)]
 
     @cached_property
     def is_a_decider(self) -> bool:
@@ -85,8 +94,8 @@ class _Code:
         return self._classes.get(place)
 
     def held_by(self, holder: _Class) -> dict[str, _Class]:
-        kinds = ((fact, _KIND.search(begun)) for fact, begun in begun_as(holder.node).items())
-        named = {fact: self._named(kind[1] or kind[2], within=module_of(holder.path)) for fact, kind in kinds if kind}
+        kinds = kinds_held(holder.node).items()
+        named = {fact: self._named(kind, within=module_of(holder.path)) for fact, kind in kinds}
         return {fact: each for fact, each in named.items() if each is not None and each.is_a_decider}
 
     def held_or_built_by(self, user: _Class) -> set[_Class]:
@@ -104,29 +113,74 @@ def badly_decided(python: Mapping[PurePath, str]) -> Iterator[str]:
 
 def _told_in_parts(holder: _Class, held: Mapping[str, _Class]) -> Iterator[str]:
     for method in (node for node in its_own(holder.node) if isinstance(node, ast.AsyncFunctionDef)):
-        called, used, steps = dict(other_names(method)), defaultdict[str | None, set[str]](set), list(_steps(method))
-        for step in steps:
-            if isinstance(step, ast.Attribute):
-                used[_fact_of(step.value, called)].add(step.attr)
-        if any(isinstance(step, ast.Await | ast.AsyncFor | ast.AsyncWith) for step in steps):
-            for fact, decider in held.items():
-                if len(used[fact]) > 1:
-                    yield (
-                        f"{holder.path}:{method.lineno}: told-in-parts: {method.name} waits, and needs "
-                        f"{' and '.join(sorted(used[fact]))} of {decider.node.name}, which others may tell in between. "
-                        "Tell it once what happened, and let it hand back what to ask next"
-                    )
+        waits = [each for step in _steps(method) if (each := _waited_until(step)) is not None]
+        for fact, decider in held.items() if waits else ():
+            used = list(_used_of(fact, method))
+            through = [
+                (at, member)
+                for at, name in _used_of(None, method)
+                for helper in holder.helpers_reached(name)
+                for _, member in _used_of(fact, helper)
+            ]
+            needed = {member for _, member in used} | _needed_apart([*used, *through], waits)
+            if len(needed) > 1:
+                yield (
+                    f"{holder.path}:{method.lineno}: told-in-parts: {method.name} waits, and needs "
+                    f"{' and '.join(sorted(needed))} of {decider.node.name}, which others may tell in between. "
+                    "Tell it once what happened, and let it hand back what to ask next"
+                )
+
+
+def _used_of(fact: str | None, method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[tuple[_Spot, str]]:
+    called = dict(other_names(method))
+    for step in _steps(method):
+        if isinstance(step, ast.Attribute):
+            is_of_itself = ast.unparse(step.value) == "self"
+            if is_of_itself if fact is None else _fact_of(step.value, called) == fact:
+                yield (step.lineno, step.col_offset), step.attr
+
+
+def _waited_until(step: ast.AST) -> _Spot | None:
+    match step:
+        case ast.Await(end_lineno=int(line), end_col_offset=int(column)):
+            return line, column
+        case ast.AsyncFor() | ast.AsyncWith():
+            return step.lineno, step.col_offset
+        case _:
+            return None
+
+
+def _needed_apart(used: Sequence[tuple[_Spot, str]], waits: Sequence[_Spot]) -> set[str]:
+    needed = set[str]()
+    for wait in waits:
+        before, after = ({name for at, name in used if (at < wait) is is_before} for is_before in (True, False))
+        if before and after:
+            needed |= before | after
+    return needed
 
 
 def _changes_only_if_read(keeper: _Class) -> Iterator[str]:
     for name, method in keeper.methods.items():
-        is_read = any(isinstance(step, ast.Yield | ast.YieldFrom) for step in _steps(method))
-        is_a_context = any("contextmanager" in ast.unparse(each) for each in method.decorator_list)
-        if is_read and not is_a_context and (changed := sorted(keeper.changes[name])):
+        if any("contextmanager" in ast.unparse(each) for each in method.decorator_list):
+            continue
+        called = dict(other_names(method))
+        changed = sorted({fact for part in _read_later(method) for fact in keeper.changes_within(part, called=called)})
+        if changed:
             yield (
                 f"{keeper.path}:{method.lineno}: changes-if-read: {name} changes {' and '.join(changed)} only as far as "
-                "someone reads what it yields. Return a list"
+                "someone reads what it gives. Return a list"
             )
+
+
+def _read_later(method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[ast.AST]:
+    for step in _steps(method):
+        match step:
+            case ast.Yield() | ast.YieldFrom():
+                yield method
+            case ast.Return(value=ast.GeneratorExp() | ast.Call(func=ast.Name(id="map" | "filter")) as later):
+                yield later
+            case _:
+                pass
 
 
 def _never_played(code: _Code) -> Iterator[str]:
@@ -136,7 +190,7 @@ def _never_played(code: _Code) -> Iterator[str]:
             users[decider].append(user)
     for decider, its in users.items():
         changing = [name for name, facts in decider.changes.items() if facts and not name.startswith("_")]
-        if len(changing) >= _COME_IN_AN_ORDER and code.played.isdisjoint({decider, *its}):
+        if len(changing) >= _FEWEST_WITH_AN_ORDER and code.played.isdisjoint({decider, *its}):
             yield (
                 f"{decider.path}:{decider.node.lineno}: never-played: {' and '.join(changing)} of {decider.node.name} "
                 f"may come in any order while {its[0].node.name} waits, and no test tries them so. Build either one "

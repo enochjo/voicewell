@@ -21,3 +21,4 @@ invalid:
   - "const next = { ...place, invited: chosenOn(place), speaks, menu: { ...place.menu, row: null } };"
   - "const next = { ...place, ...menu, out: !menu.out, row: menu.row };"
   - "const next = { ...place, was: place, here: place.here + 1 };"
+  - "const next = { ...place, ...chosenOn(place, language), menu: { ...place.menu, row: null } };"

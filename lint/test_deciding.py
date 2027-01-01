@@ -25,6 +25,7 @@ _HOLDS = (
 _HANDED_IN = _HOLDS.replace("(self)", "(self, taps: Taps)").replace("Taps()", "taps")
 _KEEPS = "class Kept:\n    def __init__(self) -> None:\n        self._open = [1]\n"
 _ANSWERS = "    async def waits(self) -> None:\n        self._taps.tapped()\n        await ask()\n"
+_NOTES = "    def _notes(self) -> None:\n        self._taps.last\n"
 
 
 @pytest.mark.parametrize(
@@ -37,6 +38,13 @@ _ANSWERS = "    async def waits(self) -> None:\n        self._taps.tapped()\n   
             ["told-in-parts"],
             _TAPS,
             f"{_HOLDS}    async def waits(self) -> None:\n        async with self._taps.last:\n            self._taps.tapped()",
+        ),
+        (["told-in-parts"], _TAPS, f"{_HOLDS}{_ANSWERS}        self._notes()\n{_NOTES}"),
+        ([], _TAPS, f"{_HOLDS}{_ANSWERS}{_NOTES}"),
+        (
+            [],
+            _TAPS,
+            f"{_HOLDS}    async def waits(self) -> None:\n        await ask()\n        self._notes()\n{_NOTES}        self._taps.tapped()",
         ),
         ([], _TAPS, f"{_HOLDS}{_ANSWERS}        self._taps.tapped()"),
         (
@@ -70,6 +78,13 @@ def test_whoever_waits_tells_what_decides_once(rules: Sequence[str], taps: str, 
             ["changes-if-read"],
             "def ends(self):\n        yield from map(self.cut, (1, 2))\n    def cut(self, at):\n        del self._open[at]",
         ),
+        (["changes-if-read"], "def ends(self):\n        return (self._open.pop() for _ in range(2))"),
+        (
+            ["changes-if-read"],
+            "def ends(self):\n        return map(self.cut, (1, 2))\n    def cut(self, at):\n        del self._open[at]",
+        ),
+        ([], "def ends(self):\n        self._open.pop()\n        return (each + 1 for each in self._open)"),
+        ([], "def ends(self):\n        return [self._open.pop() for _ in range(2)]"),
         ([], "def ends(self):\n        self._open.pop()\n        return [1]"),
         ([], "def ends(self):\n        yield from self._open"),
         ([], "def ends(self):\n        ended = [*self._open]\n        ended.pop()\n        yield ended"),

@@ -20,6 +20,8 @@ _HANDLES = re.compile(
     r"[:=] (?:None \| )?(?:(?:set|list)\[)?asyncio\.(?:Condition|Event|Future|Lock|Queue|Semaphore|Task|TaskGroup)\b"
 )
 
+_KIND = re.compile(r"= (\w+)\(|\w: '?(\w+)")
+
 
 def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
     for path, body in python.items():
@@ -52,11 +54,17 @@ def changes_by_method(keeper: ast.ClassDef) -> dict[str, dict[str, int]]:
     for method in keeper.body:
         if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef) and method.name != "__init__":
             called, changed = dict(other_names(method)), changes.setdefault(method.name, {})
-            for target in (target for node in ast.walk(method) for target in _changed_by(node, begun, called=called)):
-                fact = _fact(target, called)
-                if fact is not None and _HANDLES.search(begun.get(fact, "")) is None:
-                    changed.setdefault(fact, target.lineno)
+            changed |= changes_in(method, begun, called=called)
     return changes
+
+
+def changes_in(part: ast.AST, begun: Mapping[str, str], *, called: Mapping[str, str]) -> dict[str, int]:
+    changed: dict[str, int] = {}
+    for target in (target for node in ast.walk(part) for target in _changed_by(node, begun, called=called)):
+        fact = _fact(target, called)
+        if fact is not None and _HANDLES.search(begun.get(fact, "")) is None:
+            changed.setdefault(fact, target.lineno)
+    return changed
 
 
 def other_names(method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[tuple[str, str]]:
@@ -78,6 +86,11 @@ def other_names(method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[tupl
                 yield name, fact
             case _:
                 pass
+
+
+def kinds_held(keeper: ast.ClassDef) -> dict[str, str]:
+    kinds = {fact: _KIND.search(begun) for fact, begun in begun_as(keeper).items()}
+    return {fact: kind[1] or kind[2] for fact, kind in kinds.items() if kind is not None}
 
 
 def begun_as(keeper: ast.ClassDef) -> dict[str, str]:
