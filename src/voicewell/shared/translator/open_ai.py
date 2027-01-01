@@ -54,6 +54,7 @@ class OpenAiServer:
             if _is_at_home(choice.address)
             else _RUN_BY_OTHERS_READY_FOR_SECONDS
         )
+        self.unloaded_by = _ollamas_unloading(choice) if _is_at_home(choice.address) else None
         self._not_taken: frozenset[str] = frozenset()
 
     def request(self, asked: ToFillIn[object]) -> Mapping[str, object]:
@@ -91,6 +92,11 @@ class OpenAiServer:
 def _completions_at(address: str) -> str:
     base = httpx2.URL(address.strip().rstrip("/"))
     return f"{base.copy_with(path='/v1') if base.path in ('', '/') else base}/chat/completions"
+
+
+def _ollamas_unloading(choice: OpenAiCompatible) -> httpx2.Request:
+    address = httpx2.URL(choice.address.strip()).copy_with(path="/api/generate", query=None)
+    return httpx2.Request("POST", address, json={"model": choice.model, "keep_alive": 0})
 
 
 def _is_at_home(address: str) -> bool:

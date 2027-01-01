@@ -74,7 +74,7 @@ def settled(around: Surroundings, *, before: Answers) -> Iterator[Answers]:
                 choice = OpenAiCompatible(now.server_address, model, keys.asked(_key_of_server(now.server_address)))
             case "none":
                 return
-        if (wrong := asyncio.run(_whats_wrong(choice, around.reach(choice), terminal))) is None:
+        if (wrong := asyncio.run(_tried_alone(choice, around))) is None:
             terminal.say("It works.")
             return
         terminal.say(
@@ -196,6 +196,13 @@ class _Trial:
     key: str
     model: str
     within_reach_if: str
+
+
+async def _tried_alone(choice: Haiku | OpenAiCompatible, around: Surroundings) -> str | None:
+    translator = around.reach(choice)
+    wrong = await _whats_wrong(choice, translator, around.terminal)
+    await translator.let_go()
+    return wrong
 
 
 async def _whats_wrong(choice: Haiku | OpenAiCompatible, translator: Translator, terminal: Terminal) -> str | None:

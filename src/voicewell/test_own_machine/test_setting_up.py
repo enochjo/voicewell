@@ -321,7 +321,8 @@ def test_enter_all_the_way_tries_the_same_once_more_even_where_no_key_can_be_kep
     keys.trouble = CantKeepKeys("This machine has no password store.")
 
     def starts_late(request: httpx2.Request) -> httpx2.Response:
-        tries.append(request)
+        if request.url.path.endswith("/completions"):
+            tries.append(request)
         if len(tries) == 1:
             raise httpx2.ConnectError("refused")
         return _own_server(request)
@@ -330,6 +331,22 @@ def test_enter_all_the_way_tries_the_same_once_more_even_where_no_key_can_be_kep
 
     assert _kept(tmp_path).translator == ServerChosen(_LAN, "gemma")
     assert len(tries) == len(("refused", "answered"))
+
+
+def test_a_model_tried_during_the_setup_leaves_the_memory_to_the_speech_models(tmp_path: Path) -> None:
+    in_memory = set[str]()
+
+    def ollama(request: httpx2.Request) -> httpx2.Response:
+        asked = json.loads(request.content)
+        in_memory.add(asked["model"])
+        if request.url.path == "/api/generate" and asked["keep_alive"] == 0:
+            in_memory.remove(asked["model"])
+        return _greeted()
+
+    terminal = _tried_on(ollama, tmp_path, "local", _ENTER, "gemma", _ENTER)
+
+    assert "It works." in terminal.shown
+    assert in_memory == set()
 
 
 def test_someone_offline_can_go_on_with_no_translator(tmp_path: Path) -> None:
