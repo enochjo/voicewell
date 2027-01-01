@@ -16,6 +16,7 @@ type Ways = { readonly [Name in AskName]: (asked: Asked<Name>) => readonly Way<N
 export interface DeskGiven {
   readonly isOwnMachine: boolean;
   readonly isTranslated: boolean;
+  readonly sellsCredits: boolean;
 }
 
 const SIGNED_OUT = "they are signed out";
@@ -40,6 +41,7 @@ const OFFERED: SpeechModelsOffered = {
 export class PlayedFrontDesk {
   readonly sessions: SessionsHosted;
   readonly #isOwnMachine: boolean;
+  readonly #sellsCredits: boolean;
   readonly #groups: GroupsKept;
   #marks: readonly SignInMark[] = [SAMS_SIGN_IN];
   #marksGiven = 1;
@@ -118,8 +120,9 @@ export class PlayedFrontDesk {
     },
   };
 
-  constructor({ isOwnMachine, isTranslated }: DeskGiven) {
+  constructor({ isOwnMachine, isTranslated, sellsCredits }: DeskGiven) {
     this.#isOwnMachine = isOwnMachine;
+    this.#sellsCredits = sellsCredits;
     this.#groups = new GroupsKept({ hasMembers: !isOwnMachine });
     this.sessions = new SessionsHosted({
       kind: isOwnMachine ? ON_THEIR_OWN_MACHINE : ON_VOICEWELL_STREAM,
@@ -210,7 +213,7 @@ export class PlayedFrontDesk {
       refundable: dollars(this.#refundable),
       refunded: dollars(this.#refunded),
       receipts: this.#refunded === 0 ? [] : [aReceipt],
-      buy_offers: [{ kind: "buy_offer", pays: "$10", gets: "$8" }],
+      buy_offers: this.#sellsCredits ? [{ kind: "buy_offer", pays: "$10", gets: "$8" }] : [],
     });
     return this.#isOwnMachine ? { ...shown, money: null } : shown;
   }
