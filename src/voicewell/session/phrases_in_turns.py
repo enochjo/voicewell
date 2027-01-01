@@ -1,12 +1,17 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
+
+import numpy as np
 
 from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SettledPhrase
 from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.phrases import Chosen, Phrase, as_heard, fittest_first, heard_in
-from voicewell.session.spoken_language import are_in_other_languages, misfits_of, together
+from voicewell.session.spoken_language import are_in_other_languages, likeliest_language, misfits_of, together
 from voicewell.session.turn_ends import End, end_of
+from voicewell.session.voices import Voices
+from voicewell.shared.languages import SpokenLanguage
+from voicewell.shared.voiceprints import direction
 
 __all__ = ["PhrasesInTurns"]
 
@@ -18,7 +23,8 @@ class _Live:
 
 
 class PhrasesInTurns:
-    def __init__(self) -> None:
+    def __init__(self, voices: Voices) -> None:
+        self._voices = voices
         self._phrases: dict[PhraseId, _Live | Phrase] = {}
         self._gone: dict[PhraseId, CarriesOn | None] = {}
         self._begun: dict[tuple[PhraseId, str], TurnId] = {}
@@ -33,9 +39,11 @@ class PhrasesInTurns:
         return said if isinstance(said, Phrase) else None
 
     def settled_in(self, turn: TurnId) -> Sequence[Phrase]:
+        return sorted((said for said in self._settled() if said.turn == turn), key=lambda said: said.heard.id)
+
+    def _settled(self) -> Sequence[Phrase]:
         everywhere = (*self._phrases.values(), *self._ended_within.values())
-        settled = [said for said in everywhere if isinstance(said, Phrase) and said.turn == turn]
-        return sorted(settled, key=lambda said: said.heard.id)
+        return [said for said in everywhere if isinstance(said, Phrase)]
 
     def live_in(self, turn: TurnId) -> Sequence[LivePhrase]:
         return [said.heard for said in self._phrases.values() if isinstance(said, _Live) and said.turn == turn]
@@ -61,17 +69,46 @@ class PhrasesInTurns:
         language = hearings[0].language
         chosen = as_heard(heard_in(language, hearings), language=language, may_change=may_change)
         self._put(what.id, Phrase(turn, what, hearings, misfits, chosen))
+        self._puts_in_one_language(turn, newest=what.id)
         self._place_what_follows(what.id)
         return self._what_changed()
 
-    def is_reworded(self, phrase: PhraseId, chosen: Chosen) -> AbstractSet[TurnId]:
-        self._put(phrase, replace(self._phrase(phrase), chosen=chosen))
-        return self._what_changed()
-
-    def is_decided(self, phrase: PhraseId, chosen: Chosen) -> AbstractSet[TurnId]:
-        self._put(phrase, replace(self._phrase(phrase), chosen=chosen))
+    def is_decided(self, phrase: PhraseId, chosen: Chosen, *, earlier: Mapping[PhraseId, str]) -> AbstractSet[TurnId]:
+        decided = self._phrase(phrase)
+        for other, words in earlier.items():
+            said = self.settled(other)
+            if said is not None and said.turn == decided.turn:
+                self._put(other, replace(said, chosen=said.chosen.written_as(words, read_with=phrase)))
+        self._put(phrase, replace(decided, chosen=chosen))
         self._place_what_follows(phrase)
         return self._what_changed()
+
+    def _puts_in_one_language(self, turn: TurnId, *, newest: PhraseId) -> None:
+        in_turn = self.settled_in(turn)
+        language = self._likeliest_language(turn, in_turn)
+        for said in in_turn:
+            if said.chosen.language != language:
+                may_change = said.heard.id == newest and said.chosen.may_change
+                chosen = as_heard(heard_in(language, said.hearings), language=language, may_change=may_change)
+                self._put(said.heard.id, replace(said, chosen=chosen))
+
+    def _likeliest_language(self, turn: TurnId, in_turn: Sequence[Phrase]) -> SpokenLanguage:
+        self._hear_who_says()
+        voice = self._voices.who_said(turn)
+        elsewhere = [said for said in self._settled() if said.turn != turn]
+        habits = [said.misfits for said in elsewhere if self._voices.who_said(said.turn) == voice]
+        return likeliest_language(together([said.misfits for said in in_turn]), habits=together(habits))
+
+    def _hear_who_says(self) -> None:
+        for turn in sorted(self._changed):
+            if settled := [said.heard for said in self.settled_in(turn)]:
+                seconds = np.array([phrase.seconds_alone for phrase in settled])
+                sound = direction(seconds @ np.array([phrase.heard.voiceprint for phrase in settled]))
+                self._voices.heard(turn, tuple(sound.tolist()), float(seconds.sum()), settled=True)
+            elif live := self.live_in(turn):
+                self._voices.heard(turn, live[-1].heard.voiceprint, live[-1].seconds_alone, settled=False)
+            else:
+                self._voices.gone(turn)
 
     def _phrase(self, phrase: PhraseId) -> Phrase:
         said = self.settled(phrase)
@@ -85,6 +122,7 @@ class PhrasesInTurns:
         self._phrases[phrase] = said
 
     def _what_changed(self) -> AbstractSet[TurnId]:
+        self._hear_who_says()
         changed, self._changed = self._changed, set()
         return changed
 

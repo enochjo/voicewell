@@ -4,24 +4,17 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cached_property, partial
 
-import numpy as np
-
 from voicewell.session.asks import Asks
 from voicewell.session.hearing import LivePhrase, PhraseGone, SettledPhrase
-from voicewell.session.ids import PhraseId, TurnId, VoiceNumber
+from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.listener import HeardAs
-from voicewell.session.phrases import Chosen, Phrase, as_heard, fittest_first, heard_in, is_sure, or_perhaps
+from voicewell.session.phrases import Chosen, Phrase, fittest_first, heard_in, is_sure, or_perhaps
 from voicewell.session.phrases_in_turns import PhrasesInTurns
-from voicewell.session.spoken_language import (
-    Misfits,
-    likeliest_language,
-    together,
-)
+from voicewell.session.spoken_language import Misfits, together
 from voicewell.session.spoken_words import letters, shared_out
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
 from voicewell.shared.languages import SpokenLanguage
-from voicewell.shared.voiceprints import direction
 
 __all__ = ["TURNS_BEFORE", "Settled", "TurnNow", "Turns"]
 
@@ -95,7 +88,7 @@ class Turns:
         self._asks = asks
         self._voices = voices
         self._tell = tell
-        self._phrases = PhrasesInTurns()
+        self._phrases = PhrasesInTurns(voices)
         self._choosing: dict[PhraseId, _Choosing] = {}
         self._turns: dict[TurnId, TurnNow] = {}
 
@@ -124,20 +117,8 @@ class Turns:
         for phrase, choosing in list(self._choosing.items()):
             if self._still_open(choosing.choice) is None:
                 self._choose_no_more(phrase)
-        self._hear_who_says(changed)
         for turn in sorted(changed):
             self._look_again(turn)
-
-    def _hear_who_says(self, changed: AbstractSet[TurnId]) -> None:
-        for turn in sorted(changed):
-            if settled := [said.heard for said in self._phrases.settled_in(turn)]:
-                seconds = np.array([phrase.seconds_alone for phrase in settled])
-                sound = direction(seconds @ np.array([phrase.heard.voiceprint for phrase in settled]))
-                self._voices.heard(turn, tuple(sound.tolist()), float(seconds.sum()), settled=True)
-            elif live := self._phrases.live_in(turn):
-                self._voices.heard(turn, live[-1].heard.voiceprint, live[-1].seconds_alone, settled=False)
-            else:
-                self._voices.gone(turn)
 
     def _look_again(self, turn: TurnId) -> None:
         settled, live = self._phrases.settled_in(turn), self._phrases.live_in(turn)
@@ -169,25 +150,12 @@ class Turns:
         )
 
     def _settles(self, what: SettledPhrase) -> None:
-        changed = self._phrases.settles(what, may_change=self._asks.writer is not None)
-        self._hear_who_says(changed)
+        self._follow(self._phrases.settles(what, may_change=self._asks.writer is not None))
         said = self._phrases.settled(what.id)
         assert said is not None, "it has just settled"
-        turn, in_turn = said.turn, self._phrases.settled_in(said.turn)
-        language = likeliest_language(
-            together([each.misfits for each in in_turn]),
-            habits=self._habits_of(self._voices.who_said(turn), leaving_out=turn),
-        )
-        for each in in_turn:
-            if each.chosen.language != language:
-                may_change = each is said and said.chosen.may_change
-                chosen = as_heard(heard_in(language, each.hearings), language=language, may_change=may_change)
-                changed |= self._phrases.is_reworded(each.heard.id, chosen)
-        self._follow(changed)
-        earlier = {
-            each.heard.id: each.chosen.words for each in self._phrases.settled_in(turn) if each.heard.id < what.id
-        }
-        self._ask_what_was_said(_Choice(what, language, heard_in(language, said.hearings), earlier), turn=turn)
+        language, in_turn = said.chosen.language, self._phrases.settled_in(said.turn)
+        earlier = {each.heard.id: each.chosen.words for each in in_turn if each.heard.id < what.id}
+        self._ask_what_was_said(_Choice(what, language, heard_in(language, said.hearings), earlier), turn=said.turn)
 
     def _ask_what_was_said(self, choice: _Choice, *, turn: TurnId) -> None:
         writer = self._asks.writer
@@ -210,20 +178,12 @@ class Turns:
         if (choosing := self._choosing.pop(phrase, None)) is not None:
             choosing.withdraw()
 
-    def _habits_of(self, voice: VoiceNumber | None, *, leaving_out: TurnId) -> Misfits:
-        return together(
-            [
-                now.settled.misfits
-                for turn, now in self._turns.items()
-                if turn != leaving_out and now.settled is not None and self._voices.who_said(turn) == voice
-            ]
-        )
-
     def _left_as_heard(self, choice: _Choice) -> None:
         said = self._still_open(choice)
         if said is not None:
             self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=True)
-            self._follow(self._phrases.is_decided(choice.phrase.id, replace(said.chosen, may_change=False)))
+            chosen = replace(said.chosen, may_change=False)
+            self._follow(self._phrases.is_decided(choice.phrase.id, chosen, earlier={}))
 
     def _still_open(self, choice: _Choice) -> Phrase | None:
         said, choosing = self._phrases.settled(choice.phrase.id), self._choosing.get(choice.phrase.id)
@@ -266,17 +226,8 @@ class Turns:
         )
         del self._choosing[choice.phrase.id]
         written = next((words for words in shared if words[-1] == best.words), ())
-        self._follow(
-            self._write_alike(choice, written, turn=said.turn) | self._phrases.is_decided(choice.phrase.id, chosen)
-        )
-
-    def _write_alike(self, choice: _Choice, written: Sequence[str], *, turn: TurnId) -> AbstractSet[TurnId]:
-        changed: AbstractSet[TurnId] = frozenset()
-        for phrase, words in zip(choice.earlier, written, strict=False):
-            said = self._phrases.settled(phrase)
-            if said is not None and said.turn == turn:
-                changed |= self._phrases.is_reworded(phrase, said.chosen.written_as(words, read_with=choice.phrase.id))
-        return changed
+        earlier = dict(zip(choice.earlier, written, strict=False))
+        self._follow(self._phrases.is_decided(choice.phrase.id, chosen, earlier=earlier))
 
     def _before(self, turn: TurnId) -> tuple[Said, ...]:
         before = sorted(
