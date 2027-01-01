@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
@@ -136,8 +137,9 @@ class Alarms:
 
 
 class Working:
-    def __init__(self, kept: KeptSessions, rentals: Rentals, clock: Clock, *, alarms: Alarms) -> None:
+    def __init__(self, kept: KeptSessions, rentals: Rentals, clock: Clock, *, alarms: Alarms, tabs: Tabs) -> None:
         self._kept = kept
+        self._tabs = tabs
         self._rentals = rentals
         self._clock = clock
         self._alarms = alarms
@@ -222,7 +224,7 @@ class Working:
         return self._changed(session, life.GpuListed(gpu.state))
 
     async def _end(self, session: Session, over: Over) -> Stage:
-        if over.cost is not None and over.cost.ready_at is None:
+        if over.live_at is None and self._tabs.card_of(session.number) is not None:
             await self._keep_start_log(session)
         await self._rentals.end(session)
         return self._changed(session, life.GpuEnded())

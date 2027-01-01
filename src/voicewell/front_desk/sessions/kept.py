@@ -6,16 +6,18 @@ from typing import Literal
 from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.sessions.life import (
+    CalledIn,
     Gone,
     Happened,
     Live,
     Over,
+    Rented,
     Renting,
     SettingUp,
     Stage,
     begun,
-    charged,
     start_limit_minutes,
+    told_of_credits,
 )
 from voicewell.gpus import SESSIONS, Card
 from voicewell.hosting.database import Database
@@ -97,14 +99,11 @@ class KeptSessions:
         self._clock = clock
         with database.changing() as tables:
             tables.execute(
-                "CREATE TABLE IF NOT EXISTS sessions (number INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, "
+                "CREATE TABLE IF NOT EXISTS sessions (number INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, "
                 "secret TEXT NOT NULL UNIQUE, host_key TEXT NOT NULL UNIQUE, guest_key TEXT NOT NULL UNIQUE, "
                 "host INTEGER NOT NULL, group_id INTEGER NOT NULL, group_name TEXT NOT NULL, "
-                "started_at TEXT NOT NULL, stage TEXT NOT NULL)"
+                "started_at TEXT NOT NULL, stage TEXT NOT NULL, ctc TEXT NOT NULL, llm TEXT NOT NULL)"
             )
-            if "ctc" not in database.read("SELECT name FROM pragma_table_info('sessions')", str):
-                tables.execute("ALTER TABLE sessions ADD COLUMN ctc TEXT NOT NULL DEFAULT '3B'")
-                tables.execute("ALTER TABLE sessions ADD COLUMN llm TEXT NOT NULL DEFAULT '1B'")
             tables.execute("CREATE TABLE IF NOT EXISTS start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL)")
 
     def add(self, host: AccountId, group: Group, host_key: HostKey, *, speech_models: SpeechModels) -> Session:
@@ -133,14 +132,15 @@ class KeptSessions:
         with self._database.changing() as tables:
             session = self.numbered(number)
             now = self._clock.now()
+            if isinstance(happened, Rented):
+                self._tabs.hear(number, happened.gpu)
+            if isinstance(happened, CalledIn):
+                self._tabs.hear(number, happened.said.haiku)
             stage = happened.changes(session.stage, now)
             if isinstance(stage, SettingUp | Live):
-                stage = charged(stage, now, minutes_left=self._tabs.charge(number, stage.cost))
-            if isinstance(stage, Over) and not isinstance(session.stage, Over):
-                if stage.cost is None:
-                    self._tabs.drop(number)
-                else:
-                    self._tabs.close(number, stage.cost, stage.ended_at)
+                stage = told_of_credits(stage, now, self._tabs.charge(number))
+            if isinstance(stage, Over):
+                self._tabs.close(number, live_at=stage.live_at, ended_at=stage.ended_at)
             tables.execute("UPDATE sessions SET stage = ? WHERE number = ?", written(stage), number)
             if isinstance(stage, Live):
                 tables.execute("DELETE FROM start_logs WHERE session = ?", number)
@@ -151,7 +151,7 @@ class KeptSessions:
         if not isinstance(session.stage, Renting):
             return "Its start was cancelled."
         first_minutes = start_limit_minutes(session.speech_models)
-        return self._tabs.too_dear(number, card.dollars_per_hour, first_minutes=first_minutes)
+        return self._tabs.why_unaffordable(session.host, card=card, first_minutes=first_minutes)
 
     def numbered(self, number: SessionNumber) -> Session:
         (session,) = self._every("SELECT * FROM sessions WHERE number = ?", number)
@@ -186,8 +186,8 @@ class KeptSessions:
 
     def usual_start_seconds(self, speech_models: SpeechModels) -> int:
         (usual,) = self._database.read(
-            "SELECT AVG(unixepoch(ready_at) - unixepoch(started_at)) AS seconds FROM (SELECT started_at, "
-            "stage ->> '$.cost.ready_at' AS ready_at FROM sessions WHERE ready_at IS NOT NULL AND ctc = ? AND llm = ? "
+            "SELECT AVG(unixepoch(live_at) - unixepoch(started_at)) AS seconds FROM (SELECT started_at, "
+            "stage ->> 'live_at' AS live_at FROM sessions WHERE live_at IS NOT NULL AND ctc = ? AND llm = ? "
             "ORDER BY number DESC LIMIT ?)",
             _UsualStart,
             speech_models.ctc,

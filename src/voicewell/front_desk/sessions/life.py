@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal
 
-from voicewell.front_desk.credits import SessionCost
+from voicewell.front_desk.credits import CreditsLeft
 from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
 from voicewell.shared.desk_link import Orders, SessionNow
 from voicewell.shared.speech_models import SpeechModels
@@ -15,7 +15,6 @@ STAYS_AFTER_FAILING = _LOOKED_AT_EVERY * 1.5
 _ADDRESS_TRIED_EVERY = timedelta(seconds=2)
 _HEARS_WITHIN = timedelta(minutes=1)
 _LEAVES_WITHIN = timedelta(seconds=30)
-_LOW_AT_MINUTES_LEFT = 5
 
 DID_NOT_START = "The session couldn't start. Please try again."
 _CREDITS_RAN_OUT = "Your Credits ran out before the session was ready."
@@ -28,7 +27,7 @@ class Renting:
 
 @dataclass(frozen=True)
 class SettingUp:
-    cost: SessionCost
+    rented_at: datetime
     seen_at: datetime
     not_listed_since: datetime | None = None
     got_to: Literal["rented", "running", "calling_in"] = "rented"
@@ -36,7 +35,7 @@ class SettingUp:
 
 @dataclass(frozen=True)
 class Live:
-    cost: SessionCost
+    live_at: datetime
     seen_at: datetime
     not_listed_since: datetime | None = None
     credits_low: bool = False
@@ -44,7 +43,7 @@ class Live:
 
 @dataclass(frozen=True)
 class Leaving:
-    cost: SessionCost
+    live_at: datetime
     seen_at: datetime
     asked_at: datetime
     told_at: datetime | None = None
@@ -54,7 +53,7 @@ class Leaving:
 class Over:
     ended_at: datetime
     why: str | None
-    cost: SessionCost | None
+    live_at: datetime | None
     gpu_until: datetime
 
 
@@ -87,8 +86,7 @@ class Rented:
     def changes(self, stage: Stage, now: datetime) -> Stage:
         if not isinstance(stage, Renting):
             return stage
-        cost = SessionCost(self.gpu.card, self.gpu.dollars_per_hour, self.gpu.rented_at, ready_at=None, haiku=None)
-        return GpuListed(self.gpu.state).changes(SettingUp(cost, now), now)
+        return GpuListed(self.gpu.state).changes(SettingUp(self.gpu.rented_at, now), now)
 
 
 @dataclass(frozen=True)
@@ -104,7 +102,7 @@ class NeverBegun:
     why: str
 
     def changes(self, _stage: Stage, now: datetime) -> Stage:
-        return Gone(now, self.why, cost=None, gpu_until=now)
+        return Gone(now, self.why, live_at=None, gpu_until=now)
 
 
 @dataclass(frozen=True)
@@ -124,8 +122,9 @@ class GpuNotListed:
             return replace(stage, not_listed_since=now)
         if now < stage.not_listed_since + LEFT_OUT_FOR:
             return stage
-        why = DID_NOT_START if isinstance(stage, SettingUp) else None
-        return Over(stage.seen_at, why, stage.cost, gpu_until=now)
+        if isinstance(stage, SettingUp):
+            return Over(stage.seen_at, DID_NOT_START, live_at=None, gpu_until=now)
+        return Over(stage.seen_at, None, stage.live_at, gpu_until=now)
 
 
 @dataclass(frozen=True)
@@ -134,16 +133,14 @@ class CalledIn:
 
     def changes(self, stage: Stage, now: datetime) -> Stage:
         if self.said.ended_ago is not None:
-            return _reported_its_end(stage, now, ended_at=now - self.said.ended_ago, said=self.said)
+            return _reported_its_end(stage, now, ended_at=now - self.said.ended_ago)
         match stage:
             case SettingUp():
                 return replace(stage, seen_at=now, not_listed_since=None, got_to="calling_in")
             case Live():
-                return replace(
-                    stage, cost=replace(stage.cost, haiku=self.said.haiku), seen_at=now, not_listed_since=None
-                )
+                return replace(stage, seen_at=now, not_listed_since=None)
             case Leaving():
-                return replace(stage, cost=replace(stage.cost, haiku=self.said.haiku), told_at=stage.told_at or now)
+                return replace(stage, told_at=stage.told_at or now)
             case Renting() | Over():
                 return stage
 
@@ -151,7 +148,7 @@ class CalledIn:
 @dataclass(frozen=True)
 class Reached:
     def changes(self, stage: Stage, now: datetime) -> Stage:
-        return Live(replace(stage.cost, ready_at=now), now) if isinstance(stage, SettingUp) else stage
+        return Live(now, now) if isinstance(stage, SettingUp) else stage
 
 
 @dataclass(frozen=True)
@@ -163,7 +160,7 @@ class EndedByHand:
             case SettingUp():
                 return _set_up_no_more(stage, now, ended_at=now, why=None)
             case Live():
-                return Leaving(stage.cost, stage.seen_at, asked_at=now)
+                return Leaving(stage.live_at, stage.seen_at, asked_at=now)
             case Leaving() | Over():
                 return stage
 
@@ -177,14 +174,14 @@ class TimePassed:
         limit_minutes = start_limit_minutes(self.speech_models)
         limit = timedelta(minutes=limit_minutes)
         match stage:
-            case SettingUp() if now >= max(stage.cost.rented_at + limit, self.up_since + _HEARS_WITHIN):
+            case SettingUp() if now >= max(stage.rented_at + limit, self.up_since + _HEARS_WITHIN):
                 why = f"The session wasn't ready within {limit_minutes} minutes. Please try again."
-                return _set_up_no_more(stage, now, ended_at=stage.cost.rented_at + limit, why=why)
+                return _set_up_no_more(stage, now, ended_at=stage.rented_at + limit, why=why)
             case Leaving() if now >= _leaves_by(stage, self.up_since):
                 ran_until = (
                     _ran_until(stage.seen_at, ended_at=stage.asked_at) if stage.told_at is None else stage.asked_at
                 )
-                return Over(ran_until, None, stage.cost, gpu_until=now)
+                return Over(ran_until, None, stage.live_at, gpu_until=now)
             case Renting() | SettingUp() | Live() | Leaving() | Over():
                 return stage
 
@@ -193,7 +190,7 @@ class TimePassed:
 class GpuEnded:
     def changes(self, stage: Stage, _now: datetime) -> Stage:
         assert isinstance(stage, Over), "only a session that is over loses its GPU"
-        return Gone(stage.ended_at, stage.why, stage.cost, stage.gpu_until)
+        return Gone(stage.ended_at, stage.why, stage.live_at, stage.gpu_until)
 
 
 type Happened = (
@@ -220,24 +217,24 @@ def begun() -> Stage:
     return Renting()
 
 
-def charged(stage: SettingUp | Live, now: datetime, *, minutes_left: int) -> Stage:
+def told_of_credits(stage: SettingUp | Live, now: datetime, left: CreditsLeft) -> Stage:
     match stage:
         case SettingUp():
-            return stage if minutes_left > 0 else _set_up_no_more(stage, now, ended_at=now, why=_CREDITS_RAN_OUT)
+            return _set_up_no_more(stage, now, ended_at=now, why=_CREDITS_RAN_OUT) if left == "ran_out" else stage
         case Live():
-            low = minutes_left <= _LOW_AT_MINUTES_LEFT
-            return replace(stage, credits_low=low) if minutes_left > 0 else EndedByHand().changes(stage, now)
+            if left == "ran_out":
+                return EndedByHand().changes(stage, now)
+            return replace(stage, credits_low=left == "running_low")
 
 
-def _reported_its_end(stage: Stage, now: datetime, *, ended_at: datetime, said: SessionNow) -> Stage:
+def _reported_its_end(stage: Stage, now: datetime, *, ended_at: datetime) -> Stage:
     match stage:
         case SettingUp():
-            return Over(ended_at, DID_NOT_START, stage.cost, now + _LEAVES_WITHIN)
+            return Over(ended_at, DID_NOT_START, None, now + _LEAVES_WITHIN)
         case Live():
-            return Over(ended_at, None, replace(stage.cost, haiku=said.haiku), now + _LEAVES_WITHIN)
+            return Over(ended_at, None, stage.live_at, now + _LEAVES_WITHIN)
         case Leaving():
-            cost = replace(stage.cost, haiku=said.haiku)
-            return Over(min(ended_at, stage.asked_at), None, cost, (stage.told_at or now) + _LEAVES_WITHIN)
+            return Over(min(ended_at, stage.asked_at), None, stage.live_at, (stage.told_at or now) + _LEAVES_WITHIN)
         case Renting() | Over():
             return stage
 
@@ -267,11 +264,11 @@ def orders(stage: Stage, said: SessionNow) -> Orders | None:
 
 
 def _start_over(now: datetime, why: str | None) -> Over:
-    return Over(now, why, cost=None, gpu_until=now)
+    return Over(now, why, live_at=None, gpu_until=now)
 
 
 def _set_up_no_more(stage: SettingUp, now: datetime, *, ended_at: datetime, why: str | None) -> Over:
-    return Over(_ran_until(stage.seen_at, ended_at=ended_at), why, stage.cost, gpu_until=now)
+    return Over(_ran_until(stage.seen_at, ended_at=ended_at), why, live_at=None, gpu_until=now)
 
 
 def _ran_until(seen_at: datetime, *, ended_at: datetime) -> datetime:

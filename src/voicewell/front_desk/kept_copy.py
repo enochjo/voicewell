@@ -26,7 +26,9 @@ def opened(folder: Path, shelf: HomeShelf) -> Database:
     path = folder / _FILE_NAME
     if not path.exists():
         _put_back(path, shelf)
-    return Database(path)
+    database = Database(path)
+    _erase_older_sessions(database)
+    return database
 
 
 def _put_back(path: Path, shelf: HomeShelf) -> None:
@@ -42,6 +44,20 @@ def _put_back(path: Path, shelf: HomeShelf) -> None:
             log.warning("The Front desk's disk got its database back from another start meanwhile")
             return
     log.warning("The Front desk's disk held no database, so it goes on from the Home shelf's copy")
+
+
+def _erase_older_sessions(database: Database) -> None:
+    with database.changing() as tables:
+        older = "SELECT 1 FROM sqlite_master WHERE name = 'sessions' AND sql NOT LIKE '%AUTOINCREMENT%'"
+        if not database.read(older, int):
+            return
+        (newest,) = database.read("SELECT COALESCE(MAX(number), 0) FROM sessions", int)
+        for table in ("sessions", "tabs", "start_logs"):
+            tables.execute(f"DROP TABLE {table}")
+        tables.execute("INSERT INTO sqlite_sequence VALUES ('sessions', ?)", newest)
+    log.warning(
+        "Every session up to %s, with its Receipt and log, was saved by an older Front desk and is erased", newest
+    )
 
 
 class KeptCopy:

@@ -226,7 +226,7 @@ def _receipt(receipt: Receipt) -> str:
     heard_by = receipt.speech_models
     lines = [
         f"{receipt.group}, {_minute(receipt.started_at)}, {receipt.graphics_card} at {receipt.hourly_price} an hour",
-        *([] if heard_by is None else [f"Speech models: CTC {heard_by.ctc}, LLM {heard_by.llm}"]),
+        f"Speech models: CTC {heard_by.ctc}, LLM {heard_by.llm}",
         f"Start-up: {receipt.start_up_minutes} min, {receipt.start_up_cost}",
         f"Session: {receipt.session_minutes} min, {receipt.session_cost}",
         f"{receipt.translator} input: {receipt.input_tokens:,} tokens at {receipt.input_price} per million, {receipt.input_cost}",
