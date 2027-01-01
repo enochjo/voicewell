@@ -1,9 +1,9 @@
 import asyncio
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from voicewell.front_desk.credits.cents import NOTHING, Cents
@@ -16,14 +16,14 @@ from voicewell.hosting.page_asks import BuyOffer, Receipt
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
-__all__ = ["Cents", "Credits", "CreditsLeft", "Statement", "Tabs"]
+__all__ = ["Cents", "Credits", "CreditsLeft", "RefundRefused", "Statement", "Tabs"]
 
-_BUY_AMOUNTS = (Cents(500), Cents(1000), Cents(2000), Cents(5000))
-_STANDARD_FEE_SHARE = Decimal("0.029")
-_STANDARD_FEE = Cents(30)
-_CUT_SHARE = Decimal("0.10")
+_CREDITS_SOLD = (Cents(500), Cents(1000), Cents(2000), Cents(5000))
+_CUT_SHARE = Decimal("0.20")
 _REFUND_AGAIN_EVERY = timedelta(hours=1)
 _REFUND_REACHES_THE_CARD_IN = timedelta(days=10)
+
+type RefundRefused = Literal["still_hosting", "refundable_changed"]
 
 
 @dataclass(frozen=True)
@@ -103,39 +103,41 @@ class Credits:
                 for refund in self._ledger.refunds_taken_from(account)
             ),
             receipts=self._tabs.receipts(account),
-            buy_offers=_buy_offers(),
-            buy_terms=f"After Stripe's fee and Voicewell's {_CUT_SHARE:.0%}",
+            buy_offers=tuple(BuyOffer(_in_short(_price_of(sold)), _in_short(sold)) for sold in _CREDITS_SOLD),
+            buy_terms=f"Prices include a {_CUT_SHARE:.0%} fee, which isn't refunded.",
             real_money=not self._stripe.test_mode,
         )
 
     async def buy(self, account: AccountId, offer: int) -> str:
-        return await self._stripe.checkout(account, _BUY_AMOUNTS[offer])
+        sold = _CREDITS_SOLD[offer]
+        return await self._stripe.checkout(account, sold, price=_price_of(sold))
 
     async def told_by_stripe(self, body: bytes, headers: Mapping[str, str]) -> None:
         payment = await self._stripe.paid(body, headers)
         if payment is None:
             return
         with self._database.changing():
-            self._ledger.add_purchase(payment, _cut(payment.paid, fee=payment.fee))
             if payment.account in self.closed():
+                self._ledger.add_purchase(replace(payment, credits=payment.paid))
                 self._take_to_refund(payment.account)
+            else:
+                self._ledger.add_purchase(payment)
 
-    def refund(self, account: AccountId, amount: str) -> Literal["refunded", "still_hosting", "refundable_changed"]:
+    def refund(self, account: AccountId, shown: str | None) -> Literal["done"] | RefundRefused:
         with self._database.changing():
             if self._tabs.any_open(account):
                 return "still_hosting"
-            if self._ledger.refundable(account) != Cents.typed(amount):
+            if self._ledger.refundable(account) != (NOTHING if shown is None else Cents.typed(shown)):
                 return "refundable_changed"
             self._take_to_refund(account)
-            return "refunded"
+            return "done"
 
-    def close(self, account: AccountId) -> bool:
+    def close(self, account: AccountId, shown: str | None) -> Literal["done"] | RefundRefused:
         with self._database.changing() as tables:
-            if self._tabs.any_open(account):
-                return False
-            self._take_to_refund(account)
-            tables.execute("INSERT INTO closed_accounts VALUES (?) ON CONFLICT DO NOTHING", account)
-            return True
+            outcome = self.refund(account, shown)
+            if outcome == "done":
+                tables.execute("INSERT INTO closed_accounts VALUES (?) ON CONFLICT DO NOTHING", account)
+            return outcome
 
     def closed(self) -> tuple[AccountId, ...]:
         return tuple(self._database.read("SELECT account FROM closed_accounts", AccountId))
@@ -153,13 +155,9 @@ class Credits:
         self._refund_taken.set()
 
 
-def _buy_offers() -> tuple[BuyOffer, ...]:
-    offers = []
-    for paid in _BUY_AMOUNTS:
-        fee = Cents.rounded(paid.count * _STANDARD_FEE_SHARE, ROUND_HALF_UP) + _STANDARD_FEE
-        offers.append(BuyOffer(str(paid).removesuffix(".00"), str(paid - fee - _cut(paid, fee=fee))))
-    return tuple(offers)
+def _price_of(sold: Cents) -> Cents:
+    return sold + Cents.rounded(_CUT_SHARE * sold.count, ROUND_HALF_UP)
 
 
-def _cut(paid: Cents, *, fee: Cents) -> Cents:
-    return Cents.rounded(_CUT_SHARE * (paid - fee).count, ROUND_HALF_DOWN)
+def _in_short(amount: Cents) -> str:
+    return str(amount).removesuffix(".00")

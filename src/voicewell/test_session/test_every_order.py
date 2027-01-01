@@ -49,9 +49,11 @@ TWO_SENTENCES = Cast(speakers=2, phrases=3, phones=("a", "b"), languages=(ENGLIS
 EVERYONE = Cast(
     speakers=2, phrases=5, phones=("a", "b", "c"), languages=LANGUAGES, names=("Ann", "Bob"), translated=True
 )
+ONE_LONG_SENTENCE = replace(TWO_READERS, phrases=3)
 LONG_TURNS, LONGEST_TURNS = replace(TWO_READERS, phrase_seconds=9.0), replace(TWO_READERS, phrase_seconds=21.0)
 
-ONE, TWO, WORDS, MORE = PhraseId(1), PhraseId(2), "point 1", "point 2"
+ONE, TWO, THREE = PhraseId(1), PhraseId(2), PhraseId(3)
+WORDS, MORE, STILL_MORE = "point 1", "point 2", "point 3"
 READING, JUDGING, INTO_KOREAN = ReadingOf(ONE, WORDS), JudgingOf(ONE, "Point 1."), TranslationOf(WORDS, KOREAN)
 
 READ_IN_KOREAN = (Arrives("a"), Chooses("a", KOREAN), IsSaid(ONE, WORDS))
@@ -99,6 +101,13 @@ THE_FIRST_IS_SAID_AFTER_THE_SECOND = (
     *(Arrives("a"), Chooses("a", ENGLISH), IsSaid(ONE, WORDS), IsSaid(TWO, MORE)),
     *(Goes(ONE), IsSaid(ONE, f"{WORDS} and more"), Arrives("b")),
 )
+A_LATER_READING_IS_JUDGED_FIRST = (
+    *(*SAID_AND_READ_IN_KOREAN, IsAnswered(READING, "finds other words", 0.0, 0)),
+    *(IsAnswered(JudgingOf(ONE, "joint 1"), "is judged", 0.0, 0), Settles(TWO, MORE, ONE)),
+    *(IsAnswered(ReadingOf(TWO, "joint 1 point 2"), "finds other words", 0.0, 0), Settles(THREE, STILL_MORE, TWO)),
+    IsAnswered(ReadingOf(THREE, "joint 1 point 2 point 3"), "confirms the words", 0.0, 0),
+    IsAnswered(JudgingOf(THREE, "Point 3."), "is judged", 0.0, 0),
+)
 TWO_PEOPLE_ARE_REMEMBERED = (
     *(Arrives("a"), Chooses("a", ENGLISH)),
     *(IsSaid(ONE, WORDS), Settles(ONE, WORDS), IsSaid(TWO, MORE), Settles(TWO, MORE)),
@@ -132,6 +141,7 @@ EVERY_ANSWER = frozenset(
         (TWO_READERS, LEFT_AS_HAIKU_HANGS, 2),
         (TWO_READERS, LEFT_WITH_MORE_TO_COME, 2),
         (TWO_READERS, ONLY_KHMER_WAITS, 2),
+        (ONE_LONG_SENTENCE, A_LATER_READING_IS_JUDGED_FIRST, 1),
         (TWO_SENTENCES, THE_FIRST_IS_SAID_AFTER_THE_SECOND, 2),
         (LONG_TURNS, GOES_ON_AFTER_A_LONG_TURN, 2),
         (LONGEST_TURNS, GOES_ON_AFTER_THE_LONGEST_TURN, 2),

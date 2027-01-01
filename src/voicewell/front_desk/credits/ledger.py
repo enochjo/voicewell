@@ -123,19 +123,18 @@ class Ledger:
                     session,
                 )
 
-    def add_purchase(self, payment: Payment, cut: Cents) -> None:
+    def add_purchase(self, payment: Payment) -> None:
         with self._database.changing() as tables:
             new = tables.execute(
-                "INSERT INTO payments VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                "INSERT INTO payments (id, account, paid_cents, fee_cents, cut_cents) VALUES (?, ?, ?, 0, ?) "
+                "ON CONFLICT DO NOTHING",
                 payment.id,
                 payment.account,
                 payment.paid.count,
-                payment.fee.count,
-                cut.count,
+                (payment.paid - payment.credits).count,
             )
             if new:
-                bought = payment.paid - payment.fee - cut
-                self._add_for_payment(payment.account, "bought", amount=bought, payment=payment.id)
+                self._add_for_payment(payment.account, "bought", amount=payment.credits, payment=payment.id)
 
     def refundable(self, account: AccountId) -> Cents:
         return sum((due.amount for due in self._refunds_due(account)), NOTHING)

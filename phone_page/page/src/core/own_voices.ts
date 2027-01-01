@@ -11,12 +11,12 @@ export function ownVoiceTapped(account: SignedIn, voice: VoiceInGroup): SignInSt
   return keepingTaps(asksChanged(account, { deletion: null, ownTaps: [...tapsBut(account, idOf(voice)), tapped] }));
 }
 
-export function deletingOnceTapsAreKept(account: SignedIn): SignInStep {
-  return keepingTaps(asksChanged(account, { deletion: "keeping_taps" }));
+export function deletingOnceTapsAreKept(account: SignedIn, refundable: string | null): SignInStep {
+  return keepingTaps(asksChanged(account, { deletion: { stage: "keeping_taps", refundable } }));
 }
 
 export function isGoing({ asks: { deletion } }: Account): boolean {
-  return deletion === "keeping_taps" || deletion === "asking";
+  return deletion !== null && deletion.stage !== "offered";
 }
 
 function keepingTaps(account: SignedIn): SignInStep {
@@ -31,14 +31,21 @@ function keepingTaps(account: SignedIn): SignInStep {
     const asked = { kind: "say_whose_voice", sign_in, ...idOf(voice), mine } as const;
     return { signIn: asksChanged(account, { keepsTap: true }), effects: [asking(asked)] };
   }
-  return deletion === "keeping_taps"
-    ? { signIn: asksChanged(account, { deletion: "asking" }), effects: [asking({ kind: "delete_account", sign_in })] }
-    : { signIn: account, effects: [] };
+  if (deletion?.stage !== "keeping_taps") {
+    return { signIn: account, effects: [] };
+  }
+  const { refundable } = deletion;
+  return {
+    signIn: asksChanged(account, { deletion: { stage: "asking" } }),
+    effects: [asking({ kind: "delete_account", sign_in, refundable })],
+  };
 }
+
+const NOT_REACHED = { stage: "offered", failed: "unreached" } as const;
 
 export function tapUnanswered(account: SignedIn): SignInStep {
   const { deletion } = account.asks;
-  const stopped = deletion === "keeping_taps" ? "unreached" : deletion;
+  const stopped = deletion?.stage === "keeping_taps" ? NOT_REACHED : deletion;
   return { signIn: asksChanged(account, { keepsTap: false, deletion: stopped }), effects: [] };
 }
 
@@ -52,7 +59,7 @@ export function tapAnswered(account: SignedIn, asked: Asked<"say_whose_voice">):
   return keepingTaps(
     asksChanged(free, {
       ownTaps: tapsBut(account, asked),
-      deletion: wasKept ? account.asks.deletion : "not_yours",
+      deletion: wasKept ? account.asks.deletion : { stage: "offered", failed: "not_yours" },
     }),
   );
 }

@@ -30,6 +30,7 @@ ENGINES: Mapping[Engine, str] = {"chromium": "Android's browser engine", "webkit
 _WIDE = 393
 _COVERED: Mapping[str, int] = {"top": CLOCK_HIGH, "right": 0, "bottom": CONTROLS_HIGH, "left": 0}
 
+_NO_CLOCK_ON_ITS_SIDE = "@media (orientation: landscape) { :root { --safe-area-top: 0px; } }"
 _SAFE_AREA = re.compile(r"env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^)]*)?\)")
 
 _IN_REACH = ":not([inert], [inert] *)"
@@ -113,6 +114,10 @@ class BrowserPhone:
 
     async def swipes(self, by: float) -> None:
         await swipes(self.page, by)
+
+    async def turns(self, way: Literal["on its side", "upright"]) -> None:
+        wide, high = (HIGH, _WIDE) if way == "on its side" else (_WIDE, HIGH)
+        await self.page.set_viewport_size({"width": wide, "height": high})
 
     async def scrolls(self, words: str, to: FromTheTab) -> None:
         said = self.page.get_by_text(words).first
@@ -209,4 +214,4 @@ async def browser_phone(engine: Engine, *, dots_per_px: int) -> AsyncGenerator[B
 async def _covered(route: Route) -> None:
     answer = await route.fetch()
     styles = _SAFE_AREA.sub(lambda inset: f"{_COVERED[inset[1]]}px", await answer.text())
-    await route.fulfill(response=answer, body=styles)
+    await route.fulfill(response=answer, body=f"{styles}\n{_NO_CLOCK_ON_ITS_SIDE}")

@@ -132,7 +132,7 @@ function rememberedRow(people: readonly NameShown[]): RowShown<"remembered"> {
 
 function Deletion({
   open,
-  deletion: { line, note, ready, whichIsYou },
+  deletion: { line, refundable, note, ready, whichIsYou },
 }: {
   readonly open: boolean;
   readonly deletion: DeletionShown;
@@ -144,7 +144,7 @@ function Deletion({
     <div ref={says}>
       <RowSays line={line} note={note}>
         {whichIsYou.length === 0 ? null : <WhichIsYou groups={whichIsYou} ready={ready} />}
-        <DangerButton onClick={ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
+        <DangerButton onClick={ready ? () => happened({ kind: "delete_account_tapped", refundable }) : null}>
           Delete Account
         </DangerButton>
       </RowSays>

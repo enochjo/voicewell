@@ -214,11 +214,6 @@ class Suppliers:
         match ask:
             case "POST /v1/checkout/sessions":
                 return 200, {"url": "https://checkout.stripe.com/1"}
-            case "GET /v1/payment_intents/pi_1":
-                charge: object = "ch_1"
-                if request.url.params.get("expand[]") == "latest_charge.balance_transaction":
-                    charge = {"balance_transaction": {"fee": 59}}
-                return 200, {"id": "pi_1", "amount_received": 1000, "latest_charge": charge}
             case "GET /v1/refunds" if request.url.params["payment_intent"] == "pi_1":
                 return 200, {"data": self.refunds}
             case "POST /v1/refunds":
@@ -299,7 +294,7 @@ def suppliers(v: Voicewell, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     return asked
 
 
-async def signed_in_with_credits(v: Voicewell) -> Page:
+async def signed_in_with_credits(v: Voicewell, suppliers: Suppliers, *, pays_cents: int = 1200) -> Page:
     page = Page(v)
     assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn("made up")), page_asks.SignedOut)
     shown = await page.ask(asks.SIGN_IN, asks.SignIn(signed(says_google())))
@@ -307,9 +302,16 @@ async def signed_in_with_credits(v: Voicewell) -> Page:
     page.sign_in = shown.sign_in
     page.group = await page.makes("Book club")
     assert await page.opens_checkout(1) == "https://checkout.stripe.com/1"
-    checkout = {"payment_status": "paid", "payment_intent": "pi_1", "client_reference_id": "1"}
+    opened = form(suppliers.asked[-1])
+    checkout = {
+        "payment_status": "paid",
+        "payment_intent": "pi_1",
+        "amount_total": pays_cents,
+        "client_reference_id": opened["client_reference_id"],
+        "metadata": {"credits_cents": opened["metadata[credits_cents]"]},
+    }
     body = json.dumps({"type": "checkout.session.completed", "data": {"object": checkout}}).encode()
-    for secret, brings_credits_to in ((b"whsec_other", "$0.00"), (b"whsec_1", "$8.47")):
+    for secret, brings_credits_to in ((b"whsec_other", "$0.00"), (b"whsec_1", "$10.00")):
         signature = hmac.new(secret, b"1767225600." + body, hashlib.sha256).hexdigest()
         await v.told_by_stripe(StripesCall(body, {"Stripe-Signature": f"t=1767225600,v1={signature}"}))
         assert money_in(await page.account()).credits == brings_credits_to
@@ -317,11 +319,19 @@ async def signed_in_with_credits(v: Voicewell) -> Page:
 
 
 @on_an_evening
+async def test_a_checkout_opened_before_the_fee_changed_still_gives_the_credits_it_showed(
+    v: Voicewell, suppliers: Suppliers
+) -> None:
+    page = await signed_in_with_credits(v, suppliers, pays_cents=1100)
+    assert money_in(await page.account()).refundable == "$10.00"
+
+
+@on_an_evening
 async def test_a_purchase_is_asked_of_stripe_in_its_own_words(v: Voicewell, suppliers: Suppliers) -> None:
-    await signed_in_with_credits(v)
+    await signed_in_with_credits(v, suppliers)
     (asked,) = suppliers.asked
     checkout = form(asked)
-    assert checkout["line_items[0][price_data][unit_amount]"] == "1000"
+    assert checkout["line_items[0][price_data][unit_amount]"] == "1200"
     assert checkout["line_items[0][price_data][currency]"] == "usd"
     assert (checkout["line_items[0][quantity]"], checkout["mode"]) == ("1", "payment")
     assert checkout["client_reference_id"] == "1"
@@ -334,7 +344,7 @@ async def test_a_purchase_is_asked_of_stripe_in_its_own_words(v: Voicewell, supp
 @on_an_evening
 async def test_a_gpu_is_asked_of_runpod_in_its_own_words(v: Voicewell, suppliers: Suppliers) -> None:
     suppliers.rents = {"NVIDIA RTX A4000": NONE_FREE, "NVIDIA RTX A5000": RENTED}
-    await (await signed_in_with_credits(v)).starts(FIRST)
+    await (await signed_in_with_credits(v, suppliers)).starts(FIRST)
     await v.until(1)
     rentals = suppliers.rentals
     assert [sent["gpu"]["id"] for sent in rentals] == ["NVIDIA RTX A4000", "NVIDIA RTX A5000"]
@@ -356,7 +366,7 @@ async def test_bigger_models_are_asked_of_runpod_with_a_disk_that_holds_them_whi
 ) -> None:
     suppliers.catalog.append(in_the_catalog("NVIDIA A40", 48, 0.59, secure=True))
     suppliers.rents = {"NVIDIA A40": RENTED}
-    host = await signed_in_with_credits(v)
+    host = await signed_in_with_credits(v, suppliers)
     biggest = SpeechModels("7B", "7B")
     offered = await speech_models_offered_to(host)
     prices = {pair.speech_models: pair.cards[0].hourly_price for pair in offered.pairs}
@@ -372,7 +382,7 @@ async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_an
     v: Voicewell, suppliers: Suppliers
 ) -> None:
     suppliers.rents = {"NVIDIA RTX A4000": NONE_FREE, "NVIDIA RTX A5000": RENTED}
-    host = await signed_in_with_credits(v)
+    host = await signed_in_with_credits(v, suppliers)
     hosts = await host.starts(FIRST)
     await v.until(1)
     rental = suppliers.rentals[-1]
@@ -396,14 +406,14 @@ async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_an
 
 @on_an_evening
 async def test_a_refund_whose_answer_from_stripe_is_lost_isnt_made_twice(v: Voicewell, suppliers: Suppliers) -> None:
-    host = await signed_in_with_credits(v)
+    host = await signed_in_with_credits(v, suppliers)
     suppliers.loses_the_next_refunds_answer = True
-    refunded = await host.refunds("$8.47")
+    refunded = await host.refunds("$10.00")
     assert isinstance(refunded, page_asks.AccountShown)
-    assert money_in(refunded).refunded == "$8.47"
-    assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$8.47"]
+    assert money_in(refunded).refunded == "$10.00"
+    assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$10.00"]
     await v.passes(minutes=61)
-    assert [refund["amount"] for refund in suppliers.refunds] == [847]
+    assert [refund["amount"] for refund in suppliers.refunds] == [1000]
     assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00"]
 
 
@@ -421,7 +431,7 @@ async def test_only_runpods_words_that_none_is_free_move_a_start_on_to_the_next_
     v: Voicewell, suppliers: Suppliers, *, answered: Answered, tried: Sequence[str]
 ) -> None:
     suppliers.rents = dict.fromkeys(("NVIDIA RTX A4000", "NVIDIA RTX A5000"), answered)
-    host = await signed_in_with_credits(v)
+    host = await signed_in_with_credits(v, suppliers)
     await host.starts(FIRST)
     await v.until(0, seconds=30)
     for gpu in suppliers.gpus:

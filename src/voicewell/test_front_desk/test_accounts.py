@@ -29,7 +29,7 @@ async def test_each_phone_signs_in_with_google_and_stays_so_until_that_phone_sig
     assert await phone.ask(page_asks.SIGN_OUT, page_asks.SignOut(phone.sign_in)) == signed_out
 
     assert await phone.ask(page_asks.SEE_ACCOUNT, page_asks.SeeAccount(phone.sign_in)) == signed_out
-    assert await phone.refunds("$8.47") == signed_out
+    assert await phone.refunds("$10.00") == signed_out
     assert made.name == "독서 모임"
     assert (await tablet.account()).groups == (made,)
 
