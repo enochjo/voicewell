@@ -200,7 +200,7 @@ class TestEachMachinesArithmetic:
     @torch.inference_mode()
     def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str, loaded: Callable[[str], Llm]) -> None:
         on_nvidia, on_a_mac = (
-            llm(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8]).comes_next for llm in (ON_NVIDIA, loaded)
+            llm(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0) for llm in (ON_NVIDIA, loaded)
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
@@ -212,12 +212,11 @@ class TestEachMachinesArithmetic:
     def test_going_back_to_a_letter_reads_on_as_if_the_rest_was_never_read(
         self, llm_folder: str, loaded: Callable[[str], Llm]
     ) -> None:
+        at_once = loaded(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0)
         heard = loaded(llm_folder)(a_sound(1.0))
-        at_once = heard.reads([5, 6, 7, 8]).comes_next
-        misread = heard.reads([5, 9, 10]).memory
+        misread = heard.reads([5, 9, 10, 7], after=0)
 
-        corrected = misread.without(last=2).reads([6, 7, 8]).comes_next
+        corrected = heard.reads([6, 7, 8], after=1)
 
         assert torch.allclose(corrected, at_once[1:], atol=0.1)
-        assert torch.equal(heard.reads([5, 6, 7, 8]).comes_next, at_once)
-        assert not torch.allclose(misread.reads([6, 7, 8]).comes_next, at_once[1:], atol=0.1)
+        assert not torch.allclose(misread[1:], at_once[1:], atol=0.1)

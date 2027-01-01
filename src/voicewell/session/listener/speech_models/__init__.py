@@ -21,7 +21,6 @@ __all__ = [
     "Llm",
     "LoadedSpeechModels",
     "Memory",
-    "Read",
     "WordsHeard",
     "load_speech_models",
 ]
@@ -39,15 +38,7 @@ type Llm = Callable[[torch.Tensor], Memory]
 
 
 class Memory(Protocol):
-    def reads(self, tokens: Sequence[int]) -> "Read": ...
-
-    def without(self, *, last: int) -> "Memory": ...
-
-
-@dataclass(frozen=True)
-class Read:
-    comes_next: torch.Tensor
-    memory: Memory
+    def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor: ...
 
 
 @dataclass(frozen=True)
@@ -192,8 +183,28 @@ class _Ctc:
 
 class _HeardByLlm:
     def __init__(self, memory: Memory) -> None:
-        self.memory = memory
-        self.fits = dict[tuple[SpokenLanguage, tuple[int, ...]], float]()
+        self._memory = memory
+        self._read: Sequence[int] = ()
+        self._comes_next = torch.zeros(0)
+        self._fits = dict[tuple[int, ...], float]()
+
+    def after(self, tokens: Sequence[int]) -> torch.Tensor:
+        known = next(
+            (place for place, pair in enumerate(zip(self._read, tokens, strict=False)) if pair[0] != pair[1]),
+            min(len(self._read), len(tokens)),
+        )
+        if known < len(tokens):
+            new = self._memory.reads(tokens[known:], after=known).log_softmax(dim=-1)
+            self._read, self._comes_next = tokens, torch.cat([self._comes_next[:known].to(new), new])
+        return self._comes_next[: len(tokens)]
+
+    def fit(self, asked: Sequence[int], letters: Sequence[int], *, ends: int) -> float:
+        told = (*asked, *letters, ends)
+        if told not in self._fits:
+            chances = self.after(told[:-1])[len(asked) - 1 :]
+            written = torch.tensor(told[len(asked) :], device=chances.device)
+            self._fits[told] = float(chances.gather(-1, written[:, None]).sum())
+        return self._fits[told]
 
 
 @dataclass(frozen=True)
@@ -201,12 +212,9 @@ class _Reading:
     heard: _HeardByLlm
     language: SpokenLanguage
     draft: Sequence[int]
-    memory: Memory
-    unread: Sequence[int]
+    agreed: Sequence[int]
     expected: Sequence[int]
     ahead: int
-    agreed: Sequence[int]
-    fit: float
     corrections: int
 
 
@@ -220,54 +228,32 @@ class _Corrector:
 
     def begins(self, heard: _HeardByLlm, draft: str, language: SpokenLanguage) -> "_Reading | str":
         first = self._letters.spelled(draft)
-        return _Reading(
-            heard,
-            language,
-            draft=first,
-            memory=heard.memory,
-            unread=self._letters.asks[language],
-            expected=first,
-            ahead=len(first),
-            agreed=(),
-            fit=0.0,
-            corrections=0,
-        )
+        return _Reading(heard, language, draft=first, agreed=(), expected=first, ahead=len(first), corrections=0)
 
     def reads_on(self, so_far: _Reading) -> "_Reading | str":
         expected, ends = so_far.expected[: so_far.ahead], self._letters.ends
         told = [*so_far.expected, ends][: so_far.ahead + 1]
-        read = so_far.memory.reads([*so_far.unread, *expected])
-        chances = _chances_after(so_far.unread, read)
+        asked = [*self._letters.asks[so_far.language], *so_far.agreed]
+        chances = so_far.heard.after([*asked, *expected])[len(asked) - 1 :]
         if told[-1] == ends:
-            whole = (*so_far.agreed, *expected)
-            so_far.heard.fits[so_far.language, whole] = so_far.fit + _chance_of(told, chances)
+            so_far.heard.fit(asked, expected, ends=ends)
         likeliest: list[int] = _without(self._letters.never_in[so_far.language], chances).argmax(dim=-1).tolist()
         differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), len(expected))
         agreed, letter = [*so_far.agreed, *expected[:differs]], likeliest[differs]
         if letter == ends:
             return self._letters.written(agreed)
         agreed.append(letter)
-        further = replace(
-            so_far,
-            memory=read.memory.without(last=len(expected) - differs),
-            unread=[letter],
-            agreed=agreed,
-            fit=so_far.fit + _chance_of([*expected[:differs], letter], chances[: differs + 1]),
-        )
         if letter == told[differs]:
-            return replace(further, expected=so_far.expected[len(told) :], ahead=2 * so_far.ahead)
+            return replace(so_far, agreed=agreed, expected=so_far.expected[len(told) :], ahead=2 * so_far.ahead)
         follows = _what_follows(agreed, draft=so_far.draft)
         if so_far.corrections + 1 == _MOST_CORRECTIONS:
             return self._letters.written([*agreed, *follows])
-        return replace(further, expected=follows, ahead=_READS_AHEAD, corrections=so_far.corrections + 1)
+        return replace(so_far, agreed=agreed, expected=follows, ahead=_READS_AHEAD, corrections=so_far.corrections + 1)
 
     def fit(self, heard: _HeardByLlm, said: _WrittenIn) -> float:
         language, words = said
-        asks, spelled = self._letters.asks[language], tuple(self._letters.spelled(words))
-        if (language, spelled) not in heard.fits:
-            chances = _chances_after(asks, heard.memory.reads([*asks, *spelled]))
-            heard.fits[language, spelled] = _chance_of([*spelled, self._letters.ends], chances)
-        return max(heard.fits[language, spelled], -_NO_FIT)
+        fit = heard.fit(self._letters.asks[language], self._letters.spelled(words), ends=self._letters.ends)
+        return max(fit, -_NO_FIT)
 
 
 class _WordsProcessor(Protocol):
@@ -319,14 +305,6 @@ def _without(never: Sequence[int], chances: torch.Tensor) -> torch.Tensor:
     allowed = chances.clone()
     allowed[:, never] = -torch.inf
     return allowed
-
-
-def _chances_after(asked: Sequence[int], read: Read) -> torch.Tensor:
-    return read.comes_next[len(asked) - 1 :].log_softmax(dim=-1)
-
-
-def _chance_of(letters: Sequence[int], chances: torch.Tensor) -> float:
-    return float(chances.gather(-1, torch.tensor([*letters], device=chances.device)[:, None]).sum())
 
 
 def _what_follows(so_far: Sequence[int], *, draft: Sequence[int]) -> Sequence[int]:

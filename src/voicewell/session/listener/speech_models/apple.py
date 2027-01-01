@@ -6,7 +6,6 @@ import mlx.core as mx
 import numpy as np
 import torch
 
-from voicewell.session.listener.speech_models import Read
 from voicewell.shared.speech_models import Precision
 from voicewell.shared.wire import read_others
 
@@ -80,14 +79,14 @@ class AppleLlm:
     def __call__(self, sound: torch.Tensor) -> "_Remembered":
         nothing = mx.zeros((1, self._shape.num_attention_heads, 0, self._shape.head_dim), dtype=_NUMBERS)
         before = [_Kept(nothing, nothing)] * len(self._layers)
-        memory = _Remembered(self, self._through(self._projection(self._ears(sound)), before).kept)
-        mx.eval([[each.keys, each.values] for each in memory.kept])
-        return memory
+        kept = self._through(self._projection(self._ears(sound)), before).kept
+        mx.eval([[each.keys, each.values] for each in kept])
+        return _Remembered(self, kept)
 
-    def reads(self, tokens: Sequence[int], before: "Sequence[_Kept]") -> Read:
+    def reads(self, tokens: Sequence[int], before: "Sequence[_Kept]") -> "_Passed":
         passed = self._through(self._letters[mx.array([*tokens])][None], before)
         states = mx.fast.rms_norm(passed.states, self._norm, self._shape.rms_norm_eps)
-        return Read(_as_torch(self._head(states)[0]), _Remembered(self, passed.kept))
+        return _Passed(self._head(states), passed.kept)
 
     def _through(self, states: mx.array, before: "Sequence[_Kept]") -> "_Passed":
         kept = list[_Kept]()
@@ -98,16 +97,16 @@ class AppleLlm:
         return _Passed(states, kept)
 
 
-@dataclass(frozen=True)
 class _Remembered:
-    llm: AppleLlm
-    kept: "Sequence[_Kept]"
+    def __init__(self, llm: AppleLlm, kept: "Sequence[_Kept]") -> None:
+        self._llm = llm
+        self._kept = kept
+        self._sound = kept[0].places
 
-    def reads(self, tokens: Sequence[int]) -> Read:
-        return self.llm.reads(tokens, self.kept)
-
-    def without(self, *, last: int) -> "_Remembered":
-        return _Remembered(self.llm, [each.without(last=last) for each in self.kept])
+    def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor:
+        read = self._llm.reads(tokens, [each.first(self._sound + after) for each in self._kept])
+        self._kept = read.kept
+        return _as_torch(read.states[0])
 
 
 @dataclass(frozen=True)
@@ -122,9 +121,8 @@ class _Kept:
     def then(self, more: "_Kept") -> "_Kept":
         return _Kept(mx.concatenate([self.keys, more.keys], axis=2), mx.concatenate([self.values, more.values], axis=2))
 
-    def without(self, *, last: int) -> "_Kept":
-        still = self.places - last
-        return _Kept(self.keys[:, :, :still], self.values[:, :, :still])
+    def first(self, places: int) -> "_Kept":
+        return _Kept(self.keys[:, :, :places], self.values[:, :, :places])
 
 
 @dataclass(frozen=True)
