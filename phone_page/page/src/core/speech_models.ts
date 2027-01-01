@@ -102,7 +102,7 @@ function cardsShown(cards: readonly CardOffered[]): CardsShown | null {
   return cheapest === undefined
     ? null
     : {
-        counted: `Cheapest of ${cards.length === 1 ? "1 card" : `${cards.length} cards`}`,
+        counted: cards.length === 1 ? "Cheapest of 1 card" : `Cheapest of ${cards.length} cards`,
         from: `from ${cheapest.hourly_price}/hr`,
         each: cards,
       };
