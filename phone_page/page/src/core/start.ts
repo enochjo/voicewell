@@ -170,7 +170,7 @@ function whatWentWrong(problem: StartProblem, needsGroup: boolean): string | nul
     case "start_failed":
       return needsGroup ? null : problem.why;
     case "session_ended":
-      return needsGroup ? null : ENDED_LINE;
+      return ENDED_LINE;
   }
 }
 
