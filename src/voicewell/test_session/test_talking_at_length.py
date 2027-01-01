@@ -131,9 +131,10 @@ class TestTalkingAtLength:
         script = [Said("Ann", 1.0, NEVER_PAUSING, EVERY_PHONE, parts_words=True)]
         listener = FakeListener(script)
         async with a_session(listener, writer=functools.partial(FakeWriter, delay=0.3)) as session:
-            await the_host_hearing(session, script, seconds=60)
+            host = await the_host_hearing(session, script, seconds=60)
             gc.collect()
 
+            assert len(all_words(host).split()) > MOST_WORDS_IN_A_BUBBLE
             assert listener.phrases_remembered <= STILL_TO_BE_DECIDED
 
 
