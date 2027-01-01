@@ -12,10 +12,10 @@ export const languageHandlers: Handlers<LanguageHappening> = {
         return { place: { ...place, speaks: language, open: null }, effects: [] };
       case "starting_up":
       case "joining":
-        return { place: { ...place, speaks: language, invited: chosenOn(place) }, effects: [] };
+        return { place: { ...place, ...chosenOn(place, language) }, effects: [] };
       case "in_session":
         return {
-          place: { ...place, speaks: language, invited: chosenOn(place), menu: { ...place.menu, row: null } },
+          place: { ...place, ...chosenOn(place, language), menu: { ...place.menu, row: null } },
           effects: hasJoined(place) ? [speaking(language)] : [],
         };
       case "session_ended":
@@ -24,7 +24,10 @@ export const languageHandlers: Handlers<LanguageHappening> = {
   },
 };
 
-const chosenOn = ({ invited }: { readonly invited: Invited | null }) => (invited === null ? null : { choosing: false });
+const chosenOn = ({ invited }: { readonly invited: Invited | null }, language: LanguageCode) => ({
+  speaks: language,
+  invited: invited === null ? null : { choosing: false },
+});
 
 export function speaking(language: LanguageCode): Effect {
   return { kind: "tell_session", connection: "text", message: { kind: "language_chosen", language } };

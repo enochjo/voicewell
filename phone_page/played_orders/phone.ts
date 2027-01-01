@@ -46,6 +46,10 @@ interface Watched {
   readonly seesOpenedAgain: (pages: OpenedAgain) => void;
 }
 
+type Copying = Extract<Effect, { readonly kind: "copy" }>;
+
+type Sharing = Extract<Effect, { readonly kind: "share" }>;
+
 const SELDOM_TAPPED: ReadonlySet<string> = new Set<Happening["kind"]>([
   "sign_out_tapped",
   "cancel_tapped",
@@ -64,7 +68,7 @@ export class PlayedPhone {
   #starts = 0;
   #checkoutIsBlank = false;
   #refundsAsked = 0;
-  #links: readonly Extract<Effect, { readonly kind: "copy" | "share" }>[] = [];
+  #links: readonly (Copying | Sharing)[] = [];
 
   constructor(opening: Opening, desk: PlayedFrontDesk, watched: Watched) {
     this.#opening = opening;
@@ -198,7 +202,7 @@ export class PlayedPhone {
     return SELDOM_TAPPED.has(kind) ? seldom(tap) : tap;
   }
 
-  #linkMayGo(each: Extract<Effect, { readonly kind: "copy" | "share" }>): readonly Possible[] {
+  #linkMayGo(each: Copying | Sharing): readonly Possible[] {
     const goes = (says: string, happening: Happening | null) =>
       may({ sort: "a link goes", says }, () => {
         this.#links = this.#links.filter((other) => other !== each);

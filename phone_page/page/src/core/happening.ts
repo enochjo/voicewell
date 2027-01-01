@@ -2,7 +2,7 @@ import type { Group, ModelSize, VoiceInGroup } from "../wire/front_desk_asks";
 import type { HostKey } from "../wire/keys";
 import type { LanguageCode, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
-import type { AccountRow, MenuRow, StartOpen } from "./place";
+import type { AccountRow, OpeningRow, StartOpen } from "./place";
 import type { ModelKind, Removable } from "./sign_in";
 
 export type Connection = "text" | "audio";
@@ -69,7 +69,7 @@ export type ConversationHappening =
 export type MenuHappening =
   | { readonly kind: "menu_pulled"; readonly out: boolean }
   | { readonly kind: "veil_tapped" }
-  | { readonly kind: "menu_row_tapped"; readonly row: Exclude<MenuRow, "mic"> }
+  | { readonly kind: "menu_row_tapped"; readonly row: OpeningRow }
   | { readonly kind: "buy_credits_tapped" };
 
 export type InvitationHappening =

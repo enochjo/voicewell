@@ -1,0 +1,32 @@
+id: copies.key-chosen-late
+language: Tsx
+severity: error
+message: tsc takes any value for a key chosen as the page runs, beside fields that are copied. Name the field, in a switch if there are several
+note: https://github.com/microsoft/TypeScript/issues/13948
+files: ["phone_page/**"]
+rule:
+  kind: pair
+  has: { field: key, kind: computed_property_name }
+  inside: { kind: object, has: { kind: spread_element } }
+---
+id: copies.worked-out-again
+language: Tsx
+severity: error
+message: This copies a record and works out two or more of its fields from it, so a field added later is kept without a word. Put the fields that change together in one record, and write that out whole
+files: ["phone_page/**"]
+rule:
+  kind: spread_element
+  all:
+    - has: { kind: identifier, pattern: $COPIED }
+    - inside:
+        kind: object
+        has:
+          any: &worked_out
+            - { kind: shorthand_property_identifier, pattern: $COPIED }
+            - kind: pair
+              has:
+                field: value
+                any:
+                  - { kind: identifier, pattern: $COPIED }
+                  - { has: { stopBy: end, kind: identifier, pattern: $COPIED } }
+          follows: { stopBy: end, any: *worked_out }

@@ -7,7 +7,9 @@ import type { SessionsHosted } from "./sessions_hosted";
 
 type Connecting = Extract<Effect, { readonly kind: "connect" }>;
 
-export type Sent = Extract<Effect, { readonly kind: "tell_session" | "send_audio" }>;
+type TellingSession = Extract<Effect, { readonly kind: "tell_session" }>;
+
+type SendingAudio = Extract<Effect, { readonly kind: "send_audio" }>;
 
 export class ConnectionsHeld {
   readonly #sessions: SessionsHosted;
@@ -50,7 +52,7 @@ export class ConnectionsHeld {
     this.#mic = "starting";
   }
 
-  send(sent: Sent): void {
+  send(sent: TellingSession | SendingAudio): void {
     const session = this.#text?.session;
     if (!session || (sent.connection === "audio" && this.#mic !== "open")) {
       throw new Error(`The page sent on its ${sent.connection} connection, which it doesn't hold open`);
