@@ -18,25 +18,7 @@ export interface LanguageChosen {
   readonly language: LanguageCode;
 }
 
-export type LanguageCode =
-  | "eng_Latn"
-  | "spa_Latn"
-  | "zho_Hans"
-  | "jpn_Jpan"
-  | "kor_Hang"
-  | "khm_Khmr"
-  | "arb_Arab"
-  | "rus_Cyrl"
-  | "fra_Latn"
-  | "ukr_Cyrl"
-  | "por_Latn"
-  | "ita_Latn"
-  | "ind_Latn"
-  | "deu_Latn"
-  | "hin_Deva"
-  | "ben_Beng"
-  | "swh_Latn"
-  | "yor_Latn";
+export type LanguageCode = "eng_Latn" | "spa_Latn" | "zho_Hans" | "jpn_Jpan" | "kor_Hang" | "khm_Khmr" | "arb_Arab" | "rus_Cyrl" | "fra_Latn" | "ukr_Cyrl" | "por_Latn" | "ita_Latn" | "ind_Latn" | "deu_Latn" | "hin_Deva" | "ben_Beng" | "swh_Latn" | "yor_Latn";
 
 export interface NameVoice {
   readonly kind: "name_voice";
@@ -60,17 +42,7 @@ export interface TappedToRecord {
 
 export type AudioKey = Named<string, "AudioKey">;
 
-export type ToPhone =
-  | LetIn
-  | Bubble
-  | BubbleGone
-  | SaidBy
-  | VoiceNamed
-  | CaughtUp
-  | PeopleHere
-  | NotTranslated
-  | HostsCredits
-  | SessionEnded;
+export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | NotTranslated | HostsCredits | SessionEnded;
 
 export interface LetIn {
   readonly kind: "let_in";
@@ -129,20 +101,15 @@ export interface SessionEnded {
 }
 
 const records: Records = {
-  let_in: { audio_key: "text" },
-  bubble: {
-    id: "whole number",
-    caption: "text",
-    heard: { orNone: "text" },
-    progress: { words: ["on_its_way", "written", "not_captioned"] },
-  },
-  bubble_gone: { id: "whole number" },
-  said_by: { voice: { orNone: "whole number" }, bubbles: { list: "whole number" } },
-  voice_named: { voice: "whole number", name: "text" },
+  let_in: {"audio_key": "text"},
+  bubble: {"id": "whole number", "caption": "text", "heard": {"orNone": "text"}, "progress": {"words": ["on_its_way", "written", "not_captioned"]}},
+  bubble_gone: {"id": "whole number"},
+  said_by: {"voice": {"orNone": "whole number"}, "bubbles": {"list": "whole number"}},
+  voice_named: {"voice": "whole number", "name": "text"},
   caught_up: {},
-  people_here: { count: "whole number" },
+  people_here: {"count": "whole number"},
   not_translated: {},
-  hosts_credits: { low: "yes or no" },
+  hosts_credits: {"low": "yes or no"},
   session_ended: {},
 };
 
@@ -150,49 +117,38 @@ export const TEXT_PATH = "/phone";
 
 export const AUDIO_PATH = "/phone/audio";
 
-export const toPhone = oneOf<ToPhone>(records, [
-  "let_in",
-  "bubble",
-  "bubble_gone",
-  "said_by",
-  "voice_named",
-  "caught_up",
-  "people_here",
-  "not_translated",
-  "hosts_credits",
-  "session_ended",
-]);
+export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "not_translated", "hosts_credits", "session_ended"]);
 
 export const targetLanguages = {
-  eng_Latn: "English",
-  spa_Latn: "Español",
-  zho_Hans: "中文",
-  jpn_Jpan: "日本語",
-  kor_Hang: "한국어",
-  khm_Khmr: "ខ្មែរ",
-  arb_Arab: "العربية",
-  rus_Cyrl: "Русский",
-  fra_Latn: "Français",
-  ukr_Cyrl: "Українська",
-  por_Latn: "Português",
-  ita_Latn: "Italiano",
-  ind_Latn: "Bahasa Indonesia",
-  deu_Latn: "Deutsch",
-  hin_Deva: "हिन्दी",
-  ben_Beng: "বাংলা",
-  swh_Latn: "Kiswahili",
-  yor_Latn: "Yorùbá",
+  "eng_Latn": "English",
+  "spa_Latn": "Español",
+  "zho_Hans": "中文",
+  "jpn_Jpan": "日本語",
+  "kor_Hang": "한국어",
+  "khm_Khmr": "ខ្មែរ",
+  "arb_Arab": "العربية",
+  "rus_Cyrl": "Русский",
+  "fra_Latn": "Français",
+  "ukr_Cyrl": "Українська",
+  "por_Latn": "Português",
+  "ita_Latn": "Italiano",
+  "ind_Latn": "Bahasa Indonesia",
+  "deu_Latn": "Deutsch",
+  "hin_Deva": "हिन्दी",
+  "ben_Beng": "বাংলা",
+  "swh_Latn": "Kiswahili",
+  "yor_Latn": "Yorùbá",
 } as const;
 
 export const readableLanguageDeviceTags = {
-  eng_Latn: "en",
-  spa_Latn: "es",
-  zho_Hans: "zh",
-  jpn_Jpan: "ja",
-  kor_Hang: "ko",
-  khm_Khmr: "km",
-  arb_Arab: "ar",
-  rus_Cyrl: "ru",
-  fra_Latn: "fr",
-  ukr_Cyrl: "uk",
+  "eng_Latn": "en",
+  "spa_Latn": "es",
+  "zho_Hans": "zh",
+  "jpn_Jpan": "ja",
+  "kor_Hang": "ko",
+  "khm_Khmr": "km",
+  "arb_Arab": "ar",
+  "rus_Cyrl": "ru",
+  "fra_Latn": "fr",
+  "ukr_Cyrl": "uk",
 } as const;
