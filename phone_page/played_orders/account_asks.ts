@@ -1,4 +1,5 @@
 import { accountShown } from "../page/src/core/account";
+import type { AskName } from "../page/src/core/front_desk";
 import type { PageHeld } from "../page/src/core/held";
 import type { SignInMark } from "../page/src/wire/front_desk_asks";
 import { answerTo } from "./happenings";
@@ -25,6 +26,8 @@ function newsIn({ happening }: JustHappened): News | null {
     ? { of: shown.sign_in, credits: shown.money?.credits ?? null, askedAt, at }
     : null;
 }
+
+const CHANGES_NOTHING: ReadonlySet<AskName> = new Set(["see_account", "delete_account"]);
 
 const creditsOn = (page: PageHeld) => accountShown(page)?.money?.credits ?? null;
 
@@ -70,7 +73,7 @@ export class AccountTold {
       this.#askedAt = new Map([...this.#askedAt, [credits, askedAt]]);
     }
     const isAllShown = credits !== null && credits === creditsOn(phone.page);
-    const isOnlyToldOf = happening.kind === "front_desk_answered" && happening.asked.kind === "see_account";
+    const isOnlyToldOf = happening.kind === "front_desk_answered" && CHANGES_NOTHING.has(happening.asked.kind);
     this.#toldSince = Math.max(this.#toldSince, isAllShown || isOnlyToldOf ? askedAt : at);
   }
 
