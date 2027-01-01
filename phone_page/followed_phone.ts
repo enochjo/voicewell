@@ -10,7 +10,7 @@ import type { PageWords, Standing } from "./page/src/session/following/place";
 
 const SCREEN_PX = 800;
 const ON_ITS_SIDE_PX = 400;
-const CLOCK_PX = 59;
+const CLOCK_UPRIGHT_PX = 59;
 const BETWEEN_PX = 12;
 const LINE_PX = 23;
 const UPRIGHT_WIDE_PX = 393;
@@ -149,7 +149,7 @@ export class FollowedPhone {
     const to = Math.min(this.#end, Math.max(0, this.#scrolledTo + by));
     if (to !== this.#scrolledTo) {
       this.#scrolledTo = to;
-      this.#happens({ kind: "scrolled", scrolledTo: to, end: this.#end, words: this.#words });
+      this.#happens({ kind: "scrolled", scrolledTo: to, end: this.#end, pageWords: this.#words });
     }
   }
 
@@ -169,7 +169,7 @@ export class FollowedPhone {
   }
 
   readsOn(): void {
-    const canBeRead = this.#drawn.filter(({ id }) => this.isPaused && this.#bottom(id) > this.#from + CLOCK_PX);
+    const canBeRead = this.#drawn.filter(({ id }) => this.isPaused && this.#bottom(id) > this.#from + this.#clock);
     this.#reads = canBeRead.map(({ id }) => ({ id, down: this.#top(id) - this.#from }));
     this.#readUpright = this.#isUpright;
     this.#chose = this.#isStillSaid(this.#chose) ? this.#chose : this.#firstLineOf(canBeRead[0]);
@@ -249,11 +249,11 @@ export class FollowedPhone {
     return {
       firstIn: (id, covered) => {
         const line = Math.min(Math.max(0, Math.ceil(covered / LINE_PX)) * this.#linesInOne, linesOf(id) - 1);
-        return { upTo: "a line ".repeat(line), down: Math.floor(line / this.#linesInOne) * LINE_PX };
+        return { upTo: "a line ".repeat(line), down: this.#lineDown(line) };
       },
       downTo: ({ row, upTo }) => {
         const line = upTo.length / "a line ".length;
-        return line < linesOf(row) ? Math.floor(line / this.#linesInOne) * LINE_PX : null;
+        return line < linesOf(row) ? this.#lineDown(line) : null;
       },
     };
   }
@@ -262,12 +262,20 @@ export class FollowedPhone {
     return this.#screen === SCREEN_PX;
   }
 
+  get #clock(): number {
+    return this.#isUpright ? CLOCK_UPRIGHT_PX : 0;
+  }
+
   get #linesInOne(): number {
     return this.#isUpright ? 1 : LINES_IN_ONE_ON_ITS_SIDE;
   }
 
+  #lineDown(line: number): number {
+    return Math.floor(line / this.#linesInOne) * LINE_PX;
+  }
+
   #lineTop(id: Drawn["id"], line: number): number {
-    return this.#top(id) + Math.floor(line / this.#linesInOne) * LINE_PX;
+    return this.#top(id) + this.#lineDown(line);
   }
 
   #goesBy(by: number): void {
@@ -287,14 +295,14 @@ export class FollowedPhone {
       return null;
     }
     const { id, lines } = row;
-    const covered = Math.max(0, Math.ceil((this.#from + CLOCK_PX - this.#top(id)) / LINE_PX));
+    const covered = Math.max(0, Math.ceil((this.#from + this.#clock - this.#top(id)) / LINE_PX));
     const line = Math.min(covered * this.#linesInOne, lines - 1);
-    return { id, line, down: this.#lineTop(id, line) - this.#from };
+    return { id, line, down: this.#lineTop(id, line) - this.#from - this.#clock };
   }
 
   #stillFrom({ id, down }: RowRead): number {
     return this.#readUpright !== this.#isUpright && this.#isStillSaid(this.#chose)
-      ? this.#lineTop(this.#chose.id, this.#chose.line) - this.#chose.down
+      ? this.#lineTop(this.#chose.id, this.#chose.line) - this.#chose.down - this.#clock
       : this.#top(id) - down;
   }
 
@@ -317,9 +325,9 @@ export class FollowedPhone {
       kind: "measured",
       conversing: this.is.connected,
       rows: this.#stands,
-      clock: CLOCK_PX,
+      clock: this.#clock,
       wide: UPRIGHT_WIDE_PX * this.#linesInOne,
-      words: this.#words,
+      pageWords: this.#words,
       scrolledTo: this.#scrolledTo,
       end: this.#end,
     });

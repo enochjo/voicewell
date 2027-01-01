@@ -123,7 +123,7 @@ def test_a_reader_partway_into_a_long_bubble_keeps_their_words_as_the_phone_turn
             await phone.turns("upright")
             await conversation.watched([], every=0)
             back = await conversation.words_of(bubble)
-            by = (round(on_its_side[read] - upright[read]), round(back[read] - upright[read]))
+            by = (round(on_its_side[read] - (upright[read] - CLOCK_HIGH)), round(back[read] - upright[read]))
             strayed[round(frame.high)] = by
         assert {high: by for high, by in strayed.items() if max(map(abs, by)) > ROUNDED_PX} == {}
         return {}

@@ -67,7 +67,7 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
   const sizes = sizesWatched(sizesChanged);
   const stopHearingHeight = whenVisibleHeightMoves(sizesChanged);
   const stopHearingScrolls = hearsScrolls(
-    () => happened({ kind: "scrolled", ...at(), words: wordsIn(session) }),
+    () => happened({ kind: "scrolled", ...at(), pageWords: wordsIn(session) }),
     happened,
   );
   measures();
@@ -131,7 +131,7 @@ const measuredIn = (session: HTMLElement, rows: Rows): Omit<Measured, "end"> => 
   rows: rowsStanding(rows),
   clock: tokenNumber("--safe-area-top"),
   wide: session.offsetWidth,
-  words: wordsIn(session),
+  pageWords: wordsIn(session),
 });
 
 function rowsStanding(rows: Rows): Standing["rows"] {
