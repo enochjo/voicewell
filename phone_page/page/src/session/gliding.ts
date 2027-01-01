@@ -75,12 +75,10 @@ export function laidFrom(from: number, rows: Rows): Laid {
   return { from, rows, insides: new Map(near.flatMap(([row]) => insideOf(row).map((inside) => [row, inside]))) };
 }
 
-export function movedDown(row: HTMLElement, { was, rows }: { readonly was: Laid; readonly rows: Rows }): number {
-  const [before, now] = [was.rows.get(row), rows.get(row)];
-  const [inside] = insideOf(row);
-  return before === undefined || now === undefined
-    ? 0
-    : now.top - before.top + cameAbove({ was: was.insides.get(row), now: inside });
+export function wordsDown(row: HTMLElement): number {
+  const bubble = partIn(row, "bubble");
+  const said = bubble === null ? null : partIn(bubble, "said");
+  return bubble === null || said === null ? 0 : said.getBoundingClientRect().top - bubble.getBoundingClientRect().top;
 }
 
 const cameAbove = ({ was, now }: { readonly was: Inside | undefined; readonly now: Inside | undefined }) =>
@@ -92,8 +90,7 @@ function insideOf(row: HTMLElement): readonly Inside[] {
     return [];
   }
   const { top, right, width } = bubble.getBoundingClientRect();
-  const said = partIn(bubble, "said");
-  const words = said === null ? 0 : said.getBoundingClientRect().top - top;
+  const words = wordsDown(row);
   const late = lateNow(row).parts;
   const parts = partsIn(bubble, SLIDING).map((part) => {
     const is = part.getBoundingClientRect();

@@ -30,7 +30,20 @@ export const rowsOf = (session: HTMLElement) => partsIn(session, ROWS);
 
 export const rowAround = (inside: HTMLElement) => partAround(inside, ROWS);
 
-export const bubbleOf = (row: HTMLElement) =>
-  row.querySelector('[data-part^="circle "]')?.getAttribute("data-part") ?? null;
+export type RowId = `${RowPart} ${string}`;
+
+export function rowId(row: HTMLElement): RowId {
+  const part = ROWS.find((each) => isMarkedAs(row, each));
+  if (part === undefined) {
+    throw new Error("Only a row of the session has a name");
+  }
+  const circle = row.querySelector('[data-part^="circle "]')?.getAttribute("data-part");
+  return `${part} ${circle ?? placeAmongAlike(row)}`;
+}
+
+const placeAmongAlike = (row: HTMLElement) =>
+  [...(row.parentElement?.children ?? [])]
+    .filter((each) => each.getAttribute("data-part") === row.getAttribute("data-part"))
+    .indexOf(row);
 
 const marked = (parts: readonly SessionPart[]) => parts.map((part) => `[data-part="${part}"]`).join();
