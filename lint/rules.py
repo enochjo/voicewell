@@ -55,7 +55,7 @@ _KEEPS_EMAILS_OUT_OF_THE_LOG = frozenset({"desk"})
 _INSTALLS_FOR_THOSE_WHO_ONLY_RUN_VOICEWELL = frozenset({"run-at-home"})
 _RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "what-changed"})
 _MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
-_MOST_WORDS_OF_A_RECORD = 250
+_MOST_WORDS_OF_A_RECORD = 150
 _NEVER_RUN = re.compile(r"\.test\.tsx$|\.spec\.\w+$|_test\.py$")
 
 
