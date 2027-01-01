@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from voicewell.session.hearing import SettledPhrase
+from voicewell.session.hearing import SaidPhrase
 from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.listener import HeardAs
 from voicewell.session.spoken_language import Misfits
@@ -37,7 +37,7 @@ class Chosen:
 @dataclass(frozen=True)
 class Phrase:
     turn: TurnId
-    heard: SettledPhrase
+    heard: SaidPhrase
     hearings: Sequence[HeardAs]
     misfits: Misfits
     chosen: Chosen

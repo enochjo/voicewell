@@ -5,9 +5,9 @@ from datetime import datetime
 from functools import cached_property, partial
 
 from voicewell.session.asks import Asks
-from voicewell.session.hearing import LivePhrase, PhraseGone, SettledPhrase
+from voicewell.session.hearing import LivePhrase, PhraseGone, SaidPhrase, SettledPhrase
 from voicewell.session.ids import PhraseId, TurnId
-from voicewell.session.listener import HeardAs
+from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.phrases import Chosen, Phrase, fittest_first, heard_in, is_sure, or_perhaps
 from voicewell.session.phrases_in_turns import PhrasesInTurns
 from voicewell.session.spoken_language import Misfits, together
@@ -70,7 +70,8 @@ class TurnNow:
 
 @dataclass(frozen=True)
 class _Choice:
-    phrase: SettledPhrase
+    phrase: SaidPhrase
+    judge: Heard
     language: SpokenLanguage
     hearings: Sequence[HeardAs]
     earlier: Mapping[PhraseId, str]
@@ -149,13 +150,15 @@ class Turns:
             misfits=together([phrase.misfits for phrase in phrases]),
         )
 
-    def _settles(self, what: SettledPhrase) -> None:
+    def _settles(self, settled: SettledPhrase) -> None:
+        what = settled.said
         self._follow(self._phrases.settles(what, may_change=self._asks.writer is not None))
         said = self._phrases.settled(what.id)
         assert said is not None, "it has just settled"
         language, in_turn = said.chosen.language, self._phrases.settled_in(said.turn)
         earlier = {each.heard.id: each.chosen.words for each in in_turn if each.heard.id < what.id}
-        self._ask_what_was_said(_Choice(what, language, heard_in(language, said.hearings), earlier), turn=said.turn)
+        hearings = heard_in(language, said.hearings)
+        self._ask_what_was_said(_Choice(what, settled.judge, language, hearings, earlier), turn=said.turn)
 
     def _ask_what_was_said(self, choice: _Choice, *, turn: TurnId) -> None:
         writer = self._asks.writer
@@ -201,7 +204,7 @@ class Turns:
         self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=False)
         if newest:
             then = partial(self._decided, choice, shared)
-            self._asks.judged(choice.phrase.heard, newest, language=choice.language, then=then)
+            self._asks.judged(choice.judge, newest, language=choice.language, then=then)
         elif readings == ():
             self._follow(self._phrases.goes(PhraseGone(choice.phrase.id, choice.phrase.carries_on)))
         else:

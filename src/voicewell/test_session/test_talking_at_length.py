@@ -1,11 +1,12 @@
 import functools
+import gc
 import itertools
 import string
 from collections.abc import Awaitable, Callable
 
 import pytest
 
-from voicewell.session.listener.fake import Said, sound_at
+from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer import ToRead
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.translator import NoTranslator
@@ -31,6 +32,7 @@ NEVER_PAUSING = " ".join(
 )
 NEVER_PAUSING_SECONDS = 91
 MOST_WORDS_IN_A_BUBBLE = 56
+STILL_TO_BE_DECIDED = 2
 ON_AND_ON = (
     Said(
         "Ann",
@@ -123,6 +125,16 @@ class TestTalkingAtLength:
             host = await the_host_hearing(session, script, seconds=25)
 
             assert [words.lower() for words in shown(host)] == [f"{LONG} then it rained for days.", "how awful."]
+
+    @played
+    async def test_what_a_phrase_sounded_like_is_let_go_once_its_words_are_decided(self) -> None:
+        script = [Said("Ann", 1.0, NEVER_PAUSING, EVERY_PHONE, parts_words=True)]
+        listener = FakeListener(script)
+        async with a_session(listener, writer=functools.partial(FakeWriter, delay=0.3)) as session:
+            await the_host_hearing(session, script, seconds=60)
+            gc.collect()
+
+            assert listener.phrases_remembered <= STILL_TO_BE_DECIDED
 
 
 class TestASecondPhoneWhileSomeoneTalks:

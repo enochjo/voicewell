@@ -9,6 +9,7 @@ from voicewell.session.hearing.recordings import (
     LivePhrase,
     PhraseGone,
     Recordings,
+    SaidPhrase,
     SettledPhrase,
     WhatIsBeingSaid,
     WhatWasSaid,
@@ -19,7 +20,7 @@ from voicewell.session.listener import Listener, RecordingId
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import Work, first_done
 
-__all__ = ["CarriesOn", "Hearing", "LivePhrase", "PhraseGone", "SettledPhrase"]
+__all__ = ["CarriesOn", "Hearing", "LivePhrase", "PhraseGone", "SaidPhrase", "SettledPhrase"]
 
 
 class Hearing:

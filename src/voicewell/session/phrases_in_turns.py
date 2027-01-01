@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SettledPhrase
+from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SaidPhrase
 from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.phrases import Chosen, Phrase, as_heard, fittest_first, heard_in
 from voicewell.session.spoken_language import are_in_other_languages, likeliest_language, misfits_of, together
@@ -61,9 +61,9 @@ class PhrasesInTurns:
         self._put(what.id, _Live(self._turn_for(what), what))
         return self._what_changed()
 
-    def settles(self, what: SettledPhrase, *, may_change: bool) -> AbstractSet[TurnId]:
+    def settles(self, what: SaidPhrase, *, may_change: bool) -> AbstractSet[TurnId]:
         self._gone.pop(what.id, None)
-        hearings = fittest_first(what.heard.hearings)
+        hearings = fittest_first(what.hearings)
         misfits, turn = misfits_of(hearings), self._turn_for(what)
         so_far = self.settled_in(turn)
         if so_far and are_in_other_languages(misfits, together([said.misfits for said in so_far])):
@@ -106,7 +106,7 @@ class PhrasesInTurns:
         for turn in sorted(unheard):
             if settled := [said.heard for said in self.settled_in(turn)]:
                 seconds = np.array([phrase.seconds_alone for phrase in settled])
-                sound = direction(seconds @ np.array([phrase.heard.voiceprint for phrase in settled]))
+                sound = direction(seconds @ np.array([phrase.voiceprint for phrase in settled]))
                 self._voices.heard(turn, tuple(sound.tolist()), float(seconds.sum()), settled=True)
             elif live := self.live_in(turn):
                 self._voices.heard(turn, live[-1].heard.voiceprint, live[-1].seconds_alone, settled=False)
@@ -143,7 +143,7 @@ class PhrasesInTurns:
                 self._put(other, replace(said, turn=turn))
                 self._place_what_follows(other)
 
-    def _turn_for(self, what: LivePhrase | SettledPhrase) -> TurnId:
+    def _turn_for(self, what: LivePhrase | SaidPhrase) -> TurnId:
         carries_on = self._carried_on_by(what)
         last = None if carries_on is None else self._phrases.get(carries_on.after)
         if carries_on is None or last is None:
@@ -160,7 +160,7 @@ class PhrasesInTurns:
         )
         return last.turn if end is None else self._ends(last.turn, end, then=what.id)
 
-    def _carried_on_by(self, what: LivePhrase | SettledPhrase) -> CarriesOn | None:
+    def _carried_on_by(self, what: LivePhrase | SaidPhrase) -> CarriesOn | None:
         carries_on = what.carries_on
         while carries_on is not None and carries_on.after in self._gone:
             carries_on = self._gone[carries_on.after]

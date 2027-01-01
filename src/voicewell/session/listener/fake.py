@@ -131,10 +131,15 @@ class FakeListener:
         self.answers = True
         self.has_time_to_hear = self.has_time_for_live = self.has_time_to_settle = _ALL_THE_TIME
         self._remembered = WeakSet[RememberedWhileHeld]()
+        self._can_be_judged = WeakSet[_HeardInTheScript]()
 
     @property
     def recordings_remembered(self) -> int:
         return len(self._remembered)
+
+    @property
+    def phrases_remembered(self) -> int:
+        return len(self._can_be_judged)
 
     def knows(self, phone: str, *, audio_key: AudioKey) -> None:
         self._phones[audio_key] = phone
@@ -171,7 +176,9 @@ class FakeListener:
                 replace(hearings[0], fit=_FITS_A_LITTLE_WORSE),
                 HeardAs(_language_of(line.sounds_like), line.sounds_like, 0.0),
             ]
-        return _HeardInTheScript(said, tuple(hearings), self._voiceprint(clearest_first[0]))
+        can_be_judged = _HeardInTheScript(said, tuple(hearings), self._voiceprint(clearest_first[0]))
+        self._can_be_judged.add(can_be_judged)
+        return can_be_judged
 
     def _heard_as(self, recording: RecordingId) -> str:
         phone = self._phones.get(recording.audio_key, recording.audio_key)
@@ -222,7 +229,7 @@ class FakeListener:
         return middle.seconds >= seconds - _HALF_A_SAMPLE and bool(middle.samples.square().mean().sqrt() >= _SOUND)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class _HeardInTheScript:
     said: str
     hearings: Sequence[HeardAs]
