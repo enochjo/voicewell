@@ -8,7 +8,7 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ★ **White space: the more something matters, the more space it has around it** (Refactoring UI, "Layout and spacing"; Tschichold, *The New Typography*). Empty space is left empty, not filled because it is there.
 
-★ **Alignment: one grid per screen.** Everything on a screen lines up on the same few lines, and things of the same kind share one. Words in rows line up with words, and icons with icons. On a 393 px wide phone, the page's edge is at 20, what a box holds at 34, but for the new Group's field, and words beside an icon at 68, with the first two mirrored on the right. A title starts where what it heads starts. Lining up with another kind's line isn't enough (Müller-Brockmann, *Grid Systems in Graphic Design*; Williams, "Alignment").
+★ **Alignment: one grid per screen.** Everything on a screen lines up on the same few lines, and things of the same kind share one. Words in rows line up with words, and icons with icons. On a 393 px wide phone, the page's edge is at 20, what a box holds at 34, but for the new Group's field, and words beside an icon at 68, with the first two mirrored on the right. On Start and You're invited, what a row opens starts at 68 too, where the row's words start. A title starts where what it heads starts. Lining up with another kind's line isn't enough (Müller-Brockmann, *Grid Systems in Graphic Design*; Williams, "Alignment").
 
 ★ **Nested corners are concentric.** A rounded shape inside another has the outer shape's corner minus the gap between them.
 

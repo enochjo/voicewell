@@ -161,6 +161,27 @@ describe("Start's panel", () => {
     ]);
     expect(groupOpenAfter("languages")).toBe(false);
   });
+
+  test("opening one of Language, Models, the Groups and the Account shuts the others", () => {
+    const four = ["languages", "models", "groups", "account"] as const;
+
+    for (const first of four) {
+      for (const then of four.filter((each) => each !== first)) {
+        expect(openShown(tapped(tapped(samsPage(), first).page, then).page).panel).toBe(then);
+      }
+    }
+  });
+
+  test("Language is there signed out, with no Models and with no Group, and while its list or Models is open", () => {
+    const out = pageAfter(opened(FRONT_DESK, ["en-GB"]).page, answered(seeNobodys, signedOut)).page;
+    const noModels = samsPage();
+    const noGroup = signedInAsSam({ groups: [] }).page;
+
+    for (const page of [out, noModels, noGroup, tapped(out, "languages").page, tapped(noModels, "models").page]) {
+      expect(openShown(page).leaf).toBe("rows");
+    }
+    expect(startShown(out).speaks).toBe("English");
+  });
 });
 
 describe("Why a session couldn't start", () => {

@@ -104,8 +104,8 @@
   --space-m: 12px;
   --space-l: 20px;
   --place-gap: 20px;
-  --sentence-gap: 20px;
-  --sentence-after: 4px;
+  --sentence-before: 28px;
+  --sentence-after: 24px;
   --sentence-words-gap: 4px;
   --pick-arrow: 0.79em;
   --pick-arrow-icon: 0.42em;
@@ -124,7 +124,6 @@
   --panel-in-field: calc(var(--panel-r) - var(--field-r));
   --panel-cut: inset(0 0 -400vmax round var(--panel-r) var(--panel-r) 0 0);
   --choice-gap: var(--space-s);
-  --choices-in: 4px 0;
   --card-gap: var(--space-l);
   --members-title: 8px 0 6px;
   --name-in: 14px;
@@ -145,6 +144,7 @@
   --card-price: 3.4em;
   --row-under-in: 2px 0 22px;
   --row-under-in-last: 2px 0 8px;
+  --under-words-in: 4px 0 0 calc(var(--icon) + var(--space-m));
   --buy-least: max(7em, 40%);
   --buy-columns: minmax(0, 5fr) 1.53em minmax(3.6em, 7fr);
   --buy-arrow: 1.06em;
@@ -369,7 +369,8 @@
 :root.tight {
   --text-large-title: min(1.765em, 9.7vw);
   --place-gap: 14px;
-  --sentence-gap: 12px;
+  --sentence-before: 12px;
+  --sentence-after: 10px;
   --head: 34px;
   --row: 40px;
   --choice: 34px;

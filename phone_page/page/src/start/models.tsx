@@ -1,46 +1,29 @@
-import { type CardsShown, speechModelsShown } from "../core/speech_models";
-import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
+import type { CardsShown, SpeechModelsShown } from "../core/speech_models";
 import { FOLDS } from "../look/motion";
 import { SpeechModelsIcon } from "../parts/icons";
-import { Rows } from "../parts/rows";
-import { usePage } from "../world/page_given";
+import { Rows, type TappableRow } from "../parts/rows";
 import "./models.css";
 import { SizeSwitch } from "./size_switch";
 
-export function Models({ open, listed }: { readonly open: boolean; readonly listed: boolean }) {
-  const { page } = usePage();
-  const [shown] = useKeptUntilGone(speechModelsShown(page));
-  if (shown === null) {
-    return null;
-  }
-  return (
-    <Rows
-      open={open ? "models" : null}
-      folds={FOLDS}
-      cards={[
-        [
-          {
-            name: "models",
-            icon: <SpeechModelsIcon />,
-            label: "Models",
-            danger: false,
-            end: "Meta Omnilingual",
-            opens: (
-              <>
-                <div className="sizes">
-                  {shown.kinds.map((of) => (
-                    <SizeSwitch key={of.kind} of={of} />
-                  ))}
-                </div>
-                {shown.cards === null ? null : <Cards shown={shown.cards} listed={listed} />}
-              </>
-            ),
-            tapped: { kind: "panel_tapped", opens: "models" },
-          },
-        ],
-      ]}
-    />
-  );
+export function modelsRow({ kinds, cards }: SpeechModelsShown, listed: boolean): TappableRow<"models"> {
+  return {
+    name: "models",
+    icon: <SpeechModelsIcon />,
+    label: "Models",
+    danger: false,
+    end: "Meta Omnilingual",
+    opens: (
+      <>
+        <div className="sizes">
+          {kinds.map((of) => (
+            <SizeSwitch key={of.kind} of={of} />
+          ))}
+        </div>
+        {cards === null ? null : <Cards shown={cards} listed={listed} />}
+      </>
+    ),
+    tapped: { kind: "panel_tapped", opens: "models" },
+  };
 }
 
 function Cards({ shown: { counted, from, each }, listed }: { readonly shown: CardsShown; readonly listed: boolean }) {

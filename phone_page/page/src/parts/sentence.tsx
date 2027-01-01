@@ -63,10 +63,10 @@ const AboutLink = () => (
 
 export function SentenceLine({ words, children }: { readonly words: string; readonly children: ReactNode }) {
   return (
-    <span className="sentence-line">
+    <>
       <span className="sentence-words">{words}</span>
       {children}
-    </span>
+    </>
   );
 }
 

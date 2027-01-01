@@ -1,9 +1,11 @@
 import type { InvitedShown } from "../core/joining";
 import { languageShown } from "../core/languages";
 import { useFolding } from "../look/motion";
-import { LanguageChoices, MainButton } from "../parts/parts";
-import { Named, Pick, SentenceLine, SentencePlace } from "../parts/sentence";
+import { MainButton } from "../parts/parts";
+import { Rows } from "../parts/rows";
+import { Named, SentenceLine, SentencePlace } from "../parts/sentence";
 import { usePage } from "../world/page_given";
+import { languageRow } from "./language_row";
 import { Panel } from "./panel";
 
 export function Invited({ shown }: { readonly shown: InvitedShown }) {
@@ -15,26 +17,25 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
     <SentencePlace
       corner={null}
       sentence={
-        <>
-          <SentenceLine words="Join">
-            <Named>{group}</Named>
-          </SentenceLine>
-          <SentenceLine words="reading in">
-            <Pick open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
-              {speaks}
-            </Pick>
-          </SentenceLine>
-        </>
+        <SentenceLine words="Join">
+          <Named>{group}</Named>
+        </SentenceLine>
       }
       line={line}
       button={<MainButton onClick={ready ? () => happened({ kind: "join_tapped" }) : null}>Join session</MainButton>}
       folds={folding.folds}
     >
       <Panel
-        open={open}
+        open="rows"
         folding={folding}
         holds={{
-          languages: <LanguageChoices page={page} />,
+          rows: (
+            <Rows
+              open={open}
+              folds={folding.folds}
+              cards={[[languageRow({ page, speaks, tapped: { kind: "invited_languages_tapped" } })]]}
+            />
+          ),
         }}
       />
     </SentencePlace>

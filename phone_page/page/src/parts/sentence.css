@@ -33,15 +33,8 @@
   height: var(--icon);
 }
 .sentence {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sentence-gap);
-  margin: 0 0 var(--sentence-after);
+  margin: var(--sentence-before) 0 var(--sentence-after);
   font-size: inherit;
-}
-.sentence-line {
-  max-width: 100%;
 }
 .sentence-words {
   display: block;

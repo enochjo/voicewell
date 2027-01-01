@@ -1,40 +1,37 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
+import { speechModelsShown } from "../core/speech_models";
 import { groupsShown, openShown, type StartShown, startShown } from "../core/start";
 import { useFolding } from "../look/motion";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
-import { GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
+import { GoogleButton, MainButton, NameField, QuietButton } from "../parts/parts";
+import { Rows } from "../parts/rows";
 import { Named, Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
+import { languageRow } from "./language_row";
 import { Members } from "./members";
-import { Models } from "./models";
+import { modelsRow } from "./models";
 import { BelowOtherGroups } from "./other_groups";
 import { Panel } from "./panel";
 import "./start.css";
 
 export function Start() {
-  const { happened, page } = usePage();
+  const { page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
   const { panel: open, leaf, row, cardsListed } = openShown(page);
   const { chosen, making } = groupsShown(page);
-  const folding = useFolding(leaf, { new_group: chosen, languages: languageShown(page) });
+  const models = speechModelsShown(page);
+  const folding = useFolding(open, { new_group: chosen, languages: languageShown(page) });
   return (
     <SentencePlace
       corner={<Balance open={open === "account"} />}
       sentence={
-        <>
-          <SentenceLine words="Start a session with">
-            <WithWhom group={group} />
-          </SentenceLine>
-          <SentenceLine words="reading in">
-            <Pick open={open === "languages"} onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}>
-              {speaks}
-            </Pick>
-          </SentenceLine>
-        </>
+        <SentenceLine words="Start a session with">
+          <WithWhom group={group} />
+        </SentenceLine>
       }
       line={problem}
       button={<StartButton button={button} />}
@@ -48,8 +45,16 @@ export function Start() {
             groups: <Members />,
             new_group: <NewGroup open={open === "new_group"} making={making} />,
             account: <Account open={row} />,
-            languages: <LanguageChoices page={page} />,
-            models: <Models open={open === "models"} listed={cardsListed} />,
+            rows: (
+              <Rows
+                open={open}
+                folds={folding.folds}
+                cards={[
+                  [languageRow({ page, speaks, tapped: { kind: "panel_tapped", opens: "languages" } })],
+                  ...(models === null ? [] : [[modelsRow(models, cardsListed)]]),
+                ]}
+              />
+            ),
           }}
         />
       </BelowOtherGroups>

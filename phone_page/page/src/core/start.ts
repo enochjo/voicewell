@@ -16,7 +16,6 @@ import { CHOOSE_FIRST, spokenOn } from "./languages";
 import { membersShown } from "./members";
 import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
 import type { SignedIn, SignInState, SignInWay } from "./sign_in";
-import { speechModelsShown } from "./speech_models";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
@@ -78,9 +77,11 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
   },
 };
 
+export type LeafShown = Exclude<StartOpen, "languages" | "models"> | "rows";
+
 export interface OpenShown {
   readonly panel: StartOpen | null;
-  readonly leaf: StartOpen | null;
+  readonly leaf: LeafShown | null;
   readonly row: AccountRow | null;
   readonly cardsListed: boolean;
 }
@@ -90,16 +91,16 @@ export function openShown(page: PageHeld): OpenShown {
   return { panel: open, leaf: leafOpen(page, open), row, cardsListed };
 }
 
-function leafOpen(page: PageHeld, open: StartOpen | null): StartOpen | null {
+function leafOpen(page: PageHeld, open: StartOpen | null): LeafShown | null {
   switch (open) {
     case null:
-      return speechModelsShown(page) === null ? null : "models";
+    case "languages":
+    case "models":
+      return "rows";
     case "groups":
       return membersShown(page) === null ? null : "groups";
     case "new_group":
-    case "languages":
     case "account":
-    case "models":
       return open;
   }
 }

@@ -23,6 +23,3 @@
   position: relative;
   opacity: var(--shown);
 }
-.panel-leaf > .choices {
-  padding: var(--choices-in);
-}
