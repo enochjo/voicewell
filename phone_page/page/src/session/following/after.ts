@@ -1,3 +1,4 @@
+import { isBubbleRow } from "../session_parts";
 import {
   AT_FIRST,
   isPausedAt,
@@ -197,4 +198,4 @@ function measured(page: PageFollowed, { scrolledTo, conversing, rows, clock, end
   return { page: { ...now, owed: 0 }, moves: [{ kind: "scrolls", to: from }, glides] };
 }
 
-const isOfConversation = ({ rows }: Standing) => [...rows.keys()].some((id) => id.startsWith("bubble row "));
+const isOfConversation = ({ rows }: Standing) => [...rows.keys()].some(isBubbleRow);

@@ -159,14 +159,17 @@ function problemShown(place: PlaceOf<"start">, signIn: SignInState): string | nu
   return inTheWay(place, signIn) ?? (place.problem === null ? null : whatWentWrong(place.problem, needsGroup));
 }
 
-const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with another.";
+const NOT_A_MEMBER = {
+  hasAnother: "You're no longer a Member of that Group. Start with another.",
+  hasNone: "You're no longer a Member of that Group. Create one to start.",
+};
 
 export const ENDED_LINE = "Session ended";
 
 function whatWentWrong(problem: StartProblem, needsGroup: boolean): string | null {
   switch (problem.kind) {
     case "not_a_member":
-      return NOT_A_MEMBER;
+      return needsGroup ? NOT_A_MEMBER.hasNone : NOT_A_MEMBER.hasAnother;
     case "start_failed":
       return needsGroup ? null : problem.why;
     case "session_ended":

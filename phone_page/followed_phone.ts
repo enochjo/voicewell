@@ -22,7 +22,7 @@ interface Drawn {
   readonly high: number;
 }
 
-interface Reading {
+interface RowRead {
   readonly id: Drawn["id"];
   readonly down: number;
 }
@@ -50,7 +50,7 @@ export class FollowedPhone {
   #scrolledTo = 0;
   #glidesTo: number | null = null;
   #waits: ReadonlySet<"went_still" | "drawn"> = new Set();
-  #reads: readonly Reading[] = [];
+  #reads: readonly RowRead[] = [];
   #next = 0;
 
   constructor(bubbles: number) {

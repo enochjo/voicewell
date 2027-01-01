@@ -1,4 +1,5 @@
-import { accountShown, latestReceiptShown } from "../page/src/core/account";
+import { accountShown, type BuyingShown, type DeletionShown } from "../page/src/core/account";
+import { type AccountRowShown, accountRowsShown } from "../page/src/core/account_rows";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
 import { inviteShown } from "../page/src/core/invitation";
@@ -154,72 +155,65 @@ const IN_PANEL: Readonly<Record<StartOpen, TapsOn>> = {
       ...when(shown.cards !== null, tap("the graphics cards", { kind: "cards_tapped" })),
     ];
   },
-  account: (on) => {
-    const { row: open } = openShown(on.page);
-    const rows = accountRowsOn(on.page);
+  account: ({ page }) => {
+    const { row: open } = openShown(page);
+    const rows = accountRowsOn(page);
     return [
       tap("Sign out", { kind: "sign_out_tapped" }),
-      ...rows.map((row) => tap(`the row ${row.replaceAll("_", " ")}`, { kind: "account_row_tapped", row })),
-      ...(open !== null && rows.includes(open) ? IN_ACCOUNT[open].holds(on) : []),
+      ...rows.map(({ row }) => tap(`the row ${row.replaceAll("_", " ")}`, { kind: "account_row_tapped", row })),
+      ...rows.filter(({ row }) => row === open).flatMap(({ holds }) => holds),
     ];
   },
 };
 
 interface RowPlayed {
-  readonly isOffered: (page: PageHeld) => boolean;
-  readonly holds: TapsOn;
+  readonly row: AccountRow;
+  readonly holds: readonly Tap[];
 }
 
-const buyTaps: TapsOn = ({ page }) =>
-  (accountShown(page)?.money?.buying?.offers ?? []).map(({ pays }, offer) =>
-    tap(`Buy Credits for ${pays}`, { kind: "buy_tapped", offer }),
-  );
+export const accountRowsOn = (page: PageHeld): readonly RowPlayed[] =>
+  (accountRowsShown(page, inSeoul) ?? []).flat().flatMap(rowPlayed);
 
-const IN_ACCOUNT: Readonly<Record<AccountRow, RowPlayed>> = {
-  credits: { isOffered: buysCredits, holds: buyTaps },
-  receipt: { isOffered: (page) => latestReceiptShown(page, inSeoul) !== null, holds: () => [] },
-  refund: {
-    isOffered: (page) => (accountShown(page)?.money?.refund ?? null) !== null,
-    holds: ({ page }) => {
-      const refund = accountShown(page)?.money?.refund ?? null;
-      return when(refund?.ready === true && refund.refundable !== null, tap("Refund", { kind: "refund_tapped" }));
-    },
-  },
-  remembered: {
-    isOffered: (page) => rememberedShown(page).length > 0,
-    holds: ({ page }) => removalTaps(rememberedShown(page).map(({ removal }) => removal)),
-  },
-  delete_account: {
-    isOffered: (page) => (accountShown(page)?.deletion ?? null) !== null,
-    holds: ({ page }) => {
-      const deletion = accountShown(page)?.deletion ?? null;
-      return deletion === null || !deletion.ready
-        ? []
-        : [
-            tap("the red Delete Account", { kind: "delete_account_tapped" }),
-            ...deletion.whichIsYou.flatMap(({ people }) =>
-              people.map(({ voice, isYou }) =>
-                tap(isYou ? `${voice.name}, who isn't them` : `${voice.name}, who is them`, {
-                  kind: "own_voice_tapped",
-                  voice,
-                }),
-              ),
-            ),
-          ];
-    },
-  },
-};
-
-const isAccountRow = (row: string): row is AccountRow => row in IN_ACCOUNT;
-
-export const accountRowsOn = (page: PageHeld): readonly AccountRow[] =>
-  Object.keys(IN_ACCOUNT)
-    .filter(isAccountRow)
-    .filter((row) => IN_ACCOUNT[row].isOffered(page));
-
-export function buysCredits(page: PageHeld): boolean {
-  return (accountShown(page)?.money?.buying ?? null) !== null;
+function rowPlayed(shown: AccountRowShown): readonly RowPlayed[] {
+  switch (shown.name) {
+    case "credits":
+      return shown.money.buying === null ? [] : [{ row: shown.name, holds: buyTaps(shown.money.buying) }];
+    case "receipt":
+      return [{ row: shown.name, holds: [] }];
+    case "refund": {
+      const { ready, refundable } = shown.refund;
+      return [{ row: shown.name, holds: when(ready && refundable !== null, tap("Refund", { kind: "refund_tapped" })) }];
+    }
+    case "sign_out":
+      return [];
+    case "remembered":
+      return [{ row: shown.name, holds: removalTaps(shown.people.map(({ removal }) => removal)) }];
+    case "delete_account":
+      return [{ row: shown.name, holds: deletionTaps(shown.deletion) }];
+  }
 }
+
+const buyTaps = ({ offers }: BuyingShown): readonly Tap[] =>
+  offers.map(({ pays }, offer) => tap(`Buy Credits for ${pays}`, { kind: "buy_tapped", offer }));
+
+const deletionTaps = ({ ready, whichIsYou }: DeletionShown): readonly Tap[] =>
+  ready
+    ? [
+        tap("the red Delete Account", { kind: "delete_account_tapped" }),
+        ...whichIsYou.flatMap(({ people }) =>
+          people.map(({ voice, isYou }) =>
+            tap(isYou ? `${voice.name}, who isn't them` : `${voice.name}, who is them`, {
+              kind: "own_voice_tapped",
+              voice,
+            }),
+          ),
+        ),
+      ]
+    : [];
+
+const buyingOn = (page: PageHeld): BuyingShown | null => accountShown(page)?.money?.buying ?? null;
+
+export const buysCredits = (page: PageHeld): boolean => buyingOn(page) !== null;
 
 function sessionTaps(on: TappedOn): readonly Tap[] {
   const { naming, covered, conversation, voicesNameable, problems, ended } = sessionShown(on.page);
@@ -295,7 +289,10 @@ const IN_MENU: Readonly<Record<MenuRow, TapsOn>> = {
   language: languageTaps,
   mic: () => [],
   invite: inviteTaps,
-  credits: buyTaps,
+  credits: ({ page }) => {
+    const buying = buyingOn(page);
+    return buying === null ? [] : buyTaps(buying);
+  },
   end: () => [tap("End for everyone", { kind: "end_confirmed" })],
   member: ({ page }) => {
     const button = membershipShown(page)?.button ?? null;

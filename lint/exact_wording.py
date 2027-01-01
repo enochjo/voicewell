@@ -6,7 +6,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import PurePath
 
-_A_PHRASE = 3
+_WORDS_IN_A_PHRASE = 3
 _A_WORD = re.compile(r"[^\W\d_][^_]*")
 _EDGES = re.compile(r"^\W+|\W+$")
 _TAG = re.compile(r"<[^>]+>")
@@ -43,8 +43,8 @@ def _words(text: str) -> list[str]:
 
 def _phrases(text: str) -> Iterator[tuple[str, ...]]:
     words = _words(text)
-    for start in range(len(words) - _A_PHRASE + 1):
-        phrase = words[start : start + _A_PHRASE]
+    for start in range(len(words) - _WORDS_IN_A_PHRASE + 1):
+        phrase = words[start : start + _WORDS_IN_A_PHRASE]
         if all(map(_A_WORD.fullmatch, phrase)):
             yield tuple(phrase)
 

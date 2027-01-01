@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { FollowedPhone } from "./followed_phone";
+import { lotsFrom } from "./lots";
 import type { FollowingHappening } from "./page/src/session/following/after";
-import { lotsFrom } from "./played_orders/lots";
 
 const ORDERS = 3000;
 const ACTS_IN_AN_ORDER = 40;

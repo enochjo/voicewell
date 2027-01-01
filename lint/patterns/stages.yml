@@ -15,7 +15,7 @@ rule:
 id: stages.of-following
 language: Tsx
 severity: error
-message: What following knows changes only in after(). Add it to PageFollowed, and a happening that changes it, so that phone_page/following.test.ts plays it in every order
+message: What following knows changes only in after(). Add it to PageFollowed, and a happening that changes it, so that phone_page/following.test.ts plays it in many orders
 files: ["phone_page/page/src/session/following/**"]
 ignores: ["**/following/following.ts"]
 rule:

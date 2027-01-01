@@ -23,7 +23,7 @@ export interface PhoneNow {
   readonly shutBeforeAnEnd: boolean;
 }
 
-export interface Moment {
+export interface JustHappened {
   readonly before: PageHeld;
   readonly happening: Happening;
   readonly phone: PhoneNow;
@@ -41,7 +41,7 @@ export interface Opening {
 }
 
 interface Watched {
-  readonly sees: (moment: Moment) => void;
+  readonly sees: (just: JustHappened) => void;
   readonly seesOpenedAgain: (pages: OpenedAgain) => void;
 }
 

@@ -1,9 +1,9 @@
+import { lotsFrom } from "../lots";
 import type { Happening } from "../page/src/core/happening";
 import { read } from "../page/src/wire/read";
 import { toPhone } from "../page/src/wire/session_messages";
 import { type DeskGiven, PlayedFrontDesk } from "./front_desk";
 import { answerTo } from "./happenings";
-import { lotsFrom } from "./lots";
 import { type Opening, PlayedPhone } from "./phone";
 import type { Possible } from "./possible";
 import { type Broken, PromisesKept } from "./promises";
@@ -51,9 +51,9 @@ function played(cast: Cast, { next, sees }: { readonly next: Next; readonly sees
   try {
     const desk = new PlayedFrontDesk(cast.desk);
     const phone = new PlayedPhone(cast, desk, {
-      sees: (moment) => {
-        sees(moment.happening);
-        keep(promises.brokenAt(moment));
+      sees: (just) => {
+        sees(just.happening);
+        keep(promises.brokenAt(just));
       },
       seesOpenedAgain: (pages) => {
         keep(promises.brokenByOpeningAgain(pages));

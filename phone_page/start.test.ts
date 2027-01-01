@@ -211,13 +211,13 @@ describe("Why a session couldn't start", () => {
     expect(startedOn(after)).toEqual(startingWith(2));
   });
 
-  test("someone removed from their only Group still reads so once their Account shows none", () => {
+  test("someone removed from their only Group is told to create one, once their Account shows none", () => {
     const refused = startAnswered(hostStarting().page, { kind: "not_a_member" }).page;
     const after = pageAfter(refused, answered(seeAccount, samsAccount({ groups: [] }))).page;
 
     expect(startShown(after)).toMatchObject({
       group: { opens: "new_group" },
-      problem: expect.stringContaining("Member"),
+      problem: expect.stringMatching(/Member.*Create/),
       button: { ready: false },
     });
   });
