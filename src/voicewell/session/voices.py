@@ -47,6 +47,9 @@ class _Turn:
     def named(self) -> bool:
         return self.stands == "named"
 
+    def sounds_like(self, other: "_Turn") -> bool:
+        return self.seconds == other.seconds and np.array_equal(self.direction, other.direction)
+
 
 @dataclass(frozen=True)
 class _Sound:
@@ -104,6 +107,8 @@ class Voices:
             direction(np.array(voiceprint)), max(seconds, _LEAST_SECONDS), "settled" if settled else "live", None
         )
         before = self._turns.get(turn)
+        if before is not None and before.counts == settled and before.sounds_like(now):
+            return
         if before is None or not before.counts:
             self._turns[turn] = now
         elif settled:

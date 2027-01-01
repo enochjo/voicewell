@@ -27,6 +27,12 @@ class Chosen:
     def may_end_a_turn(self) -> bool:
         return self.read_with is None or finished(self.words) == self.words
 
+    def written_as(self, words: str, *, read_with: PhraseId) -> "Chosen":
+        was_read_later = self.read_with is not None and self.read_with >= read_with
+        if was_read_later or letters(words) != letters(self.words):
+            return self
+        return replace(self, words=words, read_with=read_with)
+
 
 @dataclass(frozen=True)
 class Phrase:
@@ -35,12 +41,6 @@ class Phrase:
     hearings: Sequence[HeardAs]
     misfits: Misfits
     chosen: Chosen
-
-    def written_as(self, words: str, *, read_with: PhraseId) -> "Phrase":
-        was_read_later = self.chosen.read_with is not None and self.chosen.read_with >= read_with
-        if was_read_later or letters(words) != letters(self.chosen.words):
-            return self
-        return replace(self, chosen=replace(self.chosen, words=words, read_with=read_with))
 
     def said_by(self, words: str) -> datetime:
         share = len(words) / len(self.chosen.words)

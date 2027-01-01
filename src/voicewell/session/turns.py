@@ -1,4 +1,5 @@
 from collections.abc import Callable, Container, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cached_property, partial
@@ -6,19 +7,17 @@ from functools import cached_property, partial
 import numpy as np
 
 from voicewell.session.asks import Asks
-from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SettledPhrase
+from voicewell.session.hearing import LivePhrase, PhraseGone, SettledPhrase
 from voicewell.session.ids import PhraseId, TurnId, VoiceNumber
 from voicewell.session.listener import HeardAs
 from voicewell.session.phrases import Chosen, Phrase, as_heard, fittest_first, heard_in, is_sure, or_perhaps
+from voicewell.session.phrases_in_turns import PhrasesInTurns
 from voicewell.session.spoken_language import (
     Misfits,
-    are_in_other_languages,
     likeliest_language,
-    misfits_of,
     together,
 )
 from voicewell.session.spoken_words import letters, shared_out
-from voicewell.session.turn_ends import End, ends_with_a_pause, longest_it_may_be
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
 from voicewell.shared.languages import SpokenLanguage
@@ -77,14 +76,9 @@ class TurnNow:
 
 
 @dataclass(frozen=True)
-class _Live:
-    turn: TurnId
-    heard: LivePhrase
-
-
-@dataclass(frozen=True)
 class _Choice:
     phrase: SettledPhrase
+    language: SpokenLanguage
     hearings: Sequence[HeardAs]
     earlier: Mapping[PhraseId, str]
 
@@ -101,11 +95,8 @@ class Turns:
         self._asks = asks
         self._voices = voices
         self._tell = tell
-        self._phrases: dict[PhraseId, _Live | Phrase] = {}
-        self._gone: dict[PhraseId, CarriesOn | None] = {}
+        self._phrases = PhrasesInTurns()
         self._choosing: dict[PhraseId, _Choosing] = {}
-        self._begun: dict[tuple[PhraseId, str], TurnId] = {}
-        self._ended_within: dict[TurnId, Phrase] = {}
         self._turns: dict[TurnId, TurnNow] = {}
 
     def now(self, turn: TurnId) -> TurnNow | None:
@@ -122,105 +113,39 @@ class Turns:
 
     def heard(self, what: LivePhrase | SettledPhrase | PhraseGone) -> None:
         match what:
-            case PhraseGone(phrase, carried_on):
-                self._goes(phrase, carried_on)
+            case PhraseGone():
+                self._follow(self._phrases.goes(what))
             case LivePhrase():
-                self._is_being_said(what)
+                self._follow(self._phrases.is_said(what))
             case SettledPhrase():
                 self._settles(what)
 
-    def _goes(self, phrase: PhraseId, carried_on: CarriesOn | None) -> None:
-        self._gone[phrase] = carried_on
-        self._choose_no_more(phrase)
-        if (was := self._phrases.pop(phrase, None)) is not None:
-            self._sounds_like(was.turn)
-            self._look_again(was.turn)
+    def _follow(self, changed: AbstractSet[TurnId]) -> None:
+        for phrase, choosing in list(self._choosing.items()):
+            if self._still_open(choosing.choice) is None:
+                self._choose_no_more(phrase)
+        self._hear_who_says(changed)
+        for turn in sorted(changed):
+            self._look_again(turn)
 
-    def _is_being_said(self, what: LivePhrase) -> None:
-        self._gone.pop(what.id, None)
-        self._put_live(what.id, _Live(self._turn_of(what), what))
-
-    def _put_live(self, phrase: PhraseId, live: _Live) -> None:
-        if not self._settled_in(live.turn):
-            self._voices.heard(live.turn, live.heard.heard.voiceprint, live.heard.seconds_alone, settled=False)
-        was = self._phrases.get(phrase)
-        self._phrases[phrase] = live
-        self._look_again(live.turn)
-        if was is not None and was.turn != live.turn:
-            self._look_again(was.turn)
-
-    def _sounds_like(self, turn: TurnId, *newest: SettledPhrase) -> None:
-        if phrases := [*(said.heard for said in self._settled_in(turn)), *newest]:
-            seconds = np.array([phrase.seconds_alone for phrase in phrases])
-            sound = direction(seconds @ np.array([phrase.heard.voiceprint for phrase in phrases]))
-            self._voices.heard(turn, tuple(sound.tolist()), float(seconds.sum()), settled=True)
-
-    def _settled_in(self, turn: TurnId) -> Sequence[Phrase]:
-        everywhere = (*self._phrases.values(), *self._ended_within.values())
-        settled = [said for said in everywhere if isinstance(said, Phrase) and said.turn == turn]
-        return sorted(settled, key=lambda said: said.heard.id)
-
-    def _turn_of(self, what: LivePhrase | SettledPhrase) -> TurnId:
-        carries_on = self._carried_on_by(what)
-        last = None if carries_on is None else self._phrases.get(carries_on.after)
-        if carries_on is None or last is None:
-            already = self._phrases.get(what.id)
-            return self._begun_by(what.id, after="") if already is None else already.turn
-        if isinstance(last, _Live) or last.chosen.may_change:
-            return last.turn
-        if (end := self._end_of(last, carries_on.pause, then=what.id)) is None:
-            return last.turn
-        return self._ends(last.turn, end, then=what.id)
-
-    def _carried_on_by(self, what: LivePhrase | SettledPhrase) -> CarriesOn | None:
-        carries_on = what.carries_on
-        while carries_on is not None and carries_on.after in self._gone:
-            carries_on = self._gone[carries_on.after]
-        return carries_on
-
-    def _begun_by(self, phrase: PhraseId, *, after: str) -> TurnId:
-        return self._begun.setdefault((phrase, after), TurnId(len(self._begun) + 1))
-
-    def _end_of(self, last: Phrase, pause: float, *, then: PhraseId) -> End | None:
-        so_far = [said for said in self._settled_in(last.turn) if said.heard.id <= last.heard.id]
-        after_the_last = End(last.heard.id, last.chosen.words)
-        end = after_the_last if ends_with_a_pause(so_far, pause=pause) else longest_it_may_be(so_far)
-        if end is None or last.turn == max(self._turns):
-            return end
-        already = self._phrases.get(then)
-        return after_the_last if already is None or already.turn != last.turn else None
-
-    def _ends(self, turn: TurnId, end: End, *, then: PhraseId) -> TurnId:
-        parted = self._phrases[end.phrase]
-        assert isinstance(parted, Phrase), "a Turn ends in words that have settled"
-        moved = [phrase for phrase, said in self._phrases.items() if said.turn == turn and phrase > end.phrase]
-        if end.words == parted.chosen.words:
-            goes_on_in = self._begun_by(min([then, *moved]), after="")
-            if not moved:
-                return goes_on_in
-        else:
-            goes_on_in = self._begun_by(end.phrase, after=end.words)
-            self._choose_no_more(end.phrase)
-            parts = parted.parted_after(end.words, goes_on_in=goes_on_in)
-            self._ended_within[turn], self._phrases[end.phrase] = parts
-        for phrase in moved:
-            self._phrases[phrase] = replace(self._phrases[phrase], turn=goes_on_in)
-        for each in (turn, goes_on_in):
-            self._sounds_like(each)
-            self._look_again(each)
-        return goes_on_in
+    def _hear_who_says(self, changed: AbstractSet[TurnId]) -> None:
+        for turn in sorted(changed):
+            if settled := [said.heard for said in self._phrases.settled_in(turn)]:
+                seconds = np.array([phrase.seconds_alone for phrase in settled])
+                sound = direction(seconds @ np.array([phrase.heard.voiceprint for phrase in settled]))
+                self._voices.heard(turn, tuple(sound.tolist()), float(seconds.sum()), settled=True)
+            elif live := self._phrases.live_in(turn):
+                self._voices.heard(turn, live[-1].heard.voiceprint, live[-1].seconds_alone, settled=False)
+            else:
+                self._voices.gone(turn)
 
     def _look_again(self, turn: TurnId) -> None:
-        settled = self._settled_in(turn)
-        live = [said.heard for said in self._phrases.values() if isinstance(said, _Live) and said.turn == turn]
-        if not settled and not live:
+        settled, live = self._phrases.settled_in(turn), self._phrases.live_in(turn)
+        if settled or live:
+            being_said = " ".join(each.heard.words for each in live)
+            self._turns[turn] = TurnNow(self._as_one(turn, settled) if settled else None, being_said)
+        else:
             self._turns.pop(turn, None)
-            self._voices.gone(turn)
-            self._tell(turn)
-            return
-        self._turns[turn] = TurnNow(
-            self._as_one(turn, settled) if settled else None, " ".join(each.heard.words for each in live)
-        )
         self._tell(turn)
 
     def _as_one(self, turn: TurnId, phrases: Sequence[Phrase]) -> Settled:
@@ -244,34 +169,27 @@ class Turns:
         )
 
     def _settles(self, what: SettledPhrase) -> None:
-        self._gone.pop(what.id, None)
-        hearings = fittest_first(what.heard.hearings)
-        misfits, turn = misfits_of(hearings), self._turn_of(what)
-        was = self._phrases.get(what.id)
-        so_far = self._settled_in(turn)
-        if so_far and are_in_other_languages(misfits, together([said.misfits for said in so_far])):
-            turn, so_far = self._begun_by(what.id, after=""), []
-        self._sounds_like(turn, what)
+        changed = self._phrases.settles(what, may_change=self._asks.writer is not None)
+        self._hear_who_says(changed)
+        said = self._phrases.settled(what.id)
+        assert said is not None, "it has just settled"
+        turn, in_turn = said.turn, self._phrases.settled_in(said.turn)
         language = likeliest_language(
-            together([*(said.misfits for said in so_far), misfits]),
+            together([each.misfits for each in in_turn]),
             habits=self._habits_of(self._voices.who_said(turn), leaving_out=turn),
         )
-        for said in so_far:
-            if said.chosen.language != language:
-                self._choose_no_more(said.heard.id)
-                chosen = as_heard(heard_in(language, said.hearings), language=language, may_change=False)
-                self._phrases[said.heard.id] = replace(said, chosen=chosen)
-        may_change = self._asks.writer is not None
-        chosen = as_heard(heard_in(language, hearings), language=language, may_change=may_change)
-        self._phrases[what.id] = Phrase(turn, what, hearings, misfits, chosen)
-        self._look_again(turn)
-        if was is not None and was.turn != turn:
-            self._look_again(was.turn)
-        self._place_what_follows(what.id)
-        earlier = {said.heard.id: said.chosen.words for said in self._settled_in(turn) if said.heard.id < what.id}
-        self._ask_what_was_said(_Choice(what, heard_in(language, hearings), earlier), turn=turn, language=language)
+        for each in in_turn:
+            if each.chosen.language != language:
+                may_change = each is said and said.chosen.may_change
+                chosen = as_heard(heard_in(language, each.hearings), language=language, may_change=may_change)
+                changed |= self._phrases.is_reworded(each.heard.id, chosen)
+        self._follow(changed)
+        earlier = {
+            each.heard.id: each.chosen.words for each in self._phrases.settled_in(turn) if each.heard.id < what.id
+        }
+        self._ask_what_was_said(_Choice(what, language, heard_in(language, said.hearings), earlier), turn=turn)
 
-    def _ask_what_was_said(self, choice: _Choice, *, turn: TurnId, language: SpokenLanguage) -> None:
+    def _ask_what_was_said(self, choice: _Choice, *, turn: TurnId) -> None:
         writer = self._asks.writer
         if writer is None:
             return
@@ -282,7 +200,7 @@ class Turns:
             if (choosing := self._choosing.get(phrase)) is not None and choosing.is_late:
                 self._choose_no_more(phrase)
         withdraw = writer.readings(
-            ToRead(language, self._voices.who_said(turn), best_last, self._before(turn)),
+            ToRead(choice.language, self._voices.who_said(turn), best_last, self._before(turn)),
             partial(self._suggested, choice),
             if_late=partial(self._left_as_heard, choice),
         )
@@ -305,27 +223,13 @@ class Turns:
         said = self._still_open(choice)
         if said is not None:
             self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=True)
-            self._now_chosen(choice, said, replace(said.chosen, may_change=False))
+            self._follow(self._phrases.is_decided(choice.phrase.id, replace(said.chosen, may_change=False)))
 
     def _still_open(self, choice: _Choice) -> Phrase | None:
-        said, choosing = self._phrases.get(choice.phrase.id), self._choosing.get(choice.phrase.id)
+        said, choosing = self._phrases.settled(choice.phrase.id), self._choosing.get(choice.phrase.id)
         is_open = choosing is not None and choosing.choice is choice
-        return said if is_open and isinstance(said, Phrase) else None
-
-    def _now_chosen(self, choice: _Choice, said: Phrase, chosen: Chosen) -> None:
-        self._phrases[choice.phrase.id] = replace(said, chosen=chosen)
-        self._look_again(said.turn)
-        self._place_what_follows(choice.phrase.id)
-
-    def _place_what_follows(self, phrase: PhraseId) -> None:
-        for other, said in list(self._phrases.items()):
-            carries_on = self._carried_on_by(said.heard)
-            if carries_on is None or carries_on.after != phrase:
-                continue
-            now = self._turn_of(said.heard)
-            if isinstance(said, _Live) and now != said.turn:
-                self._put_live(other, replace(said, turn=now))
-                self._place_what_follows(other)
+        is_as_asked = said is not None and said.heard is choice.phrase and said.chosen.language == choice.language
+        return said if is_open and is_as_asked else None
 
     def _suggested(self, choice: _Choice, readings: tuple[str, ...] | None) -> None:
         said = self._still_open(choice)
@@ -337,9 +241,9 @@ class Turns:
         self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=False)
         if newest:
             then = partial(self._decided, choice, shared)
-            self._asks.judged(choice.phrase.heard, newest, language=said.chosen.language, then=then)
+            self._asks.judged(choice.phrase.heard, newest, language=choice.language, then=then)
         elif readings == ():
-            self._goes(choice.phrase.id, choice.phrase.carries_on)
+            self._follow(self._phrases.goes(PhraseGone(choice.phrase.id, choice.phrase.carries_on)))
         else:
             self._decided(choice, (), None)
 
@@ -362,15 +266,17 @@ class Turns:
         )
         del self._choosing[choice.phrase.id]
         written = next((words for words in shared if words[-1] == best.words), ())
-        self._write_alike(choice, written)
-        self._now_chosen(choice, said, chosen)
+        self._follow(
+            self._write_alike(choice, written, turn=said.turn) | self._phrases.is_decided(choice.phrase.id, chosen)
+        )
 
-    def _write_alike(self, choice: _Choice, written: Sequence[str]) -> None:
-        turn = self._phrases[choice.phrase.id].turn
+    def _write_alike(self, choice: _Choice, written: Sequence[str], *, turn: TurnId) -> AbstractSet[TurnId]:
+        changed: AbstractSet[TurnId] = frozenset()
         for phrase, words in zip(choice.earlier, written, strict=False):
-            said = self._phrases.get(phrase)
-            if isinstance(said, Phrase) and said.turn == turn:
-                self._phrases[phrase] = said.written_as(words, read_with=choice.phrase.id)
+            said = self._phrases.settled(phrase)
+            if said is not None and said.turn == turn:
+                changed |= self._phrases.is_reworded(phrase, said.chosen.written_as(words, read_with=choice.phrase.id))
+        return changed
 
     def _before(self, turn: TurnId) -> tuple[Said, ...]:
         before = sorted(
