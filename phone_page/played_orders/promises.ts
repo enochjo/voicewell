@@ -152,13 +152,8 @@ function savesNames(): (just: JustHappened) => string | null {
   };
 }
 
-function opensCheckouts(): (just: JustHappened) => string | null {
-  let isSignedIn = true;
-  return ({ happening, phone: { page, checkoutIsBlank } }) => {
-    isSignedIn = (isSignedIn || happening.kind === "buy_tapped") && accountShown(page) !== null;
-    return isSignedIn && isAnswerTo(happening, "buy") && checkoutIsBlank ? "a blank one" : null;
-  };
-}
+const fillsCheckouts = ({ happening, phone: { checkoutIsBlank } }: JustHappened): string | null =>
+  isAnswerTo(happening, "buy") && checkoutIsBlank ? "a blank one" : null;
 
 const amountOf = (of: Removable | undefined): string | null => (of?.kind === "refund" ? of.amount : null);
 
@@ -256,7 +251,7 @@ export class PromisesKept {
     "The mic is open only in a session, while its Menu says so": micIsAsShown,
     "They read the language the page shows": readsInTheirLanguage,
     "They read all that is said": readsAllThatIsSaid,
-    "A tab opened to buy Credits never stays blank while they stay signed in": opensCheckouts(),
+    "A tab opened to buy Credits never stays blank": fillsCheckouts,
     "A refund is asked for only by a second tap on the amount the first one named": confirmsRefunds(),
     "No refund is asked for while another is waited for": refundsOneByOne(),
   };

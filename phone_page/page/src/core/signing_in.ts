@@ -3,6 +3,7 @@ import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./a
 import {
   type AnsweredTo,
   ASKED_AGAIN_AFTER_SECONDS,
+  type Asked,
   answerIn,
   asking,
   askingLater,
@@ -101,7 +102,7 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
   front_desk_answered: (signIn, answered) => {
     const { asked, text } = answered;
     if (("sign_in" in asked ? asked.sign_in : null) !== markHeld(signIn)) {
-      return unchanged(signIn);
+      return { signIn, effects: closingCheckoutOf(asked) };
     }
     const answer = answerIn(asked.kind, text);
     if (answer?.kind === "signed_out") {
@@ -116,7 +117,7 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
           group: signIn.group,
           speechModels: signIn.speechModels,
         },
-        effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
+        effects: [keeping({ signIn: null }), ...closingCheckoutOf(asked)],
       };
     }
     return onAnswer({ handlers: ANSWERS, handled: ["signed_out"] }, signIn, answered) ?? unchanged(signIn);
@@ -149,6 +150,8 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
     return { signIn: again.signIn, effects: [keeping({ signIn: null }), signingOut, ...again.effects] };
   },
 };
+
+const closingCheckoutOf = ({ kind }: Asked): readonly Effect[] => (kind === "buy" ? [{ kind: "close_checkout" }] : []);
 
 function signInWay({ signs_in: way }: SignedOut): SignInWay {
   switch (way.kind) {
