@@ -32,6 +32,7 @@ import {
   inSeoul,
   inviteOn,
   linesOn,
+  NEXT_HOST_KEY,
   progressed,
   putRight,
   readyToRecord,
@@ -304,6 +305,13 @@ describe("Ending a session", () => {
     expect(endOn(kept.page, false).receipt).toMatchObject({ stage: "preparing" });
     const ranOut = receiptCame(over.page, { ...aReceipt, out_of_credits: true }).page;
     expect(endOn(ranOut).receipt).toMatchObject({ stage: "come", says: something, came: {} });
+  });
+
+  test("a Receipt that comes late for an earlier session isn't shown for the one that has just ended", () => {
+    const { page } = hostsEnded();
+    const earlier = { ...seeReceipt, host_key: NEXT_HOST_KEY };
+
+    expect(pageAfter(page, answered(earlier, aReceipt))).toEqual({ page, effects: [] });
   });
 
   test("Done goes to Start, which waits until the last session is known to be over", () => {

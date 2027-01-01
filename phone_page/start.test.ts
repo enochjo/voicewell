@@ -257,7 +257,7 @@ describe("Signing in", () => {
 });
 
 describe("Signing out", () => {
-  test("signing out takes effect at once, whatever the Front desk answers", () => {
+  test("signing out takes effect at once, before the Front desk answers", () => {
     const signOut = { kind: "sign_out", sign_in: SAMS_SIGN_IN } as const;
     const out = pageAfter(samsPage(), { kind: "sign_out_tapped" });
     const signedOutPage = pageAfter(out.page, answered(seeNobodys, signedOut)).page;
@@ -269,11 +269,6 @@ describe("Signing out", () => {
       { kind: "later" },
     ]);
     expect(startShown(signedOutPage).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
-    for (const page of [out.page, signedOutPage]) {
-      for (const late of [answered(signOut, null), answered(seeAccount, samsAccount())]) {
-        expect(pageAfter(page, late)).toEqual({ page, effects: [] });
-      }
-    }
   });
 
   test("a page signed out on another phone offers to sign in again, wherever it finds out", () => {

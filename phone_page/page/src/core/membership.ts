@@ -1,9 +1,10 @@
-import { type AnswerHandlers, type AnswerTo, asking, UNREACHED } from "./front_desk";
+import type { AnswerHandlers } from "./answers_wanted";
+import { type AnswerTo, asking, UNREACHED } from "./front_desk";
 import type { MembershipHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import type { Membership, Place } from "./place";
 import type { GoogleButtonShown, SignInState } from "./sign_in";
-import { type Handlers, type Step, unchanged } from "./step";
+import { assertShowing, type Handlers, type Step } from "./step";
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
   become_member_tapped: (place, _, signIn) => {
@@ -18,11 +19,17 @@ export const membershipHandlers: Handlers<MembershipHappening> = {
 };
 
 export const membershipAnswers: AnswerHandlers<"become_a_member", Place, Step> = {
-  become_a_member: (place, answer) =>
-    place.kind === "in_session" && place.membership?.kind === "asking"
-      ? { place: { ...place, membership: afterAsked(answer) }, effects: [] }
-      : unchanged(place),
+  become_a_member: (place, answer) => {
+    assertShowing(place, "in_session");
+    return { place: { ...place, membership: afterAsked(answer) }, effects: [] };
+  },
 };
+
+export function membershipUnasked(place: Place): Place {
+  return place.kind === "in_session" && place.membership !== null
+    ? { ...place, membership: { kind: "offered" } }
+    : place;
+}
 
 function afterAsked(answer: AnswerTo<"become_a_member"> | null): Membership {
   switch (answer?.kind) {

@@ -1,9 +1,9 @@
 import { type ByKind, read } from "../wire/read";
 import { type ToPhone, toPhone } from "../wire/session_messages";
 import { askedAgain } from "./account_asks";
+import { judged, onAnswer } from "./answers_wanted";
 import { conversationHandlers, conversationTold } from "./conversation";
 import { endingAnswers, endingHandlers, sessionEnded } from "./ending";
-import { onAnswer } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
 import { type PageHeld, pageIn, sealed, type WholePage } from "./held";
 import { hostLinkIn, invitationHandlers } from "./invitation";
@@ -15,7 +15,7 @@ import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
 import type { Place } from "./place";
 import type { SignInState } from "./sign_in";
-import { checking, signInHandlers } from "./signing_in";
+import { checking, signInAnswered, signInHandlers } from "./signing_in";
 import { askingForSpeechModels } from "./speech_models";
 import { signInChangedOn, startAnswers, startHandlers } from "./start";
 import { assertShowing, type Effect, type Handlers, type SignInStep, type Step, unchanged } from "./step";
@@ -44,16 +44,36 @@ export function pageOpened({ address, languages, kept: text }: PageOpening): Pag
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {
   const whole = pageIn(page);
   const { place, signIn } = whole;
-  const placed = isOf(PLACE_HANDLERS, happening) ? placeAfter(happening.kind, whole, happening) : unchanged(place);
-  const signed = isOf(signInHandlers, happening)
-    ? signInAfter(happening.kind, signIn, happening)
-    : { signIn, effects: [] };
+  if (happening.kind !== "front_desk_answered") {
+    return bothAfter(whole, {
+      placed: isOf(PLACE_HANDLERS, happening) ? placeAfter(happening.kind, whole, happening) : unchanged(place),
+      signed: isOf(signInHandlers, happening)
+        ? signInAfter(happening.kind, signIn, happening)
+        : { signIn, effects: [] },
+    });
+  }
+  const judgment = judged(whole, happening);
+  switch (judgment.kind) {
+    case "done_instead":
+      return { page, effects: judgment.effects };
+    case "wanted":
+      return bothAfter(whole, {
+        placed: onAnswer({ handlers: PLACE_ANSWERS, handled: [] }, place, judgment.answered) ?? unchanged(place),
+        signed: signInAnswered(signIn, judgment.answered),
+      });
+  }
+}
+
+function bothAfter(
+  { place, signIn }: WholePage,
+  { placed, signed }: { readonly placed: Step; readonly signed: SignInStep },
+): PageStep {
   const told = asksAgain({ was: place, now: placed.place })
     ? askedAgain(signed.signIn)
     : { signIn: signed.signIn, effects: [] };
   const priced =
     told.signIn.kind === "signed_in" && isOnModels(placed.place) && !isOnModels(place)
-      ? [askingForSpeechModels(told.signIn, 0)]
+      ? [askingForSpeechModels(told.signIn)]
       : [];
   return {
     page: sealed({ place: signInChangedOn(placed.place, { was: signIn, now: told.signIn }), signIn: told.signIn }),
@@ -131,8 +151,6 @@ const PLACE_HANDLERS: Handlers<PlaceHappening> = {
     const message = read(text, toPhone);
     return message === null ? unchanged(place) : afterTold(place, message);
   },
-  front_desk_answered: (place, answered) =>
-    onAnswer({ handlers: PLACE_ANSWERS, handled: [] }, place, answered) ?? unchanged(place),
 };
 
 function afterTold(place: Place, message: ToPhone): Step {

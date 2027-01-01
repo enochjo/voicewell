@@ -107,6 +107,36 @@ const makingAGroup: Cast = {
   ],
   orders: 200,
 };
+const SIGNING_IN_AGAIN = ["see account: they are signed out", "they tap Google's button", "sign in: signed in"];
+const namingAGroupAfterSigningInAgain: Cast = {
+  ...host,
+  who: "Someone naming a Group, whose ask before they signed in again is still unanswered",
+  begins: [
+    "see account: shown",
+    "they tap the Group",
+    "they tap Create Group",
+    "they tap Create, named “Choir”",
+    "the answer is slow to come to: make group, name Choir",
+    "they tap the Account",
+    "they tap Sign out",
+    ...SIGNING_IN_AGAIN,
+    "they tap the Group",
+  ],
+  orders: 200,
+};
+const guestSignedInAgain: Cast = {
+  ...guestWithAccount,
+  who: "A Guest whose ask to be a Member, before they signed in again, is still unanswered",
+  begins: [
+    ...guestWithAccount.begins,
+    "they tap Become a Member",
+    "the answer is slow to come to: become a member",
+    "their sign-in runs out",
+    "they come back to the page",
+    ...SIGNING_IN_AGAIN,
+  ],
+  orders: 200,
+};
 const guestOfOwnMachine: Cast = {
   ...guest,
   who: "A Guest of someone's own machine, in a session",
@@ -134,6 +164,8 @@ export const CASTS = [
   makingAGroup,
   guest,
   guestWithAccount,
+  namingAGroupAfterSigningInAgain,
+  guestSignedInAgain,
   hostOfOwnMachine,
   guestOfOwnMachine,
 ];

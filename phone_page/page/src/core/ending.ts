@@ -1,5 +1,6 @@
 import type { Receipt } from "../wire/front_desk_asks";
-import { type AnswerHandlers, ASKED_AGAIN_AFTER_SECONDS, asking, askingLater } from "./front_desk";
+import type { AnswerHandlers } from "./answers_wanted";
+import { asking, askingLater, askingToEnd } from "./front_desk";
 import type { EndingHappening } from "./happening";
 import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
@@ -7,7 +8,7 @@ import { micWanted } from "./mic";
 import type { Hosted, Place, PlaceOf } from "./place";
 import { hostKeyOf } from "./place";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
-import { askingToEnd, atStart, cancelling, ENDED_LINE } from "./start";
+import { atStart, cancelling, ENDED_LINE } from "./start";
 import { assertShowing, type Effect, type Handlers, type Step, unchanged } from "./step";
 
 export const endingHandlers: Handlers<EndingHappening> = {
@@ -40,16 +41,15 @@ export const endingHandlers: Handlers<EndingHappening> = {
 export const endingAnswers: AnswerHandlers<"see_receipt", Place, Step> = {
   see_receipt: (place, answer, { asked }) => {
     if (place.kind !== "session_ended" || place.was.kind !== "hosted") {
-      return unchanged(place);
+      throw new Error(`The page got a Receipt for the session its Host ended while showing ${place.kind}`);
     }
-    if (answer?.kind === "receipt") {
-      return {
-        place: { ...place, was: { ...place.was, receipt: answer } },
-        effects: [forgetting(asked.host_key)],
-      };
+    if (answer.kind === "no_receipt_yet") {
+      return { place, effects: [askingLater(asked, RECEIPT_ASKED_AGAIN_AFTER_SECONDS)] };
     }
-    const after = answer === null ? ASKED_AGAIN_AFTER_SECONDS : RECEIPT_ASKED_AGAIN_AFTER_SECONDS;
-    return { place, effects: [askingLater(asked, after)] };
+    return {
+      place: { ...place, was: { ...place.was, receipt: answer } },
+      effects: [forgetting(asked.host_key)],
+    };
   },
 };
 

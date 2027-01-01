@@ -45,7 +45,7 @@ export function accountTold(
     },
     effects: [
       keeping({ signIn: answer.sign_in }),
-      ...(before === null ? [askingForSpeechModels(answer, 0)] : []),
+      ...(before === null ? [askingForSpeechModels(answer)] : []),
       ...(isOvertaken ? [askingAccount(answer.sign_in)] : []),
     ],
   };

@@ -7,13 +7,12 @@ import type { ModelKind, Removable } from "./sign_in";
 
 export type Connection = "text" | "audio";
 
-export type Happening = PlaceHappening | SignInHappening;
+export type Happening = Answered | PlaceHappening | SignInHappening;
 
 export type Happened = (happening: Happening) => void;
 
 export type PlaceHappening =
   | ToldHappening
-  | Answered
   | LanguageHappening
   | StartHappening
   | JoiningHappening
@@ -90,7 +89,6 @@ export interface MembershipHappening {
 }
 
 export type SignInHappening =
-  | Answered
   | { readonly kind: "sign_in_unanswered" }
   | { readonly kind: "google_button_failed" }
   | { readonly kind: "google_again_tapped" }

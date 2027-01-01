@@ -1,4 +1,5 @@
 import { asks } from "../wire/front_desk_asks";
+import type { HostKey } from "../wire/keys";
 import { type OneIn, type OneOf, read } from "../wire/read";
 
 export type AskName = keyof typeof asks;
@@ -27,7 +28,7 @@ export interface AnsweredTo<Name extends AskName = AskName> {
   readonly at: number;
 }
 
-export interface Answered extends AnsweredTo {
+export interface Answered<Name extends AskName = AskName> extends AnsweredTo<Name> {
   readonly kind: "front_desk_answered";
   readonly text: string | null;
 }
@@ -38,44 +39,12 @@ export function askingLater(asked: Asked, after: number): AskEffect {
   return { kind: "ask_front_desk", asked, after };
 }
 
-export type AnswerHandlers<Name extends AskName, Held, Takes, Handled = never> = {
-  readonly [Each in Name]: (held: Held, answer: Exclude<AnswerTo<Each>, Handled> | null, to: AnsweredTo<Each>) => Takes;
-};
-
-interface Answering<Name extends AskName, Held, Takes, Handled extends AnswerTo<AskName>> {
-  readonly handlers: AnswerHandlers<Name, Held, Takes, Handled>;
-  readonly handled: readonly Handled["kind"][];
+export function askingToEnd(hostKey: HostKey): AskEffect {
+  return asking({ kind: "end_or_cancel", host_key: hostKey });
 }
 
 export function answerIn<Name extends AskName>(name: Name, text: string | null): AnswerTo<Name> | null {
   return text === null ? null : read(text, readAs[name].answers);
-}
-
-export function onAnswer<Name extends AskName, Held, Takes, Handled extends AnswerTo<AskName>>(
-  { handlers, handled }: Answering<Name, Held, Takes, Handled>,
-  held: Held,
-  { asked, text, askedAt, at }: Answered,
-): Takes | null {
-  if (!isAskedOf(handlers, asked)) {
-    return null;
-  }
-  const name: Name = asked.kind;
-  const answer = answerIn(name, text);
-  return answer === null || isLeft(answer, handled) ? handlers[name](held, answer, { asked, askedAt, at }) : null;
-}
-
-function isAskedOf<Name extends AskName>(
-  handlers: Readonly<Record<Name, unknown>>,
-  asked: Asked,
-): asked is Asked<Name> {
-  return asked.kind in handlers;
-}
-
-function isLeft<Answer extends AnswerTo<AskName>, Handled extends AnswerTo<AskName>>(
-  answer: Answer,
-  handled: readonly Handled["kind"][],
-): answer is Exclude<Answer, Handled> {
-  return !handled.includes(answer.kind);
 }
 
 export const ASKED_AGAIN_AFTER_SECONDS = 2;

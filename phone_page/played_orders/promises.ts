@@ -1,4 +1,5 @@
 import { accountShown } from "../page/src/core/account";
+import type { Answered } from "../page/src/core/front_desk";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
 import { pageShown } from "../page/src/core/joining";
@@ -9,11 +10,14 @@ import { sessionShown } from "../page/src/core/session";
 import type { Removable } from "../page/src/core/sign_in";
 import { speechModelsShown } from "../page/src/core/speech_models";
 import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/src/core/start";
+import type { Effect } from "../page/src/core/step";
+import type { SignInMark } from "../page/src/wire/front_desk_asks";
 import type { TurnId } from "../page/src/wire/session_messages";
 import type { PlayedFrontDesk } from "./front_desk";
 import { answerTo, isAnswerTo, isTheirs, type OpensOrShuts, opensOrShuts } from "./happenings";
 import type { JustHappened, OpenedAgain, PhoneNow } from "./phone";
 import { keepsRefusals } from "./refusals";
+import { seenOn } from "./seen";
 import type { SessionsHosted } from "./sessions_hosted";
 import { accountRowsOn, buysCredits, isAtStart, languageShownOn, removalsOn } from "./taps";
 import { waitsFor } from "./waits";
@@ -191,22 +195,39 @@ function countsEachTap({ before, happening, effects, phone: { page } }: JustHapp
   const isBlankName = happening.kind === "group_named" && happening.name.trim() === "";
   const isButton = isTheirs(happening) && happening.kind !== "elsewhere_tapped" && !isBlankName;
   const isPromised = (isAtStart(before) && isButton) || happening.kind === "mic_tapped";
-  return !isPromised || effects.length > 0 || seenOn(before) !== seenOn(page)
+  return !isPromised || effects.length > 0 || (isAtStart(before) && seenOn(before) !== seenOn(page))
     ? null
     : `nothing happened, on ${happening.kind}`;
 }
 
-const seenOn = (page: PageHeld): string | null =>
-  isAtStart(page)
-    ? JSON.stringify([
-        startShown(page),
-        openShown(page),
-        newGroupShown(page),
-        speechModelsShown(page),
-        accountShown(page),
-        removalsOn(page),
-      ])
-    : null;
+const askedByMark = ({ asked }: Answered): SignInMark | null =>
+  "sign_in" in asked && asked.kind !== "start_session" ? asked.sign_in : null;
+
+const signInKept = (effect: Effect) =>
+  effect.kind === "keep" && effect.change.signIn !== undefined ? [effect.change.signIn] : [];
+
+const AROUND_A_CHANGE = 40;
+
+function changeOf({ was, now }: { readonly was: string; readonly now: string }): string | null {
+  const at = [...was].findIndex((each, place) => each !== now[place]);
+  const around = (seen: string) => seen.slice(Math.max(0, at - AROUND_A_CHANGE), at + AROUND_A_CHANGE);
+  return was === now ? null : `${around(was)} gave way to ${around(now)}`;
+}
+
+function keepsSignInsApart(): (just: JustHappened) => string | null {
+  let held: SignInMark | null = null;
+  const left = new Set<SignInMark | null>();
+  return ({ before, happening, effects, phone: { page } }) => {
+    const mark = happening.kind === "front_desk_answered" ? askedByMark(happening) : null;
+    const isLate = mark !== null && left.has(mark);
+    for (const kept of effects.flatMap(signInKept)) {
+      left.add(held);
+      left.delete(kept);
+      held = kept;
+    }
+    return isLate ? changeOf({ was: seenOn(before), now: seenOn(page) }) : null;
+  };
+}
 
 function neverGoesBack(desk: PlayedFrontDesk): (just: JustHappened) => string | null {
   const timesToldOn = (page: PageHeld) => desk.timesToldBy(accountShown(page)?.money?.credits ?? "");
@@ -227,11 +248,11 @@ function keepsGroupsMade(): (just: JustHappened) => string | null {
       return null;
     }
     const answer = answerTo(happening);
-    if (answer?.kind === "group_made") {
+    const [was, now] = [groupChosenOn(before), groupChosenOn(page)];
+    if (answer?.kind === "group_made" && was !== now) {
       made = { name: answer.group.name, at: happening.at };
     }
-    const now = groupChosenOn(page);
-    const isGone = groupChosenOn(before) === made.name && now !== undefined && now !== made.name;
+    const isGone = was === made.name && now !== undefined && now !== made.name;
     return isGone && answer?.kind === "account_shown" && happening.askedAt < made.at
       ? `${made.name} gave way to ${now}`
       : null;
@@ -245,6 +266,7 @@ export class PromisesKept {
     this.#promises = {
       "An older answer about the Account never undoes a newer one": neverGoesBack(desk),
       "A Group just made stays chosen when an older answer comes": keepsGroupsMade(),
+      "An answer to an earlier sign-in's ask changes nothing they see": keepsSignInsApart(),
       "A refusal stays until they tap something": keepsRefusals(),
       "Delete Account never stops over a voice that is gone": deletionGoesOn,
       "A tap opens or shuts what it says": doesWhatItSays,

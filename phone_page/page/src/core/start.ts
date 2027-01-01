@@ -1,19 +1,13 @@
 import type { Group } from "../wire/front_desk_asks";
 import type { HostKey } from "../wire/keys";
 import type { LanguageCode } from "../wire/session_messages";
-import {
-  type AnswerHandlers,
-  ASKED_AGAIN_AFTER_SECONDS,
-  type AskEffect,
-  asking,
-  askingLater,
-  STILL_UNREACHED,
-  UNREACHED,
-} from "./front_desk";
+import type { AnswerHandlers } from "./answers_wanted";
+import { askingToEnd, STILL_UNREACHED, UNREACHED } from "./front_desk";
 import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
 import { membersShown } from "./members";
+import { membershipUnasked } from "./membership";
 import type { AccountRow, AtStart, Place, PlaceOf, StartOpen, StartProblem } from "./place";
 import type { SignInState, SignInWay } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
@@ -24,10 +18,6 @@ export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">
 
 export function cancelling(speaks: LanguageCode | null, hostKey: HostKey): Step {
   return { place: { ...atStart({ speaks, problem: null }), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
-}
-
-export function askingToEnd(hostKey: HostKey): AskEffect {
-  return asking({ kind: "end_or_cancel", host_key: hostKey });
 }
 
 export const startHandlers: Handlers<StartHappening> = {
@@ -53,10 +43,11 @@ export function signInChangedOn(
   place: Place,
   { was, now }: { readonly was: SignInState; readonly now: SignInState },
 ): Place {
+  const isLeft = was.kind === "signed_in" && now.kind !== "signed_in";
   if (place.kind !== "start") {
-    return place;
+    return isLeft ? membershipUnasked(place) : place;
   }
-  if (was.kind === "signed_in" && now.kind !== "signed_in") {
+  if (isLeft) {
     return { ...atStart({ speaks: place.speaks, problem: null }), cancelling: place.cancelling };
   }
   return place.open === "groups" && was.group?.id !== now.group?.id ? { ...place, open: null } : place;
@@ -67,14 +58,10 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
     answer?.kind === "group_made" && place.kind === "start" && (place.open === "groups" || place.open === "new_group")
       ? { place: { ...place, open: null }, effects: [] }
       : unchanged(place),
-  end_or_cancel: (place, answer, { asked }) => {
-    if (answer === null) {
-      return { place, effects: [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] };
-    }
-    return place.kind === "start" && place.cancelling === asked.host_key
+  end_or_cancel: (place, _, { asked }) =>
+    place.kind === "start" && place.cancelling === asked.host_key
       ? { place: { ...place, cancelling: null }, effects: [] }
-      : unchanged(place);
-  },
+      : unchanged(place),
 };
 
 type LeafShown = "groups" | "rows";

@@ -1,15 +1,8 @@
-import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
+import type { SignedOut } from "../wire/front_desk_asks";
 import { choiceHandlers } from "./account";
 import { accountTold, askAnswers, askHandlers, askingAccount } from "./account_asks";
-import {
-  type AnsweredTo,
-  ASKED_AGAIN_AFTER_SECONDS,
-  answerIn,
-  asking,
-  askingLater,
-  onAnswer,
-  SILENT_AFTER_SECONDS,
-} from "./front_desk";
+import { onAnswer, type WantedAnswer } from "./answers_wanted";
+import { asking, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
 import type { GoogleButtonShown, HostLink, SignInState, SignInWay } from "./sign_in";
@@ -52,77 +45,30 @@ function askingToSignIn(idToken: string): Effect {
   return asking({ kind: "sign_in", google_id_token: idToken });
 }
 
-function markHeld(signIn: SignInState): string | null {
-  switch (signIn.kind) {
-    case "checking":
-      return signIn.mark;
-    case "signed_in":
-      return signIn.sign_in;
-    case "signed_out":
-    case "signing_in":
-      return null;
-  }
-}
-
 const ANSWERS: SignInAnswers<"see_account" | "sign_in" | "see_speech_models" | keyof typeof askAnswers> = {
   ...askAnswers,
   see_speech_models: signedIn(speechModelsTold),
-  see_account: afterSignIn,
-  sign_in: afterSignIn,
+  see_account: accountTold,
+  sign_in: accountTold,
 };
 
-function afterSignIn(
-  signIn: SignInState,
-  answer: AccountShown | null,
-  to: AnsweredTo<"see_account" | "sign_in">,
-): SignInStep {
-  if (answer !== null) {
-    return accountTold(signIn, answer, to);
+export function signInAnswered(signIn: SignInState, answered: WantedAnswer): SignInStep {
+  if (answered.answer?.kind !== "signed_out") {
+    return onAnswer({ handlers: ANSWERS, handled: ["signed_out"] }, signIn, answered) ?? unchanged(signIn);
   }
-  switch (signIn.kind) {
-    case "checking":
-      return {
-        signIn,
-        effects: [askingLater({ kind: "see_account", sign_in: signIn.mark }, ASKED_AGAIN_AFTER_SECONDS)],
-      };
-    case "signing_in":
-      return {
-        signIn,
-        effects: [askingLater({ kind: "sign_in", google_id_token: signIn.idToken }, ASKED_AGAIN_AFTER_SECONDS)],
-      };
-    case "signed_in":
-      return unchanged(signIn);
-    case "signed_out":
-      throw new Error(`The page's sign-in got no answer while ${signIn.kind}`);
+  const signsIn = signInWay(answered.answer);
+  if (signsIn.kind === "host_link" && signIn.kind === "checking" && signIn.untriedHostLink !== null) {
+    return tryingHostLink(signIn, signIn.untriedHostLink);
   }
+  return {
+    signIn: { kind: "signed_out", signsIn, group: signIn.group, speechModels: signIn.speechModels },
+    effects: [keeping({ signIn: null })],
+  };
 }
 
 export const signInHandlers: SignInHandlers<SignInHappening> = {
   ...choiceHandlers,
   ...askHandlers,
-  front_desk_answered: (signIn, answered) => {
-    const { asked, text } = answered;
-    if (("sign_in" in asked ? asked.sign_in : null) !== markHeld(signIn)) {
-      return unchanged(signIn);
-    }
-    const answer = answerIn(asked.kind, text);
-    if (answer?.kind === "signed_out") {
-      const signsIn = signInWay(answer);
-      if (signsIn.kind === "host_link" && signIn.kind === "checking" && signIn.untriedHostLink !== null) {
-        return tryingHostLink(signIn, signIn.untriedHostLink);
-      }
-      return {
-        signIn: {
-          kind: "signed_out",
-          signsIn,
-          group: signIn.group,
-          speechModels: signIn.speechModels,
-        },
-        effects: [keeping({ signIn: null })],
-      };
-    }
-    return onAnswer({ handlers: ANSWERS, handled: ["signed_out"] }, signIn, answered) ?? unchanged(signIn);
-  },
   sign_in_unanswered: (signIn) =>
     signIn.kind === "checking" || signIn.kind === "signing_in"
       ? { signIn: { ...signIn, silent: true }, effects: [] }

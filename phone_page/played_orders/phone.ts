@@ -96,8 +96,10 @@ export class PlayedPhone {
       ...this.#asks.mayHappen(),
       ...this.#connections.mayHappen(),
       ...this.#links.flatMap((each) => this.#linkMayGo(each)),
-      may({ sort: "the page is seen again", says: "they come back to the page" }, () =>
-        this.#happened({ kind: "page_seen_again" }),
+      seldom(
+        may({ sort: "the page is seen again", says: "they come back to the page" }, () =>
+          this.#happened({ kind: "page_seen_again" }),
+        ),
       ),
       seldom(may({ sort: "the page opens again", says: "they open the page again" }, () => this.#opensAgain())),
     ];
