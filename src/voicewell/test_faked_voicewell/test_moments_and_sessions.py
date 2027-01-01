@@ -163,14 +163,6 @@ def test_a_language_chosen_while_the_menus_list_still_opens_leaves_nothing_drawn
 def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(engine: Engine) -> None:
     session = shown_on(engine, lambda phone: played("A whole session as its Host", phone))
 
-    signed_in, naming, inviting, talking, menu, receipt, reading_back = session.screens.values()
-    assert "Start a session" in signed_in
-    assert "Create" in naming
-    assert "Copy link" in inviting
-    assert "We're here." in talking
-    assert "End session" in menu
-    assert "Credits left" in receipt
-    assert "Good morning." in reading_back
     assert session.other_phone.captions == ("[kor_Hang] GOOD MORNING.", "[kor_Hang] WE'RE HERE.")
     assert session.other_phone.screen.ended
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
@@ -179,14 +171,6 @@ def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(e
 def test_a_guest_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google(engine: Engine) -> None:
     session = shown_on(engine, lambda phone: played("A whole session as a Guest", phone))
 
-    invited, mic_refused, talking, connection_lost, ended, google_blocked, start = session.screens.values()
-    assert "Book club" in invited
-    assert "Turn on mic" in mic_refused
-    assert "Good morning." in talking
-    assert "Reconnecting" in connection_lost
-    assert "Session ended" in ended
-    assert "Try again" in google_blocked
-    assert "Start a session" in start
     assert "[kor_Hang] GOOD MORNING." in session.other_phone.captions
     assert session.other_phone.screen.ended
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)

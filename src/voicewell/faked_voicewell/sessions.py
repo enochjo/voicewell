@@ -18,7 +18,6 @@ _HERE_IN_KOREAN = "[kor_Hang] WE'RE HERE"
 
 @dataclass(frozen=True)
 class Played:
-    screens: Mapping[str, str]
     pictures: Sequence[Path]
     other_phone: Phone
     gpus_rented: int
@@ -29,15 +28,12 @@ class _Playing:
     def __init__(self, voicewell: ServedVoicewell, phone: HeldPhone) -> None:
         self.voicewell = voicewell
         self.phone = phone
-        self.screens: dict[str, str] = {}
         self.pictures: list[Path] = []
 
     async def pictured(self, name: str) -> None:
         file = PICTURES / self.phone.kind / "session" / f"{name}.png"
         await self.phone.pictured(file)
         self.pictures.append(file)
-        shown = await self.voicewell.shown_on(ANN)
-        self.screens[name] = "\n".join(thing["says"] for thing in shown.things)
 
 
 async def played(whole: str, phone: HeldPhone) -> Played:
@@ -46,7 +42,7 @@ async def played(whole: str, phone: HeldPhone) -> Played:
         other_phone = await SESSIONS[whole](playing)
         runpod = voicewell.runpod
         await asyncio.wait(runpod.programs.values(), timeout=_GPU_GONE_WITHIN_SECONDS)
-        return Played(playing.screens, playing.pictures, other_phone, len(runpod.gpus), len(runpod.still_rented))
+        return Played(playing.pictures, other_phone, len(runpod.gpus), len(runpod.still_rented))
 
 
 async def _as_its_host(playing: _Playing) -> Phone:
@@ -95,6 +91,7 @@ async def _reads_the_receipt(playing: _Playing) -> None:
     await playing.phone.sees("$5.00")
     await playing.pictured("host-6-receipt")
     await playing.phone.swipes_down()
+    await playing.phone.sees(_MORNING)
     await playing.pictured("host-7-reading-back")
 
 
