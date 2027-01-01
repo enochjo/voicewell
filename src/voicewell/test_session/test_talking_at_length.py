@@ -15,6 +15,7 @@ from voicewell.test_session.playing import (
     a_guest,
     a_session,
     all_words,
+    heard_by_two,
     played,
     shown,
     the_host,
@@ -158,3 +159,16 @@ class TestASecondPhoneWhileSomeoneTalks:
                 assert none_shown_twice(guest)
 
             assert all_words(guest) == " ".join(said.words for said in ON_AND_ON)
+
+    @played
+    async def test_a_loud_noise_in_a_pause_that_only_the_other_phone_hears_shows_nothing_twice(self) -> None:
+        script = [
+            Said("Ann", 1.0, "we will all meet", EVERY_PHONE),
+            Said("Ann", 3.2, "clink", {"guest": 0.4}, lasts=0.15),
+            Said("Ann", 3.55, "in the big hall", EVERY_PHONE),
+        ]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script)
+            await session.play_for(12)
+
+            assert shown(two.host) == ["we will all meet in the big hall"]

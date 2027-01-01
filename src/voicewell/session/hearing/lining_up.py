@@ -8,6 +8,8 @@ _WINDOW = RATE // 20
 _BANDS = 20
 _LOWEST_HERTZ, _HIGHEST_HERTZ = 100.0, 7000.0
 _LOUDEST_DECIBELS = 20.0
+_AS_LOUD_AS_SPEECH = 0.8
+_EVERY_FEW_STEPS = 4
 _QUIETEST = 1e-9
 _SAME_SPEECH = 0.5
 _TELLS_THE_SAME_SPEECH = 25
@@ -70,6 +72,7 @@ def seconds_late(said: torch.Tensor, *, within: torch.Tensor) -> float | None:
 
 
 def _shape(loudness: torch.Tensor, *, heard: torch.Tensor) -> torch.Tensor:
-    loudest = loudness.where(heard, -torch.inf).amax(dim=2, keepdim=True)
-    loud = torch.maximum(loudness, loudest - _LOUDEST_DECIBELS).where(heard, torch.nan)
+    known = loudness.where(heard, torch.nan)
+    speech = known[:, :, ::_EVERY_FEW_STEPS].nanquantile(_AS_LOUD_AS_SPEECH, dim=2, keepdim=True)
+    loud = torch.minimum(torch.maximum(loudness, speech - _LOUDEST_DECIBELS), speech).where(heard, torch.nan)
     return (loud - loud.nanmean(dim=2, keepdim=True)).nan_to_num(nan=0.0)
