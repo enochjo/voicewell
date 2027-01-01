@@ -32,6 +32,8 @@ _COVERED: Mapping[str, int] = {"top": CLOCK_HIGH, "right": 0, "bottom": CONTROLS
 
 _SAFE_AREA = re.compile(r"env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^)]*)?\)")
 
+_IN_REACH = ":not([inert], [inert] *)"
+
 _STILL_FRAMES = 20
 _HOLDS_STILL = """(frames) => new Promise((still) => {
   const page = document.scrollingElement;
@@ -138,8 +140,17 @@ class BrowserPhone:
         await self.sees_within(SHOWS_WITHIN_SECONDS, words)
 
     async def sees_within(self, seconds: float, words: str) -> None:
-        shown = self.page.get_by_text(words).or_(self.page.get_by_label(words))
-        await self._shows(shown.first, within=seconds, does="see", what=words)
+        await self._shows(self._in_reach(words).first, within=seconds, does="see", what=words)
+
+    async def loses(self, words: str) -> None:
+        try:
+            await self._in_reach(words).first.wait_for(state="hidden", timeout=SHOWS_WITHIN_SECONDS * 1000)
+        except NeverShown as never:
+            raise await self._not_there(words, does="lose") from never
+
+    def _in_reach(self, words: str) -> Locator:
+        said = self.page.get_by_text(words).or_(self.page.get_by_label(words))
+        return said.and_(self.page.locator(_IN_REACH)).filter(visible=True)
 
     async def pictured(self, file: Path) -> None:
         await self._holds_still()

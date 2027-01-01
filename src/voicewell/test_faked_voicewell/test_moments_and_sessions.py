@@ -9,7 +9,7 @@ from results import COULDNT_RUN
 
 from voicewell.faked_voicewell.browser import BrowserPhone, DoesNotFillTheScreen, Engine, browser_phone
 from voicewell.faked_voicewell.filling import Fault
-from voicewell.faked_voicewell.held_phone import FromTheTab, NoPhone
+from voicewell.faked_voicewell.held_phone import FromTheTab, NoPhone, NotOnTheScreen
 from voicewell.faked_voicewell.moments import ANN, GROUP, MOMENTS, Scrolled, pictured
 from voicewell.faked_voicewell.sessions import played
 
@@ -127,6 +127,19 @@ def test_a_button_below_the_screen_is_swiped_to_and_tapped(engine: Engine) -> No
 
     assert "Start session" not in before
     assert "Copy link" in after
+
+
+def test_words_folded_away_in_a_shut_panel_are_not_seen(engine: Engine) -> None:
+    async def shuts_the_panel(phone: BrowserPhone) -> None:
+        async with MOMENTS["Group panel"](phone):
+            await phone.sees("Leave Group")
+            await phone.taps("Tennis")
+            await phone.sees("Meta Omnilingual")
+            with pytest.raises(NotOnTheScreen):
+                await phone.sees_within(1, "Leave Group")
+            await phone.loses("Leave Group")
+
+    shown_on(engine, shuts_the_panel)
 
 
 def test_a_language_chosen_while_the_menus_list_still_opens_leaves_nothing_drawn_over_the_menu(

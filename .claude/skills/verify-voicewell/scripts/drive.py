@@ -3,21 +3,19 @@ import asyncio
 import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AsyncExitStack
-from functools import partial
 from pathlib import Path
 from urllib.parse import urlencode
 
-from playwright.async_api import Locator, Page, Request, expect
+from playwright.async_api import Request
 from playwright.async_api import TimeoutError as NeverShown
 
 from voicewell.faked_voicewell.browser import ENGINES, BrowserPhone, Engine, browser_phone
-from voicewell.faked_voicewell.held_phone import SHOWS_WITHIN_SECONDS, NoPhone, NotOnTheScreen
+from voicewell.faked_voicewell.held_phone import NoPhone, NotOnTheScreen
 from voicewell.front_desk.faked import FakedVoicewell
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.machine_memory import a_run
 
 _PHONE_MB = 700
-_IN_REACH = ":not([inert], [inert] *)"
 
 
 class _Asked(argparse.Namespace):
@@ -28,23 +26,6 @@ class _Asked(argparse.Namespace):
 
 class _Unreadable(Exception):
     pass
-
-
-def _shown(page: Page, words: str) -> Locator:
-    said = page.get_by_text(words).or_(page.get_by_label(words))
-    return said.and_(page.locator(_IN_REACH)).filter(visible=True)
-
-
-async def _sees(page: Page, words: str) -> None:
-    try:
-        await _shown(page, words).first.wait_for(timeout=SHOWS_WITHIN_SECONDS * 1000)
-    except NeverShown as never:
-        has = await page.locator("body").aria_snapshot()
-        raise NotOnTheScreen(f'Can\'t see "{words}". The page has, folded away or not:\n{has}') from never
-
-
-async def _loses(page: Page, words: str) -> None:
-    await expect(_shown(page, words)).to_have_count(0, timeout=SHOWS_WITHIN_SECONDS * 1000)
 
 
 class _Journey:
@@ -94,8 +75,8 @@ class _Journey:
             "taps": phone.taps,
             "confirms": confirms,
             "types": phone.types,
-            "sees": partial(_sees, phone.page),
-            "loses": partial(_loses, phone.page),
+            "sees": phone.sees,
+            "loses": phone.loses,
             "reloads": reloads,
             "pictures": pictures,
         }
@@ -137,7 +118,7 @@ async def _drives(asked: _Asked, steps: Sequence[str]) -> int:
             for step in steps:
                 try:
                     answer = await journey.goes(step)
-                except (NotOnTheScreen, NeverShown, AssertionError, _Unreadable) as wrong:
+                except (NotOnTheScreen, NeverShown, _Unreadable) as wrong:
                     says(f"{clock.machine_seconds() - began:6.1f} s  FAILED  {step}\n{wrong}")
                     await journey.stuck()
                     return 1
