@@ -1,12 +1,17 @@
+import re
 import subprocess
 import sys
+from collections.abc import Mapping
+from pathlib import Path
 
 from checkout import ROOT
 
 from voicewell.faked_voicewell.served import GOOGLES_SCRIPT
+from voicewell.front_desk.website.asks import NOT_FOR_SALE, NOT_PAID, PAID, SIGNED_OUT, STRIPE_UNREACHED
 
 _BUILT = ROOT / "phone_page/dist"
 _PRIVACY_PAGE = _BUILT / "about/index.html"
+_LED_TO_WHILE_BUYING = frozenset({PAID, NOT_PAID, SIGNED_OUT, NOT_FOR_SALE, STRIPE_UNREACHED})
 _FAKES = ROOT / "src/voicewell/faked_voicewell"
 _MARKS = (b"/faked/", b"a fake Google", b"createOscillator")
 
@@ -27,8 +32,17 @@ def _breaches() -> list[str]:
             if b"<script" in built[_PRIVACY_PAGE]
             else []
         ),
+        *(
+            f"the Front desk and the page for buying don't both have {part}"
+            for part in sorted(_LED_TO_WHILE_BUYING ^ _parts_for_buying(built))
+        ),
         *([] if any(GOOGLES_SCRIPT in text for text in built.values()) else ["nothing built loads Google's script"]),
     ]
+
+
+def _parts_for_buying(built: Mapping[Path, bytes]) -> set[str]:
+    page = built[_BUILT / "buying/index.html"].decode()
+    return {f"/buying/#{part}" for part in re.findall(r'<section id="([^"]+)"', page)}
 
 
 if __name__ == "__main__":

@@ -358,7 +358,7 @@
     ]
   },
   {
-    "promise": "A Receipt comes once the bill is closed",
+    "promise": "A Receipt comes once the Tab is closed",
     "hosts": ["voicewell.stream"],
     "steps": [
       {
@@ -375,7 +375,7 @@
       { "happens": "the session of this phone goes live" },
       { "asks": { "kind": "end_or_cancel", "host_key": "<their key>" }, "answer": { "kind": "billing_stopped" } },
       { "asks": { "kind": "see_receipt", "host_key": "<their key>" }, "answer": { "kind": "no_receipt_yet" } },
-      { "happens": "the session of this phone has its bill closed" },
+      { "happens": "the session of this phone has its Tab closed" },
       {
         "asks": { "kind": "see_receipt", "host_key": "<their key>" },
         "answer": { "kind": "receipt", "group": "Trial" }
@@ -702,7 +702,7 @@
     ]
   },
   {
-    "promise": "No refund is made and no Account deleted until their session's bill is closed",
+    "promise": "No refund is made and no Account deleted until their session's Tab is closed",
     "hosts": ["voicewell.stream"],
     "steps": [
       {
@@ -732,7 +732,7 @@
         "answer": { "kind": "end_session_first" }
       },
       { "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" }, "answer": { "kind": "end_session_first" } },
-      { "happens": "the session of this phone has its bill closed" },
+      { "happens": "the session of this phone has its Tab closed" },
       {
         "asks": { "kind": "delete_account", "sign_in": "<Sam's sign-in>" },
         "answer": { "kind": "signed_out", "signs_in": { "kind": "by_google" } }

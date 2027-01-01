@@ -59,7 +59,7 @@ async def voicewell_stream(v: Voicewell) -> Host:
         happenings |= {
             f"the session of {who} gets a GPU": lambda: v.passes(seconds=60),
             f"the session of {who} goes live": lambda: v.passes(seconds=60),
-            f"the session of {who} has its bill closed": lambda: v.passes(minutes=1),
+            f"the session of {who} has its Tab closed": lambda: v.passes(minutes=1),
         }
     return Host(
         {

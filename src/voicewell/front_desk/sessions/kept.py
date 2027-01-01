@@ -1,3 +1,4 @@
+import logging
 import secrets
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -27,6 +28,8 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionKeys, SessionSecret
 from voicewell.shared.speech_models import ModelSize, SpeechModels
 from voicewell.shared.wire import kind_of, read_any_version, written
+
+log = logging.getLogger(__name__)
 
 _LOG_KEPT = 100_000
 _RECENT_STARTS = 10
@@ -98,6 +101,7 @@ class KeptSessions:
         self._tabs = tabs
         self._clock = clock
         with database.changing() as tables:
+            self._erase_those_numbered_before_numbers_were_kept()
             tables.execute(
                 "CREATE TABLE IF NOT EXISTS sessions (number INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, "
                 "secret TEXT NOT NULL UNIQUE, host_key TEXT NOT NULL UNIQUE, guest_key TEXT NOT NULL UNIQUE, "
@@ -105,6 +109,18 @@ class KeptSessions:
                 "started_at TEXT NOT NULL, stage TEXT NOT NULL, ctc TEXT NOT NULL, llm TEXT NOT NULL)"
             )
             tables.execute("CREATE TABLE IF NOT EXISTS start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL)")
+
+    def _erase_those_numbered_before_numbers_were_kept(self) -> None:
+        with self._database.changing() as tables:
+            older = "SELECT 1 FROM sqlite_master WHERE name = 'sessions' AND sql NOT LIKE '%AUTOINCREMENT%'"
+            if not self._database.read(older, int):
+                return
+            (newest,) = self._database.read("SELECT COALESCE(MAX(number), 0) FROM sessions", int)
+            tables.execute("DROP TABLE sessions")
+            tables.execute("DELETE FROM start_logs")
+            tables.execute("INSERT INTO sqlite_sequence VALUES ('sessions', ?)", newest)
+            self._tabs.erase()
+        log.warning("Every session up to %s, saved by an older Front desk, is erased with its Receipt and log", newest)
 
     def add(self, host: AccountId, group: Group, host_key: HostKey, *, speech_models: SpeechModels) -> Session:
         keys = make_keys(host_key)
@@ -151,7 +167,7 @@ class KeptSessions:
         if not isinstance(session.stage, Renting):
             return "Its start was cancelled."
         first_minutes = start_limit_minutes(session.speech_models)
-        return self._tabs.why_unaffordable(session.host, card=card, first_minutes=first_minutes)
+        return self._tabs.why_too_dear(session.host, card, first_minutes=first_minutes)
 
     def numbered(self, number: SessionNumber) -> Session:
         (session,) = self._every("SELECT * FROM sessions WHERE number = ?", number)

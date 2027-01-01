@@ -129,7 +129,7 @@ class Sessions:
                 if session.group.id == group.id:
                     return _yours(session, session.keys.guest_key)
             first_minutes = life.start_limit_minutes(speech_models)
-            why = self._tabs.why_unaffordable(host, card=None, first_minutes=first_minutes)
+            why = self._tabs.why_none_affordable(host, first_minutes=first_minutes)
             if why is None and len(on) >= self.cap:
                 return AllRoomsBusy(NO_GPU_AVAILABLE)
             started = self._kept.add(host, group, host_key, speech_models=speech_models)

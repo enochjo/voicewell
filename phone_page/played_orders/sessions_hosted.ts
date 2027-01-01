@@ -142,7 +142,7 @@ export class SessionsHosted {
     return this.#all.some((each) => isOn(each) && starters.includes(each.by));
   }
 
-  hasOpenBillOf(...starters: readonly Starter[]): boolean {
+  hasOpenTabOf(...starters: readonly Starter[]): boolean {
     return this.#all.some((each) => (isOn(each) || each.stage === "leaving") && starters.includes(each.by));
   }
 
@@ -188,7 +188,7 @@ export class SessionsHosted {
         return [seldom(ends), ...hosted.talk.mayHappen()];
       }
       case "leaving":
-        return [helps(goesOn("has its bill closed", { stage: "over" }))];
+        return [helps(goesOn("has its Tab closed", { stage: "over" }))];
       case "over":
       case "failed":
         return [];

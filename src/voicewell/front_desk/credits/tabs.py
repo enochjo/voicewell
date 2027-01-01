@@ -132,16 +132,18 @@ class Tabs:
             tab = OpenTab(group_name, speech_models, held, rental=None, haiku=NO_HAIKU, ran_out=False)
             tables.execute("INSERT INTO tabs VALUES (?, ?, TRUE, ?)", session, host, written(tab))
 
-    def why_unaffordable(self, host: AccountId, *, card: Card | None, first_minutes: int) -> str | None:
+    def why_none_affordable(self, host: AccountId, *, first_minutes: int) -> str | None:
         held = self._ledger.held(host).credits
-        if card is None:
-            if held > _HAIKU_ALLOWANCE:
-                return None
-            return (
-                f"You have {held} of Credits, which doesn't cover a session's first {first_minutes} minutes. Buy "
-                "Credits to start one."
-            )
+        if held > _HAIKU_ALLOWANCE:
+            return None
+        return (
+            f"You have {held} of Credits, which doesn't cover a session's first {first_minutes} minutes. Buy "
+            "Credits to start one."
+        )
+
+    def why_too_dear(self, host: AccountId, card: Card, *, first_minutes: int) -> str | None:
         needed = Cents.rounded(_gpu_cents(card.dollars_per_hour, first_minutes), ROUND_CEILING) + _HAIKU_ALLOWANCE
+        held = self._ledger.held(host).credits
         if held >= needed:
             return None
         return (
@@ -205,6 +207,10 @@ class Tabs:
             "SELECT kept FROM tabs WHERE host = ? AND NOT open ORDER BY session DESC", str, host
         )
         return tuple(read_any_version(kept, ClosedTab).shown() for kept in closed)
+
+    def erase(self) -> None:
+        with self._database.changing() as tables:
+            tables.execute("DELETE FROM tabs")
 
     def any_open(self, host: AccountId) -> bool:
         return bool(self._database.read("SELECT 1 FROM tabs WHERE host = ? AND open", int, host))

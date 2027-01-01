@@ -42,7 +42,7 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Words
 
-★ **Short, plain and calm.** A button's label is a short verb phrase, but for "Latest" and "Done", the owner's exceptions. "Try again" may stand alone. A message says what happened and what to do, and leaves out what the screen already shows. It stands on the place the person is on, never on a screen of its own.
+★ **Short, plain and calm.** A button's label is a short verb phrase, but for "Latest" and "Done", the owner's exceptions. "Try again" may stand alone. A message says what happened and what to do, and leaves out what the screen already shows. It stands on the place the person is on, never on a screen of its own. The exception is the tab opened to buy Credits, which says there how that went.
 
 **One name per thing.** A thing is called by its glossary name wherever a person would know it.
 

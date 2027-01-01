@@ -179,7 +179,7 @@ export class PlayedFrontDesk {
   }
 
   #owesForASession(): boolean {
-    return this.sessions.hasOpenBillOf("this phone", "their other phone");
+    return this.sessions.hasOpenTabOf("this phone", "their other phone");
   }
 
   #signIn(): AccountShown {
