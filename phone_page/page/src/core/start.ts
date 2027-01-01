@@ -77,7 +77,7 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
   },
 };
 
-export type LeafShown = Exclude<StartOpen, "languages" | "models"> | "rows";
+type LeafShown = Exclude<StartOpen, "languages" | "models"> | "rows";
 
 export interface OpenShown {
   readonly panel: StartOpen | null;
