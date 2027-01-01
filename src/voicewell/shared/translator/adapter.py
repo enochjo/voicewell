@@ -169,7 +169,8 @@ def _no_answer(failed: httpx2.HTTPError) -> NoAnswer:
     status = failed.response.status_code
     if status in _KEY_REFUSED:
         return NoAnswer("key_refused", f"status {status}")
-    said = f"status {status}, {failed.response.text[:_REFUSAL_LETTERS_LOGGED]}"
+    on_one_line = " ".join(failed.response.text.split())
+    said = f"status {status}, {on_one_line[:_REFUSAL_LETTERS_LOGGED]}"
     return NoAnswer("not_found" if status == _NOT_FOUND else "refused", said)
 
 
