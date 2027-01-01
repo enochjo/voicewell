@@ -57,7 +57,7 @@ describe("Starting a session", () => {
   test("a returning Host starts with one tap for the remembered Group and language", () => {
     const { page } = signedInAsSam({}, { lastStart });
 
-    expect(startShown(page)).toEqual({
+    expect(startShown(page)).toMatchObject({
       group: { name: "Book club", opens: "groups", open: false },
       speaks: "한국어",
       problem: null,
@@ -218,7 +218,7 @@ describe("Signing in", () => {
     expect(accountShown(opening.page)).toBeNull();
     expect(startShown(opening.page)).toMatchObject({ group: null, button: { kind: "start", ready: false } });
     expect(offeredGoogle().effects).toEqual([keeping({ signIn: null })]);
-    expect(startShown(offeredGoogle().page)).toEqual({
+    expect(startShown(offeredGoogle().page)).toMatchObject({
       group: null,
       speaks: "English",
       problem: null,
@@ -298,7 +298,7 @@ describe("Signing out", () => {
       const out = pageAfter(page, answered(asked, signedOut));
       const closed = asked.kind === "buy" ? [{ kind: "close_checkout" }] : [];
       expect(out.effects).toEqual(expect.arrayContaining([keeping({ signIn: null }), ...closed]));
-      expect(startShown(out.page)).toEqual({
+      expect(startShown(out.page)).toMatchObject({
         group: null,
         speaks: "English",
         problem: null,
@@ -347,7 +347,7 @@ describe("The Front desk out of reach", () => {
 
     expect(effects).toContainEqual({ kind: "later", seconds: 3, happening: unanswered });
     const button = { kind: "start", ready: false };
-    expect(startShown(page)).toEqual({
+    expect(startShown(page)).toMatchObject({
       group: { name: something, opens: null, open: false },
       speaks: "English",
       problem: null,

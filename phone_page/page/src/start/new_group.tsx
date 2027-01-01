@@ -1,12 +1,18 @@
 import { useRef } from "react";
-import type { NewGroupShown } from "../core/start";
+import type { NewGroupShown, StartShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import { MainButton, NameField, QuietButton } from "../parts/parts";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
 import "./new_group.css";
 
-export function NewGroup({ shown: { making, note } }: { readonly shown: NewGroupShown }) {
+export function NewGroup({
+  shown: { making, note },
+  stillEnding,
+}: {
+  readonly shown: NewGroupShown;
+  readonly stillEnding: StartShown["stillEnding"];
+}) {
   const { happened } = usePage();
   const field = useRef<HTMLInputElement>(null);
   useFieldReady(field);
@@ -28,10 +34,12 @@ export function NewGroup({ shown: { making, note } }: { readonly shown: NewGroup
         Cancel
       </QuietButton>
       <MainButton onClick={making ? null : create}>Create</MainButton>
-      {note === null ? null : (
-        <p className="quiet-line" role="status">
-          {note}
-        </p>
+      {[note, stillEnding].map((line) =>
+        line === null ? null : (
+          <p key={line} className="quiet-line" role="status">
+            {line}
+          </p>
+        ),
       )}
     </form>
   );

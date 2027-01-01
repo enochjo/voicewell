@@ -5,7 +5,7 @@ import type { Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
 import type { NameShown, RemovalShown } from "../core/removal";
-import type { OpenShown } from "../core/start";
+import type { OpenShown, StartShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
 import { CreditsIcon, GetsIcon, PersonIcon, ReceiptIcon, RememberedIcon, SignOutIcon, TrashIcon } from "../parts/icons";
@@ -35,7 +35,13 @@ export function Balance({ open, button }: { readonly open: boolean; readonly but
   );
 }
 
-export function Account({ open }: { readonly open: OpenShown["row"] }) {
+export function Account({
+  open,
+  stillEnding,
+}: {
+  readonly open: OpenShown["row"];
+  readonly stillEnding: StartShown["stillEnding"];
+}) {
   const { page, world } = usePage();
   const rows = accountRowsShown(page, timeShown(world));
   const [shown] = useKeptUntilGone(rows === null ? null : { rows, open });
@@ -43,7 +49,16 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
     return null;
   }
   const drawn = shown.rows.map((row) => openingUnderItsWords(rowDrawn(row, shown.open)));
-  return <Rows open={shown.open} folds={FOLDS} cards={[drawn]} />;
+  return (
+    <>
+      {stillEnding === null ? null : (
+        <p className="quiet-line still-ending" role="status">
+          {stillEnding}
+        </p>
+      )}
+      <Rows open={shown.open} folds={FOLDS} cards={[drawn]} />
+    </>
+  );
 }
 
 function rowDrawn(row: AccountRowShown, open: OpenShown["row"]): RowShown<AccountRowShown["name"]> {

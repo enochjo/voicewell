@@ -87,6 +87,10 @@ describe("Making a Group", () => {
   test("whose last session is still ending is told so while naming a Group too", () => {
     const ending = pageAfter(hostStarting().page, { kind: "cancel_tapped" }).page;
 
-    expect(startShown(tapped(ending, "new_group").page)).toMatchObject({ button: null, problem: something });
+    expect(startShown(tapped(ending, "new_group").page)).toMatchObject({
+      button: null,
+      problem: null,
+      stillEnding: something,
+    });
   });
 });

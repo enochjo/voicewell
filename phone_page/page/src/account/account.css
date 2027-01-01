@@ -16,6 +16,10 @@
   width: var(--icon);
   height: var(--icon);
 }
+.still-ending {
+  margin: var(--space-s) 0;
+  text-wrap: balance;
+}
 .buys {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--buy-least), 1fr));

@@ -61,7 +61,11 @@ describe("The Account's card", () => {
     const { problem } = startShown(ending);
 
     expect(problem).toEqual(something);
-    expect(startShown(pageAfter(ending, accountTap).page)).toMatchObject({ problem, button: null });
+    expect(startShown(pageAfter(ending, accountTap).page)).toMatchObject({
+      problem: null,
+      button: null,
+      stillEnding: problem,
+    });
   });
 });
 

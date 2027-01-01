@@ -110,18 +110,25 @@ export interface StartShown {
   readonly speaks: string;
   readonly problem: string | null;
   readonly button: SignInWay | { readonly kind: "start"; readonly ready: boolean } | null;
+  readonly stillEnding: string | null;
 }
 
 export function startShown(page: PageHeld): StartShown {
   const place = placeIn(page, "start");
   const { signIn } = pageIn(page);
-  return {
-    group: groupPicked(place, signIn),
-    speaks: spokenOn(place.speaks),
-    problem: problemShown(place, signIn),
-    button: buttonOffered(place, signIn),
-  };
+  const ending = place.cancelling === null ? null : "Ending your last session. Keep this page open.";
+  const shown = { group: groupPicked(place, signIn), speaks: spokenOn(place.speaks) };
+  return takesStartsPlace(place.open)
+    ? { ...shown, problem: null, button: null, stillEnding: ending }
+    : {
+        ...shown,
+        problem: ending ?? problemShown(place, signIn),
+        button: buttonOffered(place, signIn),
+        stillEnding: null,
+      };
 }
+
+const takesStartsPlace = (open: StartOpen | null): boolean => open === "account" || open === "new_group";
 
 function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShown["group"] {
   switch (signIn.kind) {
@@ -139,13 +146,7 @@ function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShow
   }
 }
 
-function buttonOffered(
-  { open, speaks, cancelling: ending }: PlaceOf<"start">,
-  signIn: SignInState,
-): StartShown["button"] {
-  if (open === "account" || open === "new_group") {
-    return null;
-  }
+function buttonOffered({ speaks, cancelling: ending }: PlaceOf<"start">, signIn: SignInState): StartShown["button"] {
   switch (signIn.kind) {
     case "checking":
     case "signing_in":
@@ -161,12 +162,6 @@ const OPEN_THE_HOST_LINK =
   "To start a session, open the Host link shown on the computer that runs Voicewell. To join one, open its Invite link.";
 
 function problemShown(place: PlaceOf<"start">, signIn: SignInState): string | null {
-  if (place.cancelling !== null) {
-    return "Ending your last session. Keep this page open.";
-  }
-  if (place.open === "account" || place.open === "new_group") {
-    return null;
-  }
   const needsGroup = signIn.kind === "signed_in" && signIn.group === null;
   return inTheWay(place, signIn) ?? (place.problem === null ? null : whatWentWrong(place.problem, needsGroup));
 }

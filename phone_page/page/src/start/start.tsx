@@ -19,7 +19,7 @@ import { Panel } from "./panel";
 
 export function Start() {
   const { page } = usePage();
-  const { group, speaks, problem, button } = startShown(page);
+  const { group, speaks, problem, button, stillEnding } = startShown(page);
   const { panel: open, leaf, row, cardsListed } = openShown(page);
   const newGroup = newGroupShown(page);
   const models = speechModelsShown(page);
@@ -33,7 +33,11 @@ export function Start() {
         open: accountOpen,
         drawn: (
           <AccountCard open={accountOpen} button={balance}>
-            <Panel open="account" folding={folding} holds={{ account: <Account open={row} /> }} />
+            <Panel
+              open="account"
+              folding={folding}
+              holds={{ account: <Account open={row} stillEnding={stillEnding} /> }}
+            />
           </AccountCard>
         ),
       }}
@@ -48,7 +52,7 @@ export function Start() {
       button={button === null ? null : <StartButton button={button} />}
       folds={folding.folds}
     >
-      {newGroup === null ? null : <NewGroup shown={newGroup} />}
+      {newGroup === null ? null : <NewGroup shown={newGroup} stillEnding={stillEnding} />}
       <BelowOtherGroups folds={folding.folds}>
         <Panel
           open={leaf}
