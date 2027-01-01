@@ -30,6 +30,7 @@ class PhrasesInTurns:
         self._begun: dict[tuple[PhraseId, str], TurnId] = {}
         self._ended_within: dict[TurnId, Phrase] = {}
         self._changed = set[TurnId]()
+        self._unheard = set[TurnId]()
 
     def __contains__(self, phrase: PhraseId) -> bool:
         return phrase in self._phrases
@@ -52,6 +53,7 @@ class PhrasesInTurns:
         self._gone[gone.id] = gone.carried_on
         if (was := self._phrases.pop(gone.id, None)) is not None:
             self._changed.add(was.turn)
+            self._unheard.add(was.turn)
         return self._what_changed()
 
     def is_said(self, what: LivePhrase) -> AbstractSet[TurnId]:
@@ -100,7 +102,8 @@ class PhrasesInTurns:
         return likeliest_language(together([said.misfits for said in in_turn]), habits=together(habits))
 
     def _hear_who_says(self) -> None:
-        for turn in sorted(self._changed):
+        unheard, self._unheard = self._unheard, set()
+        for turn in sorted(unheard):
             if settled := [said.heard for said in self.settled_in(turn)]:
                 seconds = np.array([phrase.seconds_alone for phrase in settled])
                 sound = direction(seconds @ np.array([phrase.heard.voiceprint for phrase in settled]))
@@ -116,9 +119,11 @@ class PhrasesInTurns:
         return said
 
     def _put(self, phrase: PhraseId, said: _Live | Phrase) -> None:
-        if (was := self._phrases.get(phrase)) is not None:
-            self._changed.add(was.turn)
-        self._changed.add(said.turn)
+        was = self._phrases.get(phrase)
+        turns = {said.turn} if was is None else {was.turn, said.turn}
+        self._changed |= turns
+        if was is None or (was.turn, was.heard) != (said.turn, said.heard):
+            self._unheard |= turns
         self._phrases[phrase] = said
 
     def _what_changed(self) -> AbstractSet[TurnId]:
