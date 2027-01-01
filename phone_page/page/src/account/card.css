@@ -12,14 +12,14 @@
 .account-card.open {
   position: relative;
   inset: auto;
-  margin-top: calc(-1 * (var(--head) + var(--place-gap)));
+  margin-top: calc(-1 * var(--head-and-gap));
   visibility: visible;
 }
 .account-neck {
   position: absolute;
   top: 0;
   right: 0;
-  height: calc(var(--head) + var(--place-gap) + var(--panel-r));
+  height: calc(var(--head-and-gap) + var(--panel-r));
   border-radius: calc(var(--head) / 2) calc(var(--head) / 2) 0 0;
   background: var(--panel);
 }
@@ -34,5 +34,5 @@
 }
 .account-body {
   position: relative;
-  padding-top: calc(var(--head) + var(--place-gap));
+  padding-top: var(--head-and-gap);
 }

@@ -40,20 +40,23 @@ export function useGrowsFromButton(
     );
   };
   useLayoutEffect(() => {
-    if (wasOpen.current !== open && card.current !== null && neck.current !== null && body.current !== null) {
+    if (wasOpen.current === open || card.current === null) {
+      return;
+    }
+    if (button.current !== null && neck.current !== null && body.current !== null) {
       wasOpen.current = open;
-      grows(card.current, measured({ neck: neck.current, body: body.current }));
+      grows(card.current, measured({ button: button.current, neck: neck.current, body: body.current }));
     }
   });
 }
 
-function measured({ neck, body }: { readonly neck: HTMLElement; readonly body: HTMLElement }): Measures {
+function measured({ button, neck, body }: Readonly<Record<"button" | "neck" | "body", HTMLElement>>): Measures {
   const right = body.getBoundingClientRect().width;
   const cardTop = Number.parseFloat(getComputedStyle(body).paddingTop);
   return {
     right,
     neckLeft: right - neck.getBoundingClientRect().width,
-    buttonHigh: 2 * Number.parseFloat(getComputedStyle(neck).borderTopLeftRadius),
+    buttonHigh: button.offsetHeight,
     cardTop,
     cardBottom: body.offsetHeight,
     cardRound: neck.offsetHeight - cardTop,

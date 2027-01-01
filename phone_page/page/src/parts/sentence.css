@@ -32,7 +32,7 @@
 }
 .place-rest.gone {
   position: absolute;
-  top: calc(var(--page-top) + var(--head) + var(--place-gap));
+  top: calc(var(--page-top) + var(--head-and-gap));
   right: var(--page-right);
   bottom: 0;
   left: var(--page-left);

@@ -104,6 +104,7 @@
   --space-m: 12px;
   --space-l: 20px;
   --place-gap: 20px;
+  --head-and-gap: calc(var(--head) + var(--place-gap));
   --sentence-before: 28px;
   --sentence-after: 24px;
   --sentence-words-gap: 4px;
