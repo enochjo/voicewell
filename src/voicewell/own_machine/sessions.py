@@ -85,7 +85,7 @@ class _Latest:
         return Starlette() if self._begun is None else self._begun.session.web
 
     def is_used_soon(self, now: datetime) -> bool:
-        return self.on is not None or now - self._used_at < _SOON
+        return self._begun is not None or now - self._used_at < _SOON
 
     def is_used(self, now: datetime) -> None:
         self._used_at = now
@@ -93,7 +93,8 @@ class _Latest:
     def begins(self, on: _On) -> None:
         self._begun = on
 
-    def has_gone(self, gone: _On) -> None:
+    def has_gone(self, gone: _On, now: datetime) -> None:
+        self._used_at = now
         if self._begun is gone:
             self._begun = None
 
@@ -135,11 +136,10 @@ class OneAtATime:
         return Ready(self._yours(on, key), address)
 
     async def end(self, host_key: HostKey) -> None:
+        self._ended_keys.add(host_key)
         on = self._latest.on
         if on is not None and on.keys.host_key == host_key:
             await on.session.end()
-        else:
-            self._ended_keys.add(host_key)
 
     async def stop(self) -> None:
         if (on := self._latest.on) is not None:
@@ -160,8 +160,7 @@ class OneAtATime:
         try:
             await on.session.run()
         finally:
-            self._latest.has_gone(on)
-            self._latest.is_used(self._hears.clock.now())
+            self._latest.has_gone(on, self._hears.clock.now())
 
     def _yours(self, on: _On, key: SessionKey) -> YourSession:
         return let_in(key, on.keys, on.group, costs_credits=False)
