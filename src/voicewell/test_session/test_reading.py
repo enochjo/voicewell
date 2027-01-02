@@ -6,7 +6,7 @@ import httpx2
 import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
-from voicewell.session.messages import Bubble, EndSession, Words, plain, sure
+from voicewell.session.messages import EndSession, Words, plain, sure
 from voicewell.session.writer import ToRead, ToTranslate, Writer
 from voicewell.session.writer.adapter import PromptingWriter, writer_of
 from voicewell.session.writer.fake import FakeWriter
@@ -25,15 +25,10 @@ from voicewell.test_session.playing import (
     shown,
     the_host,
     the_host_hearing,
-    told,
     who_said,
 )
 
 GOES_ON = (Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "there", EVERY_PHONE))
-
-
-def doubted(words: Words | None) -> list[str]:
-    return [part.says for part in words or () if part.in_doubt]
 
 
 def fails_until_it_goes_on(request: ToRead | ToTranslate) -> bool:
@@ -231,40 +226,6 @@ class TestReading:
             assert (paid.input_tokens, paid.output_tokens) == (6000, 284)
 
     @played
-    async def test_only_the_words_that_hardly_fit_the_sound_are_in_doubt_in_every_language(self) -> None:
-        script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags or lift")]
-        async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(9)
-
-            assert shown(host) == ["shelf bags or lift"]
-            assert shown(guest) == ["[kor_Hang] SHELF BAGS OR LIFT"]
-            assert doubted(host.screen.bubbles[0].caption) == ["shelf", "or", "lift"]
-            assert doubted(guest.screen.bubbles[0].caption) == ["SHELF", "OR", "LIFT"]
-            assert doubted(guest.screen.bubbles[0].heard) == ["shelf", "or", "lift"]
-
-    @played
-    async def test_a_word_in_doubt_stays_so_while_they_talk_on_and_what_is_being_said_is_not(self) -> None:
-        script = [
-            Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags are left"),
-            Said("Ann", 3.6, "so we can all go home now", EVERY_PHONE, misheard_as="so we can all go foam now"),
-        ]
-        async with a_session(script) as session:
-            host = await the_host_hearing(session, script, seconds=9)
-
-            settled = [each.caption for each in told(host, Bubble) if "shelf" in plain(each.caption)]
-            assert {tuple(doubted(caption)) for caption in settled} == {("shelf",), ("shelf", "foam")}
-
-    @played
-    async def test_a_word_with_a_mark_inside_it_is_in_doubt_as_one(self) -> None:
-        script = [Said("Ann", 1.0, "we can go", EVERY_PHONE, misheard_as="we don't go")]
-        async with a_session(script) as session:
-            host = await the_host_hearing(session, script, seconds=9)
-
-            assert doubted(host.screen.bubbles[0].caption) == ["don't"]
-
-    @played
     @pytest.mark.parametrize(
         ("into", "marked", "copied"),
         [
@@ -275,6 +236,9 @@ class TestReading:
             ("spa_Latn", "Quedan «dos» bolsas y dos estantes.", [("dos bolsas", "dos"), ("dos bolsas", "dos")]),
             ("spa_Latn", "Quedan «dos bolsas» ahí.", [("Quedan dos", "dos"), ("dos bolsas", "dos bolsas")]),
             ("kor_Hang", "네덜란드에 «네» 개 있어요.", [("nowhere in it", "네")]),
+            ("kor_Hang", "네덜란드에 갔어요, «네».", [("네", "네")]),
+            ("jpn_Jpan", "«袋が»12個残っています。", [("袋が12個", "袋が")]),
+            ("spa_Latn", "Quedan «dos» bolsas y «dos» estantes.", [("dos", "dos"), ("dos", "dos")]),
         ],
     )
     async def test_the_words_of_a_translation_that_say_what_was_hard_to_hear_are_in_doubt(

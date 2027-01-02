@@ -19,6 +19,7 @@ __all__ = ["PromptingWriter", "writer_of"]
 _MOST_TOKENS = 4096
 _AROUND = 12
 _SPACED_LETTER = r"[0-9A-Za-z\u00c0-\u024f\u0400-\u04ff]"
+_NOT_INSIDE_A_WORD = f"(?!(?<={_SPACED_LETTER}){_SPACED_LETTER})"
 _READ = """\
 People in one room talk with each other, each in their own language. Speech recognisers wrote down the newest turn, \
 spoken in {language}, by sound alone. They mishear: a word may be swapped for one that sounds alike, letters may be \
@@ -161,17 +162,25 @@ def _place_of(copied: _Copied, translated: str, *, taken: AbstractSet[int]) -> r
     words, around = words_in(copied.words), words_in(copied.with_words_around)
     if words is None:
         return range(0)
-    places = [
-        range(found.start(), found.end())
-        for found in re.finditer(f"(?<!{_SPACED_LETTER}){re.escape(words)}(?!{_SPACED_LETTER})", translated)
-    ]
-    meant = translated.find(around or words)
+    places, meant = (
+        _found(words, translated=translated),
+        _whole_words(_found(around or words, translated=translated), translated),
+    )
     nearest = [
-        place for place in places if 0 <= meant <= place.start and place.stop <= meant + len(around or words)
-    ] or places
-    whole = [
+        place for place in places if any(each.start <= place.start and place.stop <= each.stop for each in meant)
+    ]
+    best = _whole_words(nearest or places, translated)
+    return next((place for place in best if place.start not in taken), next(iter(best), range(0)))
+
+
+def _found(words: str, *, translated: str) -> Sequence[range]:
+    found = re.finditer(f"{_NOT_INSIDE_A_WORD}{re.escape(words)}{_NOT_INSIDE_A_WORD}", translated)
+    return [range(each.start(), each.end()) for each in found]
+
+
+def _whole_words(places: Sequence[range], translated: str) -> Sequence[range]:
+    return [
         place
-        for place in nearest
+        for place in places
         if not letters(translated[: place.start][-1:] + translated[place.stop : place.stop + 1])
-    ] or nearest
-    return next((place for place in whole if place.start not in taken), next(iter(whole), range(0)))
+    ] or places

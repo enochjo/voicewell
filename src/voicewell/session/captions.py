@@ -257,7 +257,9 @@ class Captions:
         writer = self._asks.writer
         if writer is None or now.language == language:
             self._becomes(language, turn, _Caption(_Written(now, now.words), None, ()))
-        elif caption.last is not None and caption.is_of(now):
+        elif (
+            caption.last is not None and caption.is_of(now) and caption.last.of.letters_in_doubt == now.letters_in_doubt
+        ):
             self._becomes(language, turn, _Caption(_Written(now, caption.last.words), None, ()))
         elif caption.is_to_be_asked(now) and self._is_waited_for(turn, language) and not self._session.is_over:
             question = _Question(language, turn, now)

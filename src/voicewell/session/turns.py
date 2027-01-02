@@ -39,6 +39,10 @@ class Settled:
         return self.language == other.language and self.letters == other.letters
 
     @cached_property
+    def letters_in_doubt(self) -> Sequence[bool]:
+        return [part.in_doubt for part in self.words for _ in letters(part.says)]
+
+    @cached_property
     def letters(self) -> str:
         return letters(self.said.words)
 
