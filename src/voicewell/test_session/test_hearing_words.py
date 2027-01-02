@@ -136,6 +136,19 @@ class TestSettlingOnWords:
         assert meet.words == "We will meet."
         assert meet.fit > eat.fit + 10
 
+    def test_judging_a_reading_that_only_ends_differently_reads_only_its_end(self) -> None:
+        said = "we will eat before the train leaves for the coast"
+        models = FakeSpeechModels(Drafted(said), llm_hears={"eng_Latn": said})
+        heard = words_heard(models)
+        read_before = models.letters_read
+
+        async def judged() -> Sequence[HeardAs]:
+            return await heard.judged([("eng_Latn", "We will eat before the train leaves for the boats.")])
+
+        asyncio.run(judged())
+
+        assert 0 < models.letters_read - read_before <= len("boats")
+
 
 VOCABULARY = 64
 EARS: Mapping[str, object] = {
