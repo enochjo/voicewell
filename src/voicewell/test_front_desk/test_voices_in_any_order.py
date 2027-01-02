@@ -1,4 +1,4 @@
-from collections.abc import Iterator, MutableSequence, Sequence
+from collections.abc import Iterator, MutableSequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal, override
@@ -8,13 +8,13 @@ import numpy as np
 from searched import met_in, seeds
 
 from voicewell.front_desk.faked import Line
-from voicewell.shared.desk_link import EnrolledVoice, FromSession, KeepVoice, SessionOrder, VoiceForgotten
+from voicewell.shared.desk_link import EnrolledVoice, SessionOrder, VoiceForgotten
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
-from voicewell.shared.wire import read_any_version
 from voicewell.test_front_desk.evening import ANN, FIRST, Voicewell, on_an_evening
 
 _NAMES, _NAMES_ELSEWHERE = ("Ann", "Anna", "Anne"), ("Anna", "Anne", "Annie")
-_MOST_CHANGES, _RENAMES_ELSEWHERE, _FORGETS, _CARRIES_WELL = 60, 0.05, 0.01, 0.05
+_MOST_CHANGES, _CARRIES_WELL = 60, 0.05
+_SELDOM, _OFTEN = 0.02, 0.5
 _MORE_THAN_ANY_ORDER_NEEDS = 1000
 
 type _Fate = Literal["answered", "held up", "answer lost"]
@@ -53,44 +53,30 @@ class _BadNetwork(httpx2.AsyncBaseTransport):
             await self._line.handle_async_request(late)
 
 
-class _NotesWhatIsKept(httpx2.AsyncBaseTransport):
-    def __init__(self, carried_by: httpx2.AsyncBaseTransport) -> None:
-        self._carried_by = carried_by
-        self.asked: list[KeepVoice] = []
-
-    @override
-    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
-        said = read_any_version(request.content.decode(), FromSession)
-        if isinstance(said, KeepVoice):
-            self.asked.append(said)
-        return await self._carried_by.handle_async_request(request)
-
-
 class _Elsewhere:
     def __init__(self, order: SessionOrder, line: Line, random: np.random.Generator) -> None:
-        self._notes = _NotesWhatIsKept(line)
-        self._desk = FrontDeskOverTheWeb(order, lambda: self._notes)
+        self._desk = FrontDeskOverTheWeb(order, lambda: line)
         self._random = random
-        self._unread: KeepVoice | None = None
+        self._unread: EnrolledVoice | None = None
 
     async def voices(self) -> tuple[EnrolledVoice, ...] | None:
         return await self._desk.voices()
 
-    async def may_rename(self) -> bool:
+    async def may_rename(self, chance: float) -> bool:
         name = self._random.choice(_NAMES_ELSEWHERE)
-        if self._random.random() >= _RENAMES_ELSEWHERE:
+        if self._random.random() >= chance:
             return False
         for voice in await self.voices() or ():
             if voice.name != name:
                 given = replace(voice, name=name)
                 assert await self._desk.keep_voice(given) == given
-                self._unread = self._notes.asked[-1]
+                self._unread = given
                 return True
         return False
 
-    def takes_unread(self, *, asked_by_the_session: Sequence[KeepVoice]) -> EnrolledVoice | None:
+    def takes_unread(self) -> EnrolledVoice | None:
         unread, self._unread = self._unread, None
-        return None if unread is None or unread in asked_by_the_session else unread.voice
+        return unread
 
 
 @on_an_evening
@@ -100,21 +86,21 @@ async def _changes_a_voice_over_a_bad_network(v: Voicewell, seed: int, met: Muta
     await v.until(2)
     order, random = v.sessions[0].order, np.random.default_rng(seed)
     network = _BadNetwork(Line(v), random)
-    notes = _NotesWhatIsKept(network)
-    session, elsewhere = FrontDeskOverTheWeb(order, lambda: notes), _Elsewhere(order, Line(v), random)
+    session, elsewhere = FrontDeskOverTheWeb(order, lambda: network), _Elsewhere(order, Line(v), random)
 
+    renamed_or_forgotten = random.choice((_SELDOM, _OFTEN))
     believed: EnrolledVoice | VoiceForgotten | None = None
     for _ in range(random.integers(_MOST_CHANGES)):
         asked: EnrolledVoice | VoiceForgotten | None = None
         answer: EnrolledVoice | VoiceForgotten | None = None
         while answer is None:
             network.carries_well = random.random() < _CARRIES_WELL
-            if believed is not None and await elsewhere.may_rename():
+            if await elsewhere.may_rename(renamed_or_forgotten):
                 network.met.append("renamed elsewhere")
             if not isinstance(asked, VoiceForgotten):
-                asked = _a_change(random)
+                asked = _a_change(random, forgets=renamed_or_forgotten)
             answer = await _asks(session, asked)
-        assert answer == (elsewhere.takes_unread(asked_by_the_session=notes.asked) or asked), network.met
+        assert answer == (elsewhere.takes_unread() or asked), network.met
         believed = answer
         if isinstance(believed, VoiceForgotten):
             break
@@ -134,8 +120,8 @@ async def _asks(
     return await session.keep_voice(asked)
 
 
-def _a_change(random: np.random.Generator) -> EnrolledVoice | VoiceForgotten:
-    return VoiceForgotten() if random.random() < _FORGETS else replace(ANN, name=random.choice(_NAMES))
+def _a_change(random: np.random.Generator, *, forgets: float) -> EnrolledVoice | VoiceForgotten:
+    return VoiceForgotten() if random.random() < forgets else replace(ANN, name=random.choice(_NAMES))
 
 
 def test_what_a_session_was_last_told_of_a_voice_stands_whatever_is_lost_or_comes_late(tmp_path: Path) -> None:
