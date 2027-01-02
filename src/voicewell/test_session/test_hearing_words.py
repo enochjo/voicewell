@@ -11,10 +11,10 @@ from transformers import OmniASRConfig, OmniASRCTCConfig, OmniASRForConditionalG
 
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import HeardAs
+from voicewell.session.listener.apple import AppleEncoder, AppleLlm
+from voicewell.session.listener.nvidia import NvidiaEncoder, NvidiaLlm
 from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, WordsHeard
-from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
-from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
 from voicewell.shared.languages import LanguageCode, SpokenLanguage
 from voicewell.shared.speech_models import Precision
 
