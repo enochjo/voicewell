@@ -36,6 +36,13 @@ def words_heard(models: FakeSpeechModels) -> WordsHeard:
     return heard
 
 
+async def judged(models: FakeSpeechModels, said: Sequence[tuple[SpokenLanguage, str]]) -> Sequence[HeardAs]:
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does)
+    heard = await loaded.settled(models.sounds)
+    assert heard is not None
+    return await heard.judged(said)
+
+
 def fittest(hearings: Sequence[HeardAs]) -> str:
     return max(hearings, key=lambda heard: heard.fit).words
 
@@ -116,6 +123,21 @@ class TestSettlingOnWords:
         heard = words_heard(FakeSpeechModels(Drafted(drafted), llm_hears={language: said}))
 
         assert next(each.in_doubt for each in heard.hearings if each.words == said) == places
+
+    def test_a_reading_with_a_letter_no_language_uses_fits_badly_and_the_others_are_still_judged(self) -> None:
+        models = FakeSpeechModels(
+            Drafted("i met soren today", {"ø": 25.0}), llm_hears={"eng_Latn": "i met soren today"}
+        )
+        readings: list[tuple[SpokenLanguage, str]] = [
+            ("eng_Latn", "I met Soren today."),
+            ("eng_Latn", "I met Søren today."),
+        ]
+
+        good, odd = asyncio.run(judged(models, readings))
+
+        assert good.fit > odd.fit
+        assert good.in_doubt == set()
+        assert odd.in_doubt == {*range(4, 9)}
 
     def test_live_words_dont_wait_until_a_line_is_settled(self) -> None:
         models = FakeSpeechModels(Drafted("we wil eet"), llm_hears={"eng_Latn": "we will meet"})

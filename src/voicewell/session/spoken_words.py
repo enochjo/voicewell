@@ -41,7 +41,8 @@ def with_doubt(words: str, in_doubt: AbstractSet[int]) -> Words:
     doubted, place = list[bool](), 0
     for letter in words:
         spells = len(letters(letter))
-        doubted.append(spells > 0 and place in in_doubt)
+        is_inside_a_word = spells > 0 or (place - 1 in in_doubt and not letter.isspace())
+        doubted.append(is_inside_a_word and place in in_doubt)
         place += spells
     return tuple(
         Part("".join(letter for letter, _ in alike), is_doubted)

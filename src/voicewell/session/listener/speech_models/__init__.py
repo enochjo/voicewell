@@ -200,7 +200,7 @@ class _Ctc:
         return fits
 
     def letter_fits(self, chances: torch.Tensor, said: Sequence[str]) -> Sequence[Sequence[float]]:
-        allowed = _without(self._letters.never_heard, chances).log_softmax(dim=-1).cpu()
+        allowed = _without(self._letters.never_heard, chances).log_softmax(dim=-1).clamp(min=-_NO_FIT).cpu()
         return [self._lined_up(allowed, self._letters.spelled(words)) for words in said]
 
     def _lined_up(self, chances: torch.Tensor, spelled: Sequence[int]) -> Sequence[float]:

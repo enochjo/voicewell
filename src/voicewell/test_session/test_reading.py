@@ -1,6 +1,6 @@
 import functools
 import json
-from collections.abc import Callable, Mapping, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableSequence
 
 import httpx2
 import pytest
@@ -12,6 +12,7 @@ from voicewell.session.writer.adapter import PromptingWriter, writer_of
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.languages import LANGUAGES, LanguageCode
 from voicewell.shared.translator import Haiku, NoTranslator
 from voicewell.shared.translator.fake import FakeTranslator
 from voicewell.test_session.playing import (
@@ -36,6 +37,10 @@ def doubted(words: Words | None) -> list[str]:
 
 def fails_until_it_goes_on(request: ToRead | ToTranslate) -> bool:
     return isinstance(request, ToTranslate) and not plain(request.words).endswith("there")
+
+
+def with_marks(words: Words) -> str:
+    return "".join(f"«{part.says}»" if part.in_doubt else part.says for part in words)
 
 
 class TestReading:
@@ -239,33 +244,45 @@ class TestReading:
             assert doubted(guest.screen.bubbles[0].heard) == ["shelf", "or", "lift"]
 
     @played
+    async def test_a_word_with_a_mark_inside_it_is_in_doubt_as_one(self) -> None:
+        script = [Said("Ann", 1.0, "we can go", EVERY_PHONE, misheard_as="we don't go")]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=9)
+
+            assert doubted(host.screen.bubbles[0].caption) == ["don't"]
+
+    @played
     @pytest.mark.parametrize(
-        ("spanish", "copied", "in_doubt"),
+        ("into", "marked", "copied"),
         [
-            ("Quedan bolsas de estante.", ["estante"], ["estante"]),
-            ("Quedan 12 bolsas y 2 estantes.", ["2", "estantes"], ["2", "estantes"]),
-            ("Quedan bolsas de estante.", ["shelf"], []),
+            ("spa_Latn", "Quedan bolsas de «estante».", {"estante": "de estante"}),
+            ("spa_Latn", "Quedan 12 bolsas y «2» «estantes».", {"2": "y 2", "estantes": "2 estantes"}),
+            ("spa_Latn", "Quedan bolsas de estante.", {"shelf": "shelf bags"}),
+            ("spa_Latn", "Quedan dos bolsas y «dos» estantes.", {"dos": "y dos estantes"}),
+            ("kor_Hang", "네덜란드에 «네» 개 있어요.", {"네": "nowhere in it"}),
         ],
     )
     async def test_the_words_of_a_translation_that_say_what_was_hard_to_hear_are_in_doubt(
-        self, spanish: str, copied: Sequence[str], in_doubt: Sequence[str]
+        self, into: LanguageCode, marked: str, copied: Mapping[str, str]
     ) -> None:
         asked = list[str]()
+        language, translation = LANGUAGES[into].english_name.lower(), marked.replace("«", "").replace("»", "")
 
         def answer(request: httpx2.Request) -> httpx2.Response:
             if b'"readings"' in request.content:
                 return haikus_answer("end_turn", {"readings": ["Shelf bags are left."]}, tokens=(1, 1))
             asked.append(json.loads(request.content)["messages"][0]["content"])
-            form = {"english": "Shelf bags are left.", "spanish": spanish, "hard_to_hear_in_spanish": copied}
+            copies = [{"with_words_around": around, "words": words} for words, around in copied.items()]
+            form = {"english": "Shelf bags are left.", language: translation, f"hard_to_hear_in_{language}": copies}
             return haikus_answer("end_turn", form, tokens=(1, 1))
 
         script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags are left")]
         async with a_session(script, writer=over_the_web(answer)) as session:
-            host = await the_host_hearing(session, script, seconds=9, reads="spa_Latn")
+            host = await the_host_hearing(session, script, seconds=9, reads=into)
 
             assert "\n- shelf" in asked[0]
-            assert shown(host) == [spanish]
-            assert doubted(host.screen.bubbles[0].caption) == in_doubt
+            assert shown(host) == [translation]
+            assert with_marks(host.screen.bubbles[0].caption) == marked
 
     @played
     async def test_what_haiku_makes_of_misheard_words_shows_where_it_fits_the_sound(self) -> None:

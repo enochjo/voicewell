@@ -1,10 +1,13 @@
 import re
 from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, make_dataclass
+from itertools import groupby
 
 import httpx2
 
-from voicewell.session.messages import Part, Words, plain, sure
+from voicewell.session.listener import letters
+from voicewell.session.messages import Part, Words, plain
 from voicewell.session.writer import Said, ToRead, ToTranslate, Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
@@ -15,6 +18,7 @@ from voicewell.shared.translator.adapter import translator_of
 __all__ = ["PromptingWriter", "writer_of"]
 
 _MOST_TOKENS = 4096
+_AROUND = 12
 _SPACED_LETTER = r"[0-9A-Za-z\u00c0-\u024f\u0400-\u04ff]"
 _READ = """\
 People in one room talk with each other, each in their own language. Speech recognisers wrote down the newest turn, \
@@ -43,7 +47,8 @@ First put it into plain English. Then say that in {language}."""
 _CARRY_DOUBT = """
 Parts of the turn were hard to hear. They are listed after it, and one may be only some letters of a word. Read the \
 turn as a whole, and translate it as if they weren't listed. Last, for each part, copy out of your {language} the \
-words that say it there, as few as will do and letter for letter. Copy only {language} words, never the part itself."""
+words that say it there, as few as will do and letter for letter. Copy only {language} words, never the part itself. \
+Before them, copy the same words with a word or two around them, to show which place in your {language} is meant."""
 
 
 def _hard_to_hear_in(into: LanguageCode) -> str:
@@ -55,12 +60,18 @@ class _Read:
     readings: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class _Copied:
+    with_words_around: str
+    words: str
+
+
 _TRANSLATED: Mapping[LanguageCode, type[object]] = {
     code: make_dataclass("_Translated", dict.fromkeys(("english", language.english_name.lower()), str).items())
     for code, language in LANGUAGES.items()
 }
 _TRANSLATED_IN_DOUBT: Mapping[LanguageCode, type[object]] = {
-    code: make_dataclass("_TranslatedInDoubt", [(_hard_to_hear_in(code), tuple[str, ...])], bases=(form,))
+    code: make_dataclass("_TranslatedInDoubt", [(_hard_to_hear_in(code), tuple[_Copied, ...])], bases=(form,))
     for code, form in _TRANSLATED.items()
 }
 
@@ -100,7 +111,7 @@ class PromptingWriter:
 
     async def translated(self, request: ToTranslate) -> Words | None:
         language = LANGUAGES[request.into].english_name
-        hard_to_hear = [f"- {part.says}" for part in request.words if part.in_doubt]
+        hard_to_hear = _listed(request.words)
         asked = ToFillIn(
             (_TRANSLATED_IN_DOUBT if hard_to_hear else _TRANSLATED)[request.into],
             instructions=(_TRANSLATE + (_CARRY_DOUBT if hard_to_hear else "")).replace("{language}", language),
@@ -128,9 +139,43 @@ def _after(before: Sequence[Said], newest: str, its_words: Sequence[str]) -> str
     return "\n".join(["Conversation so far:", *conversation, "", newest, *its_words])
 
 
-def _doubting(translated: str, hard_to_hear: Sequence[str]) -> Words:
-    its_words = sorted((re.escape(words) for said in hard_to_hear if (words := words_in(said))), key=len, reverse=True)
-    if not its_words:
-        return sure(translated)
-    parts = re.split(f"(?<!{_SPACED_LETTER})({'|'.join(its_words)})(?!{_SPACED_LETTER})", translated)
-    return tuple(Part(says, in_doubt=place % 2 == 1) for place, says in enumerate(parts) if says)
+def _listed(words: Words) -> Sequence[str]:
+    whole, listed, since = plain(words), list[str](), 0
+    for part in words:
+        to = since + len(part.says)
+        if part.in_doubt:
+            around = (whole[max(0, since - reach) : to + reach].strip() for reach in range(_AROUND, 0, -1))
+            only_there = next((each for each in around if each.count(part.says) == 1), part.says)
+            listed.append(f"- {part.says}" + (f' (in "{only_there}")' if whole.count(part.says) > 1 else ""))
+        since = to
+    return listed
+
+
+def _doubting(translated: str, hard_to_hear: Sequence[_Copied]) -> Words:
+    in_doubt = set[int]()
+    for copied in hard_to_hear:
+        in_doubt.update(_place_of(copied, translated, taken=in_doubt))
+    return tuple(
+        Part("".join(translated[place] for place in places), is_doubted)
+        for is_doubted, places in groupby(range(len(translated)), key=in_doubt.__contains__)
+    )
+
+
+def _place_of(copied: _Copied, translated: str, *, taken: AbstractSet[int]) -> range:
+    words, around = words_in(copied.words), words_in(copied.with_words_around)
+    if words is None:
+        return range(0)
+    meant = translated.find(around or words)
+    places = [
+        range(found.start(), found.end())
+        for found in re.finditer(f"(?<!{_SPACED_LETTER}){re.escape(words)}(?!{_SPACED_LETTER})", translated)
+        if found.start() not in taken
+    ]
+    meant_by = [place for place in places if 0 <= meant <= place.start and place.stop <= meant + len(around or words)]
+    nearest = meant_by or places
+    whole = [
+        place
+        for place in nearest
+        if not letters(translated[: place.start][-1:] + translated[place.stop : place.stop + 1])
+    ]
+    return next(iter(whole or nearest), range(0))

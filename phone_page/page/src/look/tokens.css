@@ -24,6 +24,7 @@
   --surface: #fff;
   --ink: #101114;
   --dim: #686c75;
+  --in-doubt: #5e626b;
   --separator: rgba(20, 25, 40, 0.12);
   --track: #dfe2ea;
   --on-track: #444851;
@@ -75,7 +76,6 @@
   --fade-in-from: 0.3;
   --pressed: 0.55;
   --over-dim: 0.35;
-  --in-doubt: 60%;
 
   --text-root: 106.25%;
   --text-footnote: 0.765em;

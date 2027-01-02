@@ -3,7 +3,7 @@ import type { PageHeld } from "./page/src/core/held";
 import { sessionShown } from "./page/src/core/session";
 import { pageAfter } from "./page/src/core/whole_page";
 import { changesShown } from "./page/src/core/word_changes";
-import { lineShown, plain, typingShown, type WordShown } from "./page/src/core/words";
+import { lineShown, partsShown, plain, typingShown, type WordShown } from "./page/src/core/words";
 import {
   bubbleOf,
   caughtUp,
@@ -345,6 +345,19 @@ describe("Words that change where they stand", () => {
 });
 
 describe("Words in doubt", () => {
+  test.each([
+    ["现在", "十二点", "。"],
+    ["「", "駅", "」です"],
+  ])("%s%s%s fades its words in doubt with the marks beside them", (before, doubted, after) => {
+    const shown = partsShown([
+      { kind: "part", says: before, in_doubt: false },
+      { kind: "part", says: doubted, in_doubt: true },
+      { kind: "part", says: after, in_doubt: false },
+    ]);
+
+    expect(shown.find(({ inDoubt }) => inDoubt)?.says).toContain(doubted);
+  });
+
   test("a word stays in doubt as it is typed and once it stands, and no part of a word is in doubt alone", () => {
     const says = [
       { kind: "part", says: "I paid ", in_doubt: false },

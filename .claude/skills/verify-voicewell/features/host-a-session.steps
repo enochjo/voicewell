@@ -11,7 +11,7 @@ ann taps Models Meta Omnilingual
 ann sees Cheapest of 15 cards
 ann taps 7B
 ann sees Cheapest of 11 cards
-ann taps Cheapest of 11 cards from $0.27/hr
+ann taps Cheapest of 11 cards from $0.28/hr
 ann pictures 2-models
 ann taps Start session
 ann sees Join session
@@ -25,7 +25,7 @@ ben taps Join session
 ben taps Menu
 ben taps Mic On
 ben taps Menu
-ann sees Yes, I think we are all here.
+ann sees Yes, I think we are all near.
 owner runs sessions
 ann taps Menu
 ann sees 2 here

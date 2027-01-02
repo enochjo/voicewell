@@ -13,6 +13,7 @@ const segments = new Intl.Segmenter(undefined, { granularity: "word" });
 const BREAKS_ANYWHERE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Khmer}]/u;
 
+const LETTER = /[\p{L}\p{M}\p{N}]/gu;
 const HALF = 0.5;
 
 export const lettersOf = (words: string) => words.toLowerCase().replaceAll(/[^\p{L}\p{M}\p{N}]/gu, "");
@@ -24,7 +25,8 @@ export function wordsIn(words: Words): readonly Word[] {
   return [...plain(words).matchAll(/\S+/g)].flatMap(({ 0: chunk, index }) => {
     let from = index;
     return cutUp(chunk).map((says, at) => {
-      const share = doubted.slice(from, from + says.length).filter(Boolean).length / says.length;
+      const letters = [...says.matchAll(LETTER)].map((letter) => doubted[from + letter.index]);
+      const share = letters.filter(Boolean).length / letters.length;
       const inDoubt = share > (UNSPACED.test(says) ? HALF : 0);
       from += says.length;
       return { says, apart: at === 0, inDoubt };
