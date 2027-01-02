@@ -1,9 +1,7 @@
 # 302. What the GPU does first is decided once
 
-A Mac once had its own rule for what waits, and another rule stopped the Diarizer whenever live words waited. With such rules, machines drift apart.
+With rules of its own, a Mac would drift apart from a rented GPU. So one list orders the jobs on every machine: finish what someone has just said, tell who talks, then update live words. The GPU takes one step at a time, of the most important job. An RTX PRO 4000 was no slower than with eight at once.
 
-So one list orders the jobs: finish what someone has just said, tell who talks, then update live words. Each job is many short steps, and whenever the GPU is free it takes a step of the most important job waiting. A machine says only how many steps it takes at once.
+After a limit, a job takes turns with the most important. For who talks it is 0.1 s: with 0.25 s, an M1's Diarizer never caught up in busy moments, so no live words were asked for. For live words it is 2 s: with 0.5 s, captions came a second later.
 
-A job asked for half a second ago, which is how often the Diarizer listens, counts as the most important. Without that limit, an M1 told who talks up to half a second later than before.
-
-NVIDIA takes two steps at once. Captured calls take turns (ADR 279), in no order, so with more steps than two that would decide what comes first.
+The Diarizer and live words also take turns, each asked only once the other is done. While live words wait, captions have the GPU alone.

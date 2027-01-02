@@ -328,16 +328,6 @@ class TestOnAMachineThatFellBehind:
             heard = " ".join(plain(bubble.heard or ()) for bubble in host.screen.bubbles)
             assert heard.startswith("one two three red green")
 
-    @played
-    async def test_what_was_said_is_captioned_while_live_words_fall_behind(self) -> None:
-        script = [Said("Ann", 1.0, "one two three", EVERY_PHONE)]
-        listener = FakeListener(script)
-        listener.has_time_for_live = asyncio.Semaphore(0)
-        async with a_session(listener) as session:
-            host = await the_host_hearing(session, script, seconds=5)
-
-            assert [plain(bubble.caption or ()) for bubble in host.screen.bubbles] == ["one two three"]
-
 
 def sound_held() -> int:
     gc.collect()

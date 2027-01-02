@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -8,13 +8,18 @@ from enum import IntEnum, auto
 from voicewell.session.listener.speech_models import Does
 from voicewell.shared.clock import Clock
 
-_WAITS_AT_MOST = timedelta(seconds=0.5)
-
 
 class Job(IntEnum):
     FINISH_WHAT_WAS_SAID = auto()
     TELL_WHO_TALKS = auto()
     UPDATE_LIVE_WORDS = auto()
+
+
+_GIVES_WAY_AT_MOST: Mapping[Job, timedelta] = {
+    Job.FINISH_WHAT_WAS_SAID: timedelta(0),
+    Job.TELL_WHO_TALKS: timedelta(seconds=0.1),
+    Job.UPDATE_LIVE_WORDS: timedelta(seconds=2),
+}
 
 
 @dataclass(frozen=True)
@@ -87,7 +92,7 @@ class _Order:
 
     def to_begin(self, now: datetime) -> _Step | None:
         def importance(step: _Step) -> Job:
-            return min(Job) if now - step.of.at >= _WAITS_AT_MOST else step.of.job
+            return min(Job) if now - step.of.at >= _GIVES_WAY_AT_MOST[step.of.job] else step.of.job
 
         if self._under_way is not None or not self._waiting:
             return None

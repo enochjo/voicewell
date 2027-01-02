@@ -128,10 +128,9 @@ class Recordings:
         self._waiting: dict[PhraseKey, Speech] = {}
         self._heard_as: dict[PhraseKey, PhraseKey] = {}
         self._numbers: dict[PhraseKey, PhraseId] = {}
-        self._talking: dict[PhraseId, _Talking] = {}
-        self._being_heard: dict[PhraseId, _Talking] | None = None
+        self._talking: Mapping[PhraseId, _Talking] = {}
         self._to_settle = deque[_Ended]()
-        self._is_diarizing = self._is_settling = False
+        self._is_following = self._is_settling = False
 
     @property
     def all_heard(self) -> bool:
@@ -150,39 +149,39 @@ class Recordings:
         self._ear = None
         for held in (self._going, self._counted, self._waiting):
             held.clear()
-        for talking in self._live:
-            talking.clear()
 
     def to_ask(self) -> Sequence[Ask]:
         asks = list[Ask]()
-        if not self._is_diarizing:
-            steps = [step for recording in self._going.values() if (step := recording.next_step()) is not None]
-            if steps:
-                self._is_diarizing = True
-                asks.append(WhoTalks(steps, partial(self._told_who_talks, steps)))
+        if not self._is_following:
+            if (following := self._next_to_follow()) is not None:
+                self._is_following = True
+                asks.append(following)
             else:
                 self._end_what_left()
                 self._forget_what_every_recording_is_past()
-        if self._being_heard is None and self._talking:
-            asks.append(self._next_to_hear_live())
         if not self._is_settling and self._to_settle:
             self._is_settling = True
             asks.append(self._next_to_settle())
         return asks
 
-    def _next_to_hear_live(self) -> WhatIsBeingSaid:
-        self._being_heard, self._talking = self._talking, {}
-        return WhatIsBeingSaid(
-            {phrase: each.heard for phrase, each in self._being_heard.items()},
-            self._told_what_is_being_said,
-        )
+    def _next_to_follow(self) -> WhoTalks | WhatIsBeingSaid | None:
+        if talking := self._talking:
+            self._talking = {}
+            return WhatIsBeingSaid(
+                {phrase: each.heard for phrase, each in talking.items()},
+                partial(self._told_what_is_being_said, talking),
+            )
+        steps = [step for recording in self._going.values() if (step := recording.next_step()) is not None]
+        if steps:
+            return WhoTalks(steps, partial(self._told_who_talks, steps))
+        return None
 
     def _next_to_settle(self) -> WhatWasSaid:
         ended = self._to_settle[0]
         return WhatWasSaid(ended.clearest_first, partial(self._told_what_was_said, ended))
 
     def _told_who_talks(self, steps: Sequence[DiarizerStep], chances: Sequence[torch.Tensor], *, now: float) -> None:
-        self._is_diarizing = False
+        self._is_following = False
         self._choose_the_ear(now)
         heard = [(self._going[step.recording], step, chance) for step, chance in zip(steps, chances, strict=True)]
         for recording, step, chance in sorted(heard, key=lambda each: each[0] is not self._ear):
@@ -193,17 +192,18 @@ class Recordings:
         if ear is not None and ear.caught_up and any(step.recording == ear.id for step in steps):
             self._talking = self._to_show(ear)
 
-    def _told_what_is_being_said(self, heard: Mapping[PhraseId, HeardLive]) -> None:
-        assert self._being_heard is not None, "live words are told only once asked for"
-        still_talking, self._being_heard = self._being_heard, None
-        for phrase, each in still_talking.items():
-            if phrase in heard:
-                self._take(LivePhrase(phrase, each.carries_on, each.heard.seconds_alone, heard[phrase]))
+    def _told_what_is_being_said(
+        self, talking: Mapping[PhraseId, _Talking], heard: Mapping[PhraseId, HeardLive]
+    ) -> None:
+        self._is_following = False
+        for phrase, words in heard.items():
+            each = talking[phrase]
+            self._take(LivePhrase(phrase, each.carries_on, each.heard.seconds_alone, words))
 
     def _told_what_was_said(self, ended: _Ended, heard: Heard | None) -> None:
         self._is_settling = False
         if heard is None:
-            self._over(ended.phrase, PhraseGone(ended.phrase, ended.carries_on))
+            self._take(PhraseGone(ended.phrase, ended.carries_on))
         else:
             clearest = ended.clearest_first[0]
             start = self._began + timedelta(seconds=clearest.whole.starts_at)
@@ -217,10 +217,10 @@ class Recordings:
                 start,
                 end,
             )
-            self._over(ended.phrase, SettledPhrase(said, judge=heard))
+            self._take(SettledPhrase(said, judge=heard))
         self._to_settle.popleft()
 
-    def _to_show(self, ear: Recording) -> dict[PhraseId, _Talking]:
+    def _to_show(self, ear: Recording) -> Mapping[PhraseId, _Talking]:
         news = [self._news_in(said, heard=self._counted.values()) for said in ear.open]
         numbered = [
             (self._number(each.parts[-1].key), each.parts[-1])
@@ -281,17 +281,7 @@ class Recordings:
         return CarriesOn(self._number(self._heard_as.get(said.after, said.after)), said.pause)
 
     def _goes(self, said: Speech) -> None:
-        phrase = self._number(said.key)
-        self._over(phrase, PhraseGone(phrase, self._carries_on(said)))
-
-    def _over(self, phrase: PhraseId, news: SettledPhrase | PhraseGone) -> None:
-        for talking in self._live:
-            talking.pop(phrase, None)
-        self._take(news)
-
-    @property
-    def _live(self) -> Sequence[dict[PhraseId, _Talking]]:
-        return [self._talking] if self._being_heard is None else [self._talking, self._being_heard]
+        self._take(PhraseGone(self._number(said.key), self._carries_on(said)))
 
     def _ended(self, said: Speech) -> None:
         self._waiting.pop(said.key, None)

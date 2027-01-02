@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Coroutine, Iterator, Sequence
+from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -20,7 +20,12 @@ SAID = "shall we start"
 HEARD = Stretch(RecordingId(AudioKey("a phone"), 0), Piece(torch.zeros(RATE), 0.0), ())
 A_FAST_STEP_SECONDS = 0.01
 A_SLOW_STEP_SECONDS = 0.2
-WAITS_AT_MOST_SECONDS = 0.5
+A_VERY_SLOW_STEP_SECONDS = 1.0
+GIVES_WAY_AT_MOST_SECONDS: Mapping[Job, float] = {
+    Job.FINISH_WHAT_WAS_SAID: 0.0,
+    Job.TELL_WHO_TALKS: 0.1,
+    Job.UPDATE_LIVE_WORDS: 2.0,
+}
 A_ROUNDING_SECONDS = 1e-6
 
 type Wait = Literal[
@@ -40,9 +45,17 @@ class TestWhatAGpuDoesFirst:
             "live words",
         ]
 
-    def test_settling_that_takes_long_holds_up_neither_who_talks_nor_live_words_until_it_ends(self) -> None:
+    def test_settling_that_takes_a_while_holds_up_live_words_but_hardly_who_talks(self) -> None:
         gpu = SharedGpu(step_seconds=A_SLOW_STEP_SECONDS)
-        assert gpu.did(gpu.updates_live_words(), gpu.tells_who_talks(), gpu.settles())[-1] == "settled"
+        assert gpu.did(gpu.updates_live_words(), gpu.tells_who_talks(), gpu.settles()) == [
+            "who talks",
+            "settled",
+            "live words",
+        ]
+
+    def test_settling_that_takes_very_long_doesnt_hold_up_live_words_until_it_ends(self) -> None:
+        gpu = SharedGpu(step_seconds=A_VERY_SLOW_STEP_SECONDS)
+        assert gpu.did(gpu.updates_live_words(), gpu.settles()) == ["live words", "settled"]
 
     def test_a_phrase_that_ends_while_live_words_are_updated_is_settled_before_the_rest_of_them(self) -> None:
         gpu = SharedGpu()
@@ -152,7 +165,7 @@ class BusyGpu:
         if any(other.job > asked.job for other in others):
             self._met.add("a job waits for a more important one")
         if any(other.job < asked.job for other in others):
-            assert self._clock.elapsed() - asked.asked_at >= WAITS_AT_MOST_SECONDS - A_ROUNDING_SECONDS
+            assert self._clock.elapsed() - asked.asked_at >= GIVES_WAY_AT_MOST_SECONDS[asked.job] - A_ROUNDING_SECONDS
             self._met.add("a job has waited long enough")
 
 
