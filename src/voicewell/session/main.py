@@ -23,7 +23,7 @@ from voicewell.shared.translator import Haiku, NoTranslator
 def main() -> None:
     log_to_output(logging.INFO)
     order = read_settings(os.environ, SessionOrder)
-    listener = GpuListener(read_settings(os.environ, SpeechModels), gpu_here("half"))
+    listener = GpuListener(read_settings(os.environ, SpeechModels), gpu_here("half"), SystemClock())
     writer = writer_of(Haiku(order.anthropic_api_key), SystemClock(), made=httpx2.AsyncHTTPTransport)
     asyncio.run(serve(order, listener, writer, listening=listens(SESSION_PORT)))
 

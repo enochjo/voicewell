@@ -9,12 +9,24 @@ from decimal import Decimal, InvalidOperation
 
 import httpx2
 
-from voicewell.gpus.runpod import Card, GpuId, GpuState, Machine, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import (
+    Card,
+    CardAndDisk,
+    GpuId,
+    GpuState,
+    MachineId,
+    PlacedGpu,
+    Refused,
+    RentedGpu,
+    RunPodFailed,
+)
 from voicewell.shared.wire import read_others
 
 log = logging.getLogger(__name__)
 
 _API = "https://api.runpod.io/v2"
+_GRAPHQL = "https://api.runpod.io/graphql"
+_PLACED = "{ myself { pods { id name machineId createdAt machine { gpuTypeId dataCenterId } } } }"
 _TEMPLATE_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
 _CUDA = "12.8"
 _STATES: Mapping[str, GpuState] = {
@@ -79,6 +91,36 @@ class _Pods:
 
 
 @dataclass(frozen=True)
+class _PodsMachine:
+    gpu_type_id: str | None
+    data_center_id: str | None
+
+
+@dataclass(frozen=True)
+class _PlacedPod:
+    id: GpuId
+    name: str
+    machine_id: MachineId | None
+    created_at: datetime
+    machine: _PodsMachine | None
+
+
+@dataclass(frozen=True)
+class _Account:
+    pods: tuple[_PlacedPod, ...]
+
+
+@dataclass(frozen=True)
+class _Asked:
+    myself: _Account
+
+
+@dataclass(frozen=True)
+class _GraphqlAnswer:
+    data: _Asked
+
+
+@dataclass(frozen=True)
 class _Logged:
     source: str
     line: str
@@ -109,14 +151,14 @@ class RunPodAdapter:
             }
 
     async def rent(
-        self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
+        self, name: str, wanted: CardAndDisk, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
     ) -> GpuId | None:
         pod = {
             "name": name,
             "image": _TEMPLATE_IMAGE,
             "cloud": "SECURE",
-            "gpu": {"id": machine.card.name, "count": 1, "minCudaVersion": _CUDA},
-            "disk": machine.disk_gb,
+            "gpu": {"id": wanted.card.name, "count": 1, "minCudaVersion": _CUDA},
+            "disk": wanted.disk_gb,
             "stopAt": stop_at.isoformat(timespec="seconds"),
             "entrypoint": ["bash", "-c"],
             "cmd": [start_script],
@@ -135,6 +177,23 @@ class RunPodAdapter:
             async with self._client() as client:
                 pods = read_others((await _accepted(await client.get("/pods"))).text, _Pods).pods
             return [_as_rented(pod, pod.gpu) for pod in pods if pod.status != _ENDED and pod.gpu is not None]
+
+    async def placed(self) -> list[PlacedGpu]:
+        with _failing_as_the_port_says():
+            async with self._client() as client:
+                response = await _accepted(await client.post(_GRAPHQL, json={"query": _PLACED}))
+            return [
+                PlacedGpu(
+                    pod.id,
+                    pod.name,
+                    pod.machine_id,
+                    pod.machine.data_center_id,
+                    pod.machine.gpu_type_id,
+                    pod.created_at,
+                )
+                for pod in read_others(response.text, _GraphqlAnswer).data.myself.pods
+                if pod.machine_id and pod.machine and pod.machine.gpu_type_id
+            ]
 
     async def log(self, gpu: GpuId) -> str | None:
         lines: list[str] = []

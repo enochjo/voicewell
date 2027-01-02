@@ -172,7 +172,7 @@ async def test_a_session_whose_gpu_went_is_paid_for_until_last_seen(v: Voicewell
     host = await v.host()
     await host.starts(FIRST)
     await v.until(5, seconds=5)
-    v.runpod.exits(v.runpod.gpus[0])
+    await v.runpod.end(v.runpod.gpus[0].id)
     if noticed_by == "its Host":
         await v.until(6, seconds=30)
         await host.ends(FIRST)

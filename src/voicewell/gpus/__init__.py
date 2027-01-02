@@ -9,9 +9,9 @@ from pathlib import Path
 from voicewell.gpus.code import packed_code, packed_code_with
 from voicewell.gpus.runpod import (
     Card,
+    CardAndDisk,
     GpuState,
     HeldByRunPod,
-    Machine,
     Refused,
     RentedGpu,
     RunPod,
@@ -122,7 +122,7 @@ class Gpus:
         )
         asked = self._runpod.rent(
             job.name,
-            Machine(card, job.needs.disk_gb),
+            CardAndDisk(card, job.needs.disk_gb),
             start_script=_START_SCRIPT + job.start_script,
             settings={**job.settings, **as_environment(settings), "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY},
             stop_at=now + _LONGEST_RUN,

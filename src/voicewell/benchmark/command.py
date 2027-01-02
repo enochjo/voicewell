@@ -161,7 +161,7 @@ def _on_the_gpu() -> Listener:
     from voicewell.session.listener.adapter import GpuListener
     from voicewell.session.listener.gpu import gpu_here
 
-    return GpuListener(SpeechModels(), gpu_here("half"))
+    return GpuListener(SpeechModels(), gpu_here("half"), SystemClock())
 
 
 def _cuda_timed() -> TimedGpu:
