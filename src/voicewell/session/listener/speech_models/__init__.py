@@ -15,7 +15,8 @@ from voicewell.session.listener import HOPELESSLY_WORSE, MAY_END_A_WORD, RATE, H
 from voicewell.session.listener.model_files import model_folder
 from voicewell.session.messages import Part
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
-from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
+from voicewell.shared.machines import GpuMaker
+from voicewell.shared.speech_models import CTC, LLM, Download, SpeechModels
 
 __all__ = [
     "Does",
@@ -57,9 +58,9 @@ class Does(Protocol):
 
 
 def load_speech_models(
-    models: SpeechModels, does: Does, *, encoder: Callable[[str], Encoder], llm: Callable[[str], Llm]
+    models: SpeechModels, does: Does, *, maker: GpuMaker, encoder: Callable[[str], Encoder], llm: Callable[[str], Llm]
 ) -> "LoadedSpeechModels":
-    ctc_folder, llm_folder = _folder(CTC[models.ctc]), _folder(LLM[models.llm])
+    ctc_folder, llm_folder = _folder(CTC[models.ctc].download_for(maker)), _folder(LLM[models.llm].download_for(maker))
     letters = _letters_in(
         llm_folder, blank=AutoConfig.from_pretrained(ctc_folder, local_files_only=True).blank_token_id
     )
@@ -308,7 +309,7 @@ class _WordsProcessor(Protocol):
     ) -> BatchFeature: ...
 
 
-def _folder(model: SpeechModel) -> str:
+def _folder(model: Download) -> str:
     return model_folder(model.name, revision=model.revision)
 
 

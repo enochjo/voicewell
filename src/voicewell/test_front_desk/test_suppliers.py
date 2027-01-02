@@ -350,7 +350,7 @@ async def test_a_gpu_is_asked_of_runpod_in_its_own_words(v: Voicewell, suppliers
     assert [sent["gpu"]["id"] for sent in rentals] == ["NVIDIA RTX A4000", "NVIDIA RTX A5000"]
     rental = rentals[1]
     settings = rental["env"]
-    assert (rental["cloud"], rental["gpu"]["count"], rental["disk"]) == ("SECURE", 1, 50)
+    assert (rental["cloud"], rental["gpu"]["count"], rental["disk"]) == ("SECURE", 1, 39)
     assert datetime.fromisoformat(rental["stopAt"]) == at(120)
     assert rental["restarts"] == {"policy": "NEVER", "terminateOnExit": True}
     assert rental["cmd"][0].startswith("#!/usr/bin/env bash")
@@ -374,7 +374,7 @@ async def test_bigger_models_are_asked_of_runpod_with_a_disk_that_holds_them_whi
     await host.starts(FIRST, biggest)
     await v.until(1)
     (rental,) = suppliers.rentals
-    assert (rental["gpu"]["id"], rental["disk"]) == ("NVIDIA A40", 86)
+    assert (rental["gpu"]["id"], rental["disk"]) == ("NVIDIA A40", 57)
 
 
 @on_an_evening

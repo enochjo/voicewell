@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import math
 import shutil
 import sys
 from collections.abc import Mapping
@@ -11,12 +12,11 @@ from typing import Literal, get_args
 import httpx2
 import torch
 from huggingface_hub import HfApi, snapshot_download
-from safetensors.torch import load_file, save_file
+from safetensors import safe_open
 from transformers import AutoModelForCTC, AutoModelForMultimodalLM
 
-from voicewell.shared.speech_models import CTC, LLM, ModelSize, SpeechModel
+from voicewell.shared.speech_models import CTC, LLM, ModelSize, SpeechModel, half_size_name
 
-_OURS = "voicewell"
 _ROUNDED_TO = torch.bfloat16
 _WEIGHTS = "model.safetensors"
 _LICENCE = "https://www.apache.org/licenses/LICENSE-2.0.txt"
@@ -55,7 +55,7 @@ def main() -> None:
     parser.add_argument("size", choices=get_args(ModelSize.__value__))
     asked = parser.parse_args(namespace=_Asked())
     original = {"ctc": CTC, "llm": LLM}[asked.kind][asked.size]
-    ours = f"{_OURS}/{original.name.split('/')[1]}-bfloat16"
+    ours = half_size_name(original.name)
     source = Path(snapshot_download(original.name, revision=original.revision))
     with TemporaryDirectory() as made:
         copy = Path(made)
@@ -77,8 +77,27 @@ def _write_copy(source: Path, *, to: Path) -> None:
             shutil.copyfile(file, to / file.name)
     config = json.loads((source / "config.json").read_text())
     (to / "config.json").write_text(json.dumps(config | {"dtype": "bfloat16"}, indent=2) + "\n")
-    weights = {name: tensor.to(_ROUNDED_TO) for name, tensor in load_file(source / _WEIGHTS).items()}
-    save_file(weights, to / _WEIGHTS, metadata={"format": "pt"})
+    _round(source / _WEIGHTS, to=to / _WEIGHTS)
+
+
+def _round(original: Path, *, to: Path) -> None:
+    with safe_open(original, framework="pt") as weights, to.open("wb") as copy:
+        header: dict[str, object] = {"__metadata__": {"format": "pt"}}
+        end = 0
+        names = sorted(weights.keys())
+        for name in names:
+            shape = weights.get_slice(name).get_shape()
+            start, end = end, end + math.prod(shape) * _ROUNDED_TO.itemsize
+            header[name] = {"dtype": "BF16", "shape": shape, "data_offsets": [start, end]}
+        written = json.dumps(header, separators=(",", ":")).encode()
+        written += b" " * (-len(written) % 8)
+        copy.write(len(written).to_bytes(8, "little") + written)
+        for name in names:
+            copy.write(_bytes_of(weights.get_tensor(name).to(_ROUNDED_TO)))
+
+
+def _bytes_of(tensor: torch.Tensor) -> memoryview:
+    return tensor.contiguous().view(-1).view(torch.uint8).numpy().data
 
 
 def _describe(original: SpeechModel, copy: Path, *, ours: str) -> None:
@@ -94,7 +113,7 @@ def _loaded(kind: _Kind, folder: Path) -> Mapping[str, str]:
     as_loaded = {"ctc": AutoModelForCTC, "llm": AutoModelForMultimodalLM}[kind]
     model = as_loaded.from_pretrained(folder, local_files_only=True, dtype=_ROUNDED_TO)
     return {
-        name: f"{tensor.dtype} {tensor.shape} {hashlib.sha256(tensor.contiguous().view(torch.uint8).numpy()).hexdigest()}"
+        name: f"{tensor.dtype} {tensor.shape} {hashlib.sha256(_bytes_of(tensor)).hexdigest()}"
         for name, tensor in model.state_dict().items()
     }
 
