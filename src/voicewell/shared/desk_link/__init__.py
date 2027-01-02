@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import NewType, Protocol, overload
 
@@ -37,6 +37,7 @@ __all__ = [
     "VoiceForgotten",
     "VoiceId",
     "VoicesAsRead",
+    "based_on",
     "keep_calling_in",
     "secret_header",
     "what_stands",
@@ -219,6 +220,10 @@ class VoicesAsRead:
 
     def forgets(self, voice_id: VoiceId) -> ForgetVoice:
         return ForgetVoice(voice_id, self._versions.get(voice_id))
+
+
+def based_on(kept: KeptVoice, change: VoiceChange) -> VoiceChange:
+    return replace(change, version=kept.version)
 
 
 type FromSession = SessionNow | ReadVoices | VoiceChange
