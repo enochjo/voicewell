@@ -7,7 +7,17 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Literal
 
-from voicewell.gpus.runpod import Card, GpuId, GpuState, Machine, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import (
+    Card,
+    CardAndDisk,
+    GpuId,
+    GpuState,
+    MachineId,
+    PlacedGpu,
+    Refused,
+    RentedGpu,
+    RunPodFailed,
+)
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
@@ -35,13 +45,15 @@ class Trouble(Enum):
     ANSWER_LOST = auto()
 
 
-type Ask = Literal["cards", "rent", "rented", "log", "end"]
+type Ask = Literal["cards", "rent", "rented", "placed", "log", "end"]
 
 
 @dataclass(frozen=True)
 class FakeGpu:
     id: GpuId
     name: str
+    machine: MachineId
+    data_center: str
     card: Card
     disk_gb: int
     start_script: str
@@ -60,9 +72,10 @@ class FakeRunPod:
     ) -> None:
         self._clock = clock
         self._program = program
-        self._ids = (GpuId(f"gpu-{number}") for number in itertools.count(1))
+        self._numbers = itertools.count(1)
         self._gpus: dict[GpuId, FakeGpu] = {}
         self.programs: dict[GpuId, asyncio.Task[None]] = {}
+        self.printed: dict[GpuId, list[str]] = {}
         self._offered = tuple(cards)
         self._is_free: Callable[[Card], bool] = lambda _card: True
         self._trouble: Callable[[Ask], Trouble | None] = lambda _ask: None
@@ -92,28 +105,26 @@ class FakeRunPod:
     def still_rented(self) -> list[FakeGpu]:
         return [gpu for gpu in self.gpus if gpu.ended_at is None]
 
-    def exits(self, gpu: FakeGpu) -> None:
-        if not self._is_stopped(gpu):
-            self._end(gpu.id)
-
     async def cards(self, disks_gb: Collection[int]) -> Mapping[int, list[Card]]:
         return await self._asked(
             "cards", lambda: {disk_gb: [card.with_disk(disk_gb) for card in self._offered] for disk_gb in disks_gb}
         )
 
     async def rent(
-        self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
+        self, name: str, wanted: CardAndDisk, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
     ) -> GpuId | None:
         def rented() -> GpuId | None:
-            if not self._is_free(machine.card):
+            if not self._is_free(wanted.card):
                 return None
-            now = self._clock.now()
+            number, now = next(self._numbers), self._clock.now()
             reach_it = {setting: value for setting, value in settings.items() if value}
             gpu = FakeGpu(
-                next(self._ids),
+                GpuId(f"gpu-{number}"),
                 name,
-                machine.card,
-                machine.disk_gb,
+                MachineId(f"machine-{number}"),
+                "EU-RO-1",
+                wanted.card,
+                wanted.disk_gb,
                 start_script,
                 reach_it,
                 now,
@@ -121,6 +132,7 @@ class FakeRunPod:
                 ended_at=None,
             )
             self._gpus[gpu.id] = gpu
+            self.printed[gpu.id] = [f"{gpu.id} is up"]
             if self._program is not None:
                 self.programs[gpu.id] = started(self._run(gpu, self._program))
             return gpu.id
@@ -132,9 +144,17 @@ class FakeRunPod:
             "rented", lambda: [shown for gpu in self.still_rented if (shown := self._shown(self._listed(gpu)))]
         )
 
+    async def placed(self) -> list[PlacedGpu]:
+        return await self._asked(
+            "placed",
+            lambda: [
+                PlacedGpu(gpu.id, gpu.name, gpu.machine, gpu.data_center, gpu.card.name, gpu.rented_at)
+                for gpu in self.still_rented
+            ],
+        )
+
     async def log(self, gpu: GpuId) -> str | None:
-        logged = f"System: {gpu} started its container\nContainer: {gpu} is up\n"
-        return await self._asked("log", lambda: logged if self._gpus[gpu].ended_at is None else None)
+        return await self._asked("log", lambda: self._logged(self._gpus[gpu]))
 
     async def end(self, gpu: GpuId) -> None:
         await self._asked("end", lambda: self._end(gpu))
@@ -161,8 +181,8 @@ class FakeRunPod:
         running = started(program(gpu.settings))
         try:
             await first_done(running, self._clock.sleep(until_stop))
-            if running.done():
-                self.exits(gpu)
+            if running.done() and not self._is_stopped(gpu):
+                self._end(gpu.id)
         finally:
             running.cancel()
 
@@ -171,6 +191,12 @@ class FakeRunPod:
             self._gpus[gpu] = replace(self._gpus[gpu], ended_at=self._clock.now())
             if gpu in self.programs:
                 self.programs[gpu].cancel()
+
+    def _logged(self, gpu: FakeGpu) -> str | None:
+        if gpu.ended_at is not None:
+            return None
+        printed = "".join(f"Container: {line}\n" for line in self.printed[gpu.id])
+        return f"System: {gpu.id} started its container\n{printed}"
 
     def _is_stopped(self, gpu: FakeGpu) -> bool:
         return self._clock.now() >= gpu.stop_at

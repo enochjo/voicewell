@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+exec 3>&1
+export STEPS_DESCRIPTOR=3
+reached() { echo "Reached $1 at $(date -u +%FT%TZ)." >&3; }
+reached running
 cd "$(mktemp -d)"
 
 fetch_and_install() {
@@ -18,5 +22,5 @@ print(url)')
   uv pip install --system --break-system-packages --python "$(command -v python3)" --index-strategy unsafe-best-match \
     --extra-index-url "$torch_index" --no-deps -r requirements.txt
   export PYTHONPATH=src PYTHONUNBUFFERED=1
-  echo "Installed in $SECONDS s."
+  reached installed
 }

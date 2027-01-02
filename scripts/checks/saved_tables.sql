@@ -14,3 +14,5 @@ CREATE TABLE own_voices (group_id INTEGER NOT NULL, id TEXT NOT NULL, account IN
 CREATE TABLE forgotten_voices (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, id TEXT NOT NULL, PRIMARY KEY (group_id, id));
 CREATE TABLE refunds_made (key TEXT PRIMARY KEY, account INTEGER NOT NULL, cents INTEGER NOT NULL, made_at TEXT NOT NULL);
 CREATE TABLE voices (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, id TEXT NOT NULL, mark TEXT NOT NULL, voice TEXT NOT NULL, PRIMARY KEY (group_id, id));
+CREATE TABLE gpu_starts (gpu TEXT PRIMARY KEY, name TEXT NOT NULL, machine TEXT NOT NULL, data_center TEXT, card TEXT NOT NULL, rented_at TEXT NOT NULL, seen_at TEXT NOT NULL);
+CREATE TABLE gpu_steps (gpu TEXT NOT NULL REFERENCES gpu_starts, step TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (gpu, step));

@@ -8,7 +8,7 @@ import pytest
 
 from voicewell.front_desk.faked import money_in
 from voicewell.gpus import SESSIONS
-from voicewell.gpus.runpod import Machine
+from voicewell.gpus.runpod import CardAndDisk
 from voicewell.hosting import page_asks
 from voicewell.hosting.page_asks import AllRoomsBusy, Hosting, Ready, SessionOver, StartFailed
 from voicewell.shared.home_shelf import HomeShelfFailed
@@ -57,7 +57,7 @@ async def test_the_owner_can_read_why_a_start_crashed_after_runpod_deleted_its_g
     v.ready_in = NEVER
     await host.starts(FIRST)
     await v.until(1, seconds=30)
-    v.runpod.exits(v.runpod.gpus[0])
+    await v.runpod.end(v.runpod.gpus[0].id)
     await v.until(5)
     assert isinstance(await host.follows(FIRST), StartFailed)
     v.ready_in = 90
@@ -79,7 +79,7 @@ async def test_what_no_session_has_is_swept_up_within_the_hour_and_nothing_else_
     await host.starts(FIRST)
     await v.until(5)
     for name in (f"{SESSIONS}lost", "voicewell-benchmark-1", "the owner's own"):
-        await v.runpod.rent(name, Machine(A5000.with_disk(50), 50), start_script="", settings={}, stop_at=at(600))
+        await v.runpod.rent(name, CardAndDisk(A5000.with_disk(50), 50), start_script="", settings={}, stop_at=at(600))
     await v.cloudflare.make_tunnel(f"{SESSIONS}lost")
     v.runpod.shows(lambda gpu: None if gpu.gpu == "gpu-1" else gpu)
     await v.until(61)

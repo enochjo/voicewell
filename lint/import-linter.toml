@@ -61,7 +61,7 @@ name = "The Front desk imports one way"
 type = "layers"
 containers = ["voicewell.front_desk"]
 exhaustive = true
-layers = ["trials", "faked", "command", "main", "website | guarded | kept_copy", "sessions", "credits | accounts", "ids"]
+layers = ["trials", "faked", "command", "main", "website | guarded | kept_copy | gpu_starts", "sessions", "credits | accounts", "ids"]
 
 [[tool.importlinter.contracts]]
 name = "What every host of Voicewell shares imports one way"
@@ -111,7 +111,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["translator", "desk_link | home_shelf", "machine_memory | serving | settings | speech_models | wire", "clock | languages | locks | machines | tasks | voiceprints"]
+layers = ["translator", "desk_link | home_shelf", "gpu_steps | machine_memory | serving | settings | speech_models | wire", "clock | languages | locks | machines | tasks | voiceprints"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
