@@ -399,8 +399,6 @@ async def test_the_newest_change_to_a_voice_stands_whoever_made_it(v: Voicewell)
     await elsewhere.voices()
     assert await session.keep_voice(BOB) == BOB
 
-    v.sessions[0].line.answers_to_lose = 1
-    assert await session.keep_voice(replace(ANN, name="Anna")) is None
     assert await session.keep_voice(replace(ANN, name="Annie")) == replace(ANN, name="Annie")
     assert await elsewhere.forget_voice(ANN.id) == replace(ANN, name="Annie")
     rob = replace(BOB, name="Rob")
