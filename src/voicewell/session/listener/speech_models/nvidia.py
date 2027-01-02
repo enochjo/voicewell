@@ -49,7 +49,6 @@ class _Padded:
         self.heard[:] = False
         for row, (sound, until) in enumerate(zip(sounds, frames, strict=True)):
             self.sounds[row, 0, : len(sound)] = sound
-            self.sounds[row, 0, len(sound) :] = 0.0
             self.heard[row, :until] = True
 
 
