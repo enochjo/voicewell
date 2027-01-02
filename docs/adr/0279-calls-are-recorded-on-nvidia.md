@@ -6,7 +6,7 @@ Sounds have ten recorded sizes, up to the longest Phrase, and texts four. Three 
 
 All recordings share one memory, or each would fill its own, so only one runs at a time.
 
-A Mac takes one row at a time, unrecorded, so that live words get in between.
+A Mac takes one row at a time, unrecorded. Several are untried there.
 
 Tried and dropped:
 

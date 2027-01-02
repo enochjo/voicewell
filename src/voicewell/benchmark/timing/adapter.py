@@ -12,7 +12,7 @@ from typing import Protocol, Self, override
 import torch
 
 from voicewell.benchmark.timing import Gauges, Step
-from voicewell.session.listener.adapter import GpuListener
+from voicewell.session.listener.adapter import load_listener
 from voicewell.session.listener.gpu import Gpu, gpu_here
 from voicewell.session.listener.model_files import speech_model_folder
 from voicewell.shared.clock import Clock, MachineClock
@@ -35,7 +35,7 @@ class CudaTimed:
             speech_model_folder(model)
             print(f"{model.name} downloaded in {self._clock.machine_seconds() - began:.1f} s", flush=True)
         began, gpu = self._clock.machine_seconds(), gpu_here("half")
-        self.listener = GpuListener(
+        self.listener = load_listener(
             speech_models, _Stepped(**{each.name: getattr(gpu, each.name) for each in fields(gpu)}, clock=clock), clock
         )
         print(f"The models are loaded in {self._clock.machine_seconds() - began:.1f} s", flush=True)
@@ -91,7 +91,7 @@ class _Stepped(Gpu):
         end.record()
         seconds = self.clock.machine_seconds() - began
         named = work.func if isinstance(work, partial) else work
-        name: str = getattr(named, "__name__", str(named))
+        name: str = getattr(named, "__name__", type(named).__name__)
 
         def step() -> Step:
             end.synchronize()

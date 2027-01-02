@@ -161,10 +161,10 @@ async def _read(files: Sequence[Path], outside: Outside) -> None:
 
 
 def _on_the_gpu() -> Listener:
-    from voicewell.session.listener.adapter import GpuListener
+    from voicewell.session.listener.adapter import load_listener
     from voicewell.session.listener.gpu import gpu_here
 
-    return GpuListener(SpeechModels(), gpu_here("half"), SystemClock())
+    return load_listener(SpeechModels(), gpu_here("half"), SystemClock())
 
 
 def _cuda_timed() -> TimedGpu:

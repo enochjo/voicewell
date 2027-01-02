@@ -15,6 +15,7 @@ from omnivoice import OmniVoice
 
 from voicewell.benchmark import RATE, Stopped
 from voicewell.shared.languages import LANGUAGES, SpokenLanguage
+from voicewell.shared.voiceprint_file import voiceprint_file
 from voicewell.shared.voiceprints import RATE as HEARD_RATE
 from voicewell.shared.voiceprints import VoiceprintModel
 
@@ -53,7 +54,7 @@ class OmniVoiceCloner:
                 folder, {PurePath(each).name for each in recordings if str(PurePath(each).parent) == folder}
             )
         }
-        self._voiceprint = VoiceprintModel(torch.device("cpu"))
+        self._voiceprint = VoiceprintModel(voiceprint_file(), device=torch.device("cpu"))
         torch.manual_seed(0)
         loaded: _Loads = OmniVoice.from_pretrained
         self._model = loaded(

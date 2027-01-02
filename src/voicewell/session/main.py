@@ -7,7 +7,7 @@ import uvicorn
 
 from voicewell.session import Outside, Session
 from voicewell.session.listener import Listener
-from voicewell.session.listener.adapter import GpuListener
+from voicewell.session.listener.adapter import load_listener
 from voicewell.session.listener.gpu import gpu_here
 from voicewell.session.writer import Writer
 from voicewell.session.writer.adapter import writer_of
@@ -23,7 +23,7 @@ from voicewell.shared.translator import Haiku, NoTranslator
 def main() -> None:
     log_to_output(logging.INFO)
     order = read_settings(os.environ, SessionOrder)
-    listener = GpuListener(read_settings(os.environ, SpeechModels), gpu_here("half"), SystemClock())
+    listener = load_listener(read_settings(os.environ, SpeechModels), gpu_here("half"), SystemClock())
     writer = writer_of(Haiku(order.anthropic_api_key), SystemClock(), made=httpx2.AsyncHTTPTransport)
     asyncio.run(serve(order, listener, writer, listening=listens(SESSION_PORT)))
 

@@ -1,14 +1,14 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 from weakref import WeakKeyDictionary
 
 import torch
-from transformers import AutoModelForAudioFrameClassification, AutoProcessor
+from transformers import AutoProcessor
 from transformers.models.nemotron3_diarization.configuration_nemotron3_diarization import (
     Nemotron3DiarizationStreamingConfig,
 )
 from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization import (
-    Nemotron3DiarizationForAudioFrameClassification,
     Nemotron3DiarizationSpeakerCache,
 )
 from transformers.models.nemotron3_diarization.processing_nemotron3_diarization import (
@@ -18,34 +18,29 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
 from voicewell.session.listener import DiarizerStep, RememberedWhileHeld, Streaming
 from voicewell.session.listener.model_files import diarizer_folder
 
+_MODE = "very_low_latency"
 _LOG_GUARD = 2**-24
 
 
-@dataclass(frozen=True)
-class DiarizerSettings:
-    mode: str
-    remembering: Nemotron3DiarizationStreamingConfig
+class DiarizerNetwork(Protocol):
+    @property
+    def silence(self) -> torch.Tensor: ...
 
+    def frames(self, view: torch.Tensor) -> torch.Tensor: ...
 
-AS_MADE = DiarizerSettings("very_low_latency", Nemotron3DiarizationStreamingConfig())
-FOR_A_CPU = DiarizerSettings(
-    "low_latency",
-    Nemotron3DiarizationStreamingConfig(fifo_length=40, speaker_cache_update_period=40, speaker_cache_length=188),
-)
+    def logits(self, frames: torch.Tensor, *, ends: Sequence[int]) -> torch.Tensor: ...
 
 
 class Diarizer:
-    def __init__(self, settings: DiarizerSettings, device: torch.device) -> None:
+    def __init__(
+        self, network: Callable[[str], DiarizerNetwork], *, remembering: Nemotron3DiarizationStreamingConfig
+    ) -> None:
         folder = diarizer_folder()
-        diarizer = AutoModelForAudioFrameClassification.from_pretrained(
-            folder, local_files_only=True, dtype=torch.float32
-        )
-        diarizer.to(device).eval()
-        self._model: Nemotron3DiarizationForAudioFrameClassification = diarizer
-        self._remembering = settings.remembering
+        self._network = network(folder)
+        self._remembering = remembering
         made: Callable[[str], Nemotron3DiarizationProcessor] = AutoProcessor.from_pretrained
         processor = made(folder)
-        processor.set_streaming_mode(settings.mode)
+        processor.set_streaming_mode(_MODE)
         self._chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
         self.streaming = Streaming(
             frame_samples=processor.feature_extractor.hop_length,
@@ -54,24 +49,23 @@ class Diarizer:
             chunk=processor.num_samples_per_audio_chunk,
             reach_back=-processor.audio_chunk_start(0),
         )
-        self._view = _View(processor, device)
+        self._view = _View(processor, self._network.silence.device)
         self._memories = WeakKeyDictionary[RememberedWhileHeld, Nemotron3DiarizationSpeakerCache]()
 
-    @torch.inference_mode()
     def __call__(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         memories = [
             self._memories.setdefault(step.so_far, Nemotron3DiarizationSpeakerCache(self._remembering))
             for step in steps
         ]
-        batch = _after_what_is_remembered(self._model.model.audio_tower.embedder(self._view(steps)), memories)
-        logits = _speaker_logits(self._model, batch)
+        batch = _after_what_is_remembered(self._network.frames(self._view(steps)), memories)
+        logits = self._network.logits(batch.frames, ends=batch.ends)
         per_frame = logits.shape[1] // batch.frames.shape[1]
         chances = []
         for n, memory in enumerate(memories):
             memory.update(
                 batch.frames[n : n + 1, : batch.ends[n]],
                 logits[n : n + 1, : batch.ends[n] * per_frame],
-                self._model.silence_embeds,
+                self._network.silence,
                 self._chunk_frames,
             )
             start = batch.new_from[n] * per_frame
@@ -94,15 +88,6 @@ def _after_what_is_remembered(new: torch.Tensor, memories: Sequence[Nemotron3Dia
     for n, each in enumerate(remembered):
         frames[n, : ends[n]] = torch.cat([each[0], new[n]])
     return _Batch(frames, new_from, ends)
-
-
-def _speaker_logits(diarizer: Nemotron3DiarizationForAudioFrameClassification, batch: _Batch) -> torch.Tensor:
-    places = torch.arange(batch.frames.shape[1], device=batch.frames.device)[None]
-    mask = places < torch.tensor(batch.ends, device=batch.frames.device)[:, None]
-    encoded = diarizer.model.audio_tower(inputs_embeds=batch.frames, attention_mask=mask, position_ids=places)
-    projected = diarizer.model.proj(encoded.last_hidden_state) * mask[..., None].to(batch.frames.dtype)
-    logits: torch.Tensor = diarizer.classifier(diarizer.model.upsampler(projected))
-    return logits
 
 
 class _View:

@@ -19,7 +19,7 @@ from transformers import (
 from transformers.cache_utils import CacheLayerMixin, StaticLayer
 
 from voicewell.session.listener import LONGEST_STRETCH_SECONDS, RATE
-from voicewell.session.listener.speech_models.eight_bits import put_in_eight_bits
+from voicewell.session.listener.nvidia.eight_bits import put_in_eight_bits
 from voicewell.shared.speech_models import NvidiaPrecision
 
 __all__ = ["NUMBERS", "SIDE_BY_SIDE", "NvidiaEncoder", "NvidiaLlm"]
