@@ -1,18 +1,11 @@
-import { readFileSync } from "node:fs";
-import { parseSync } from "rolldown/utils";
+import { childrenOf, importedFromCore, isNothing, namesIn, refuses } from "./core_asked.mjs";
 
 const GUARDED =
   "asked-around: This asks the core one thing only if another answer allows it, so every caller must know when to ask. " +
   "Let the core's function say null, or carry its answer in the other's";
 const PASSED_ON = "passed-on: This only passes its call on to the core. Have its callers ask there";
-const FROM_CORE = /(^|\/)core\//;
 const SHOWN = /Shown$/;
 const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionExpression"]);
-
-const childrenOf = (node) =>
-  Object.values(node)
-    .flat()
-    .filter((value) => typeof value?.type === "string");
 
 function* allIn(node) {
   yield node;
@@ -21,23 +14,59 @@ function* allIn(node) {
   }
 }
 
-const importedFromCore = ({ body }) =>
-  new Set(
-    body
-      .filter(({ type, source }) => type === "ImportDeclaration" && FROM_CORE.test(source.value))
-      .flatMap(({ specifiers }) => specifiers.map(({ local }) => local.name))
-      .filter((name) => SHOWN.test(name)),
-  );
-
 const asksCore = (node, names) => node?.type === "CallExpression" && names.has(node.callee.name);
-const asksCoreWithin = (node, names) => [...allIn(node)].some((each) => asksCore(each, names));
-const isNothing = (node) => node.type === "Literal" && node.raw === "null";
+const isNone = (node) => isNothing(node) || (node.type === "Identifier" && node.name === "undefined");
 
-const isGuarded = (node, names) =>
-  node.type === "ConditionalExpression" &&
-  [node.consequent, node.alternate].some(isNothing) &&
-  [node.consequent, node.alternate].some((each) => asksCore(each, names)) &&
-  asksCoreWithin(node.test, names);
+function answersOf(program, names) {
+  const answers = new Set();
+  for (const node of allIn(program)) {
+    if (node.type === "VariableDeclarator" && node.init !== null && isToldBy(node.init, { names, answers })) {
+      for (const name of namesIn(node.id)) {
+        answers.add(name);
+      }
+    }
+  }
+  return answers;
+}
+
+const isToldBy = (node, { names, answers }) =>
+  [...allIn(node)].some((each) => asksCore(each, names) || (each.type === "Identifier" && answers.has(each.name)));
+
+function asked(node, names) {
+  switch (node?.type) {
+    case "CallExpression":
+      return names.has(node.callee.name);
+    case "MemberExpression":
+      return asked(node.object, names);
+    case "ChainExpression":
+    case "ParenthesizedExpression":
+    case "TSNonNullExpression":
+      return asked(node.expression, names);
+    case "LogicalExpression":
+      return asked(node.left, names);
+    default:
+      return false;
+  }
+}
+
+function asksInside(node, names) {
+  return [...allIn(node)].some((each) => asked(each, names));
+}
+
+function isGuarded(node, told) {
+  switch (node.type) {
+    case "ConditionalExpression": {
+      const given = [node.consequent, node.alternate];
+      return given.some(isNone) && given.some((each) => asked(each, told.names)) && isToldBy(node.test, told);
+    }
+    case "LogicalExpression":
+      return node.operator === "&&" && asked(node.right, told.names) && isToldBy(node.left, told);
+    case "IfStatement":
+      return node.alternate === null && asksInside(node.consequent, told.names) && isToldBy(node.test, told);
+    default:
+      return false;
+  }
+}
 
 function functionsOf(statement) {
   const declared = statement.declaration ?? statement;
@@ -68,20 +97,10 @@ function isPassedOn(fn, names) {
   return given.length === fn.params.length && fn.params.every(({ name }) => name !== undefined && given.includes(name));
 }
 
-function breachesOf(path) {
-  const body = readFileSync(path, "utf8");
-  const { program } = parseSync(path, body);
-  const names = importedFromCore(program);
-  const found = [
-    ...[...allIn(program)].filter((node) => isGuarded(node, names)).map((node) => [node, GUARDED]),
-    ...program.body
-      .flatMap(functionsOf)
-      .filter((fn) => isPassedOn(fn, names))
-      .map((fn) => [fn, PASSED_ON]),
-  ];
-  return found.map(([{ start }, says]) => `${path}:${body.slice(0, start).split("\n").length}: ${says}`);
-}
-
-const breaches = process.argv.slice(2).flatMap(breachesOf);
-process.stdout.write(breaches.map((line) => `${line}\n`).join(""));
-process.exitCode = breaches.length > 0 ? 1 : 0;
+refuses((program) => {
+  const names = new Set([...importedFromCore(program)].filter((name) => SHOWN.test(name)));
+  const told = { names, answers: answersOf(program, names) };
+  const guarded = [...allIn(program)].filter((node) => isGuarded(node, told));
+  const passedOn = program.body.flatMap(functionsOf).filter((fn) => isPassedOn(fn, names));
+  return [...guarded.map(({ start }) => [start, GUARDED]), ...passedOn.map(({ start }) => [start, PASSED_ON])];
+});

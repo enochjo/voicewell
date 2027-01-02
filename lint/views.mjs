@@ -1,34 +1,10 @@
-import { readFileSync } from "node:fs";
-import { parseSync } from "rolldown/utils";
+import { childrenOf, importedFromCore, isNode, isNothing, namesIn, refuses } from "./core_asked.mjs";
 
 const SAYS =
   "views: This view joins facts from the core into an answer of its own. Add a function to core/ that gives the answer";
 const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionDeclaration", "FunctionExpression"]);
 const JOINS = new Set(["&&", "||", "??"]);
-const FROM_CORE = /(^|\/)core\//;
 
-const isNode = (value) => typeof value?.type === "string";
-const childrenOf = (node) =>
-  Object.values(node)
-    .flat()
-    .filter((value) => isNode(value));
-
-function namesIn(pattern) {
-  switch (pattern?.type) {
-    case "Identifier":
-      return [pattern.name];
-    case "ObjectPattern":
-      return pattern.properties.flatMap((each) => namesIn(each.value ?? each.argument));
-    case "ArrayPattern":
-      return pattern.elements.flatMap(namesIn);
-    case "AssignmentPattern":
-      return namesIn(pattern.left);
-    default:
-      return [];
-  }
-}
-
-const isNothing = (node) => node.type === "Literal" && node.raw === "null";
 const isYesOrNo = (node) => node.type === "Literal" && typeof node.value === "boolean";
 const isJoined = (node) => node.type === "LogicalExpression" && JOINS.has(node.operator);
 
@@ -56,14 +32,10 @@ class Core {
   #names;
   #shapes;
 
-  constructor({ body }) {
-    this.#names = new Set(
-      body
-        .filter(({ type, source }) => type === "ImportDeclaration" && FROM_CORE.test(source.value))
-        .flatMap(({ specifiers }) => specifiers.map(({ local }) => local.name)),
-    );
+  constructor(program) {
+    this.#names = importedFromCore(program);
     this.#shapes = new Map(
-      body
+      program.body
         .map((each) => each.declaration ?? each)
         .filter(({ type }) => type === "TSInterfaceDeclaration")
         .map((each) => [each.id.name, each.body.body]),
@@ -169,13 +141,6 @@ function* breachesIn(node, { core, facts, within }) {
   yield* breachesInside(node, { core, facts, within: within || breaks });
 }
 
-function joinedBreaches(path) {
-  const body = readFileSync(path, "utf8");
-  const { program } = parseSync(path, body);
-  const found = [...breachesIn(program, { core: new Core(program), facts: new Set(), within: false })];
-  return found.map((start) => `${path}:${body.slice(0, start).split("\n").length}: ${SAYS}`);
-}
-
-const breaches = process.argv.slice(2).flatMap(joinedBreaches);
-process.stdout.write(breaches.map((line) => `${line}\n`).join(""));
-process.exitCode = breaches.length > 0 ? 1 : 0;
+refuses((program) =>
+  [...breachesIn(program, { core: new Core(program), facts: new Set(), within: false })].map((start) => [start, SAYS]),
+);

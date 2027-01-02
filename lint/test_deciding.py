@@ -168,8 +168,13 @@ _TOGETHER = "def test_a():\n    for seed in seeds(8, nightly=100):\n        met.
         (["never-met"], _EACH_ALONE),
         (["never-met"], _TOGETHER),
         (["never-met"], f"{_TOGETHER}\n        assert met"),
+        (["never-met"], f"{_TOGETHER}\n    assert met"),
+        (["never-met"], f"{_TOGETHER}\n    assert len(met) > 3"),
+        (["never-met"], f"async {_TOGETHER}"),
+        (["never-met"], "_SEEDS = seeds(8, nightly=100)\ndef test_a():\n    for seed in _SEEDS:\n        play(seed)"),
         ([], f"{_TOGETHER}\n    assert met == EVERYTHING"),
         ([], "def test_a():\n    tried = random_orders(seeds=seeds(8, nightly=100))\n    assert tried == EVERYTHING"),
+        ([], f"async {_TOGETHER}\n    assert met == EVERYTHING"),
         ([], "def test_a():\n    play(1)"),
     ],
 )

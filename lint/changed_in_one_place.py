@@ -1,6 +1,7 @@
 import ast
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from itertools import combinations
 from pathlib import PurePath
 
@@ -8,6 +9,7 @@ from lint.rules import stands_in
 from lint.waiting import changes_by_method
 
 _MOST_HANDS = 4
+_ONE_CHANGE = ast.Assign | ast.AnnAssign | ast.AugAssign | ast.Delete | ast.Expr
 _VERSION = "version"
 
 
@@ -27,17 +29,46 @@ def _classes(tree: ast.Module) -> list[ast.ClassDef]:
 
 def _by_many_hands(path: PurePath, tree: ast.Module) -> Iterator[str]:
     for keeper in _classes(tree):
-        hands: defaultdict[str, list[str]] = defaultdict(list)
-        for method, facts in changes_by_method(keeper).items():
-            for fact in facts:
-                hands[fact].append(method)
+        hands = _hands_on(keeper)
         for fact, methods in hands.items():
             if len(methods) > _MOST_HANDS:
                 yield (
                     f"{path}:{keeper.lineno}: many-hands: {len(methods)} methods of {keeper.name} change {fact}: "
-                    f"{', '.join(methods)}. What must follow a change is soon left out of one. Let at most {_MOST_HANDS} "
+                    f"{', '.join(methods)}. One that only sets it counts as those who call it. What must follow a change is soon left out of one. Let at most {_MOST_HANDS} "
                     "change it, each doing all that follows, or move it to a class of its own"
                 )
+
+
+def _hands_on(keeper: ast.ClassDef) -> Mapping[str, Sequence[str]]:
+    changes = changes_by_method(keeper)
+    methods = {each.name: each for each in keeper.body if isinstance(each, ast.FunctionDef | ast.AsyncFunctionDef)}
+    only_set = {name for name, facts in changes.items() if facts and _only_sets(methods[name])}
+    hands: defaultdict[str, dict[str, None]] = defaultdict(dict)
+    for name, facts in changes.items():
+        for fact in facts:
+            hands[fact] |= dict.fromkeys(_who_decides(name, methods, only_set))
+    return {fact: [*deciders] for fact, deciders in hands.items()}
+
+
+def _only_sets(method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    return method.name.startswith("_") and len(method.body) == 1 and isinstance(method.body[0], _ONE_CHANGE)
+
+
+def _who_decides(
+    name: str, methods: Mapping[str, ast.FunctionDef | ast.AsyncFunctionDef], only_set: AbstractSet[str]
+) -> list[str]:
+    if name not in only_set:
+        return [name]
+    askers = [other for other, method in methods.items() if other != name and name in _asked_of_itself(method)]
+    return [decider for asker in askers for decider in _who_decides(asker, methods, only_set - {name})] or [name]
+
+
+def _asked_of_itself(method: ast.AST) -> set[str]:
+    return {
+        node.attr
+        for node in ast.walk(method)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self"
+    }
 
 
 def _together(path: PurePath, tree: ast.Module) -> Iterator[str]:

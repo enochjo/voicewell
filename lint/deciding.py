@@ -202,14 +202,38 @@ def _never_played(code: _Code) -> Iterator[str]:
 
 def _never_met(tests: Mapping[PurePath, str]) -> Iterator[str]:
     for path, body in tests.items():
-        for test in (node for node in ast.walk(ast.parse(body)) if isinstance(node, ast.FunctionDef)):
-            plays = _SEEDS in _called_in(test)
-            says = any(isinstance(each, ast.Assert) for each in test.body)
-            if plays and (not says or any(_SEEDS in _called_in(each) for each in test.decorator_list)):
+        tree = ast.parse(body)
+        kept = {name for part in tree.body if _SEEDS in _called_in(part) for name in _set_by(part)}
+        for test in (node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)):
+            plays = _takes_seeds(test, kept)
+            says = any(_says_what_was_met(each) for each in test.body)
+            if plays and (not says or any(_takes_seeds(each, kept) for each in test.decorator_list)):
                 yield (
                     f"{path}:{test.lineno}: never-met: {test.name} passes even if its random orders never meet what it is "
-                    "about. Play every seed in one test, and assert at its end which situations they met together"
+                    "about. Play every seed in one test, and assert at its end, with ==, which situations they met together"
                 )
+
+
+def _takes_seeds(part: ast.AST, kept: AbstractSet[str]) -> bool:
+    return _SEEDS in _called_in(part) or any(isinstance(n, ast.Name) and n.id in kept for n in ast.walk(part))
+
+
+def _set_by(part: ast.stmt) -> list[str]:
+    match part:
+        case ast.Assign(targets=targets):
+            return [target.id for target in targets if isinstance(target, ast.Name)]
+        case ast.AnnAssign(target=ast.Name(id=name)):
+            return [name]
+        case _:
+            return []
+
+
+def _says_what_was_met(part: ast.stmt) -> bool:
+    match part:
+        case ast.Assert(test=ast.Compare(ops=[ast.Eq()])):
+            return True
+        case _:
+            return False
 
 
 def _steps(method: ast.AST) -> Iterator[ast.AST]:

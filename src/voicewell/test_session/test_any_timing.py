@@ -2,12 +2,12 @@ import asyncio
 import itertools
 import math
 import string
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal, override
 
 import numpy as np
-from searched import played_with, seeds
+from searched import met_in, seeds
 
 from voicewell.session.listener.fake import Said, nth_recording, sound_at
 from voicewell.shared.clock.fake import SettlingLoop
@@ -198,15 +198,7 @@ async def _plays(evening: _Evening) -> HeldPhone:
 
 
 def test_every_word_shows_once_under_who_said_it_however_phones_come_and_go() -> None:
-    met = set[_Situation]()
-
-    for seed in seeds(8, nightly=100):
-        evening = _evening(seed)
-        met.update(evening.situations())
-        with played_with(seed):
-            _shows_each_word_once_under_its_speaker(evening)
-
-    assert met == {
+    assert met_in(seeds(8, nightly=100), _shows_each_word_once_under_its_speaker) == {
         "one Phone alone hears a line",
         "several Phones hear a whole line",
         "a Phone starts to record during a line",
@@ -215,26 +207,18 @@ def test_every_word_shows_once_under_who_said_it_however_phones_come_and_go() ->
     }
 
 
-def _shows_each_word_once_under_its_speaker(evening: _Evening) -> None:
+def _shows_each_word_once_under_its_speaker(seed: int) -> Iterable[_Situation]:
+    evening = _evening(seed)
     host = asyncio.run(_plays(evening), loop_factory=SettlingLoop)
     speaker_of = evening.speaker_of_each_word_not_cut_short()
     read = [(voice, word) for voice, words in who_said(host) for word in words.split() if word in speaker_of]
     assert [word for _, word in read] == [*speaker_of], f"\n{evening}"
     assert len({(voice, speaker_of[word]) for voice, word in read}) == len(set(speaker_of.values())), f"\n{evening}"
+    return evening.situations()
 
 
 def test_no_word_is_lost_or_doubled_between_phones_through_long_talk() -> None:
-    met = set[_Situation]()
-
-    for seed in seeds(4, nightly=50):
-        evening = _evening_of_long_talk(seed)
-        met.update(evening.situations())
-        with played_with(seed):
-            host = asyncio.run(_plays(evening), loop_factory=SettlingLoop)
-            words = evening.speaker_of_each_word_not_cut_short()
-            assert sorted(word for word in all_words(host).split() if word in words) == sorted(words), f"\n{evening}"
-
-    assert met == {
+    assert met_in(seeds(4, nightly=50), _shows_each_word_of_long_talk_once) == {
         "one Phone alone hears a line",
         "several Phones hear a whole line",
         "a Phone starts to record during a line",
@@ -242,3 +226,11 @@ def test_no_word_is_lost_or_doubled_between_phones_through_long_talk() -> None:
         "someone else replies at once",
         "someone talks for long",
     }
+
+
+def _shows_each_word_of_long_talk_once(seed: int) -> Iterable[_Situation]:
+    evening = _evening_of_long_talk(seed)
+    host = asyncio.run(_plays(evening), loop_factory=SettlingLoop)
+    words = evening.speaker_of_each_word_not_cut_short()
+    assert sorted(word for word in all_words(host).split() if word in words) == sorted(words), f"\n{evening}"
+    return evening.situations()

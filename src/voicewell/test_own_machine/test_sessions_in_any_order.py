@@ -4,7 +4,7 @@ from collections.abc import Set as AbstractSet
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from searched import played_with, seeds
+from searched import met_in, seeds
 
 from voicewell.hosting.groups import Group
 from voicewell.hosting.page_asks import AllRoomsBusy, Hosting
@@ -73,18 +73,23 @@ class _WhatTheHostIsPromised:
 
 
 def test_one_session_is_on_at_a_time_from_its_start_until_it_is_ended_or_left_empty(tmp_path: Path) -> None:
-    met = set[type[object]]()
-
-    for seed in seeds(80, nightly=1000):
+    def keeps_its_promises(seed: int) -> set[type[object]]:
         kept_in = tmp_path / str(seed)
         kept_in.mkdir()
         moments = asyncio.run(_played(seed, kept_in), loop_factory=SettlingLoop)
-        with played_with(seed):
-            _keeps_what_the_host_is_promised(moments)
-        met |= {type(each.happened) for each in moments}
-        met |= {type(each.happened.answer) for each in moments if isinstance(each.happened, Starts)}
+        _keeps_what_the_host_is_promised(moments)
+        starts = [each.happened for each in moments if isinstance(each.happened, Starts)]
+        return {type(each.happened) for each in moments} | {type(start.answer) for start in starts}
 
-    assert met == {Starts, Ends, HostIsHere, TimePasses, Stops, Hosting, AllRoomsBusy}
+    assert met_in(seeds(80, nightly=1000), keeps_its_promises) == {
+        Starts,
+        Ends,
+        HostIsHere,
+        TimePasses,
+        Stops,
+        Hosting,
+        AllRoomsBusy,
+    }
 
 
 async def _played(seed: int, kept_in: Path) -> list[Moment]:
