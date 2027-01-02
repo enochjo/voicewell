@@ -1,8 +1,8 @@
+import functools
 import math
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
 from typing import Protocol
 
 import torch
@@ -27,7 +27,8 @@ NUMBERS = torch.bfloat16
 _HEARS_BY_SAMPLES = RATE // 2
 _MOST_SAMPLES_RECORDED = 19 * _HEARS_BY_SAMPLES
 _READS_BY_TOKENS = (16, 64, 192)
-_PLACES_TO_REMEMBER = 1024
+_PLACES_TO_REMEMBER = 512
+_ONE_AT_A_TIME = threading.Lock()
 
 type _Pass = Callable[[], torch.Tensor]
 
@@ -75,11 +76,10 @@ class NvidiaLlm:
 class _RecordedEars:
     def __init__(self, ears: OmniASRAudioModel, *, then: Callable[[torch.Tensor], torch.Tensor]) -> None:
         self._ears, self._then = ears, then
-        self._one_at_a_time = threading.Lock()
         self._padded = self._room_for(_MOST_SAMPLES_RECORDED)
         self._passes = _recorded(
             {
-                samples: partial(
+                samples: functools.partial(
                     self._hears,
                     _Padded(self._padded.sound[..., :samples], self._padded.heard[:, : self._frames(samples)]),
                 )
@@ -95,7 +95,7 @@ class _RecordedEars:
             whole = self._room_for(len(sound))
             whole.holds(sound, frames=frames)
             return self._hears(whole)
-        with self._one_at_a_time:
+        with _ONE_AT_A_TIME:
             self._padded.holds(sound, frames=frames)
             return self._passes[samples]()[..., :frames, :].clone()
 
@@ -133,35 +133,39 @@ class _HeardSound:
 class _Reader:
     def __init__(self, model: OmniASRForConditionalGeneration) -> None:
         self._model = model
-        self._one_at_a_time = threading.Lock()
         self._memory = _SetPlaces(model, places=_PLACES_TO_REMEMBER)
         self._of: _HeardSound | None = None
         self._tokens = torch.zeros(1, max(_READS_BY_TOKENS), dtype=torch.long, device=model.device)
         self._passes = _recorded(
-            {length: partial(self._pass, self._tokens[:, :length], memory=self._memory) for length in _READS_BY_TOKENS},
+            {
+                length: functools.partial(self._pass, self._tokens[:, :length], memory=self._memory)
+                for length in _READS_BY_TOKENS
+            },
             device=model.device,
         )
 
     def reads(self, heard: _HeardSound, tokens: Sequence[int], *, after: int) -> torch.Tensor:
-        frames, at_once = heard.sound.shape[-2], max(_READS_BY_TOKENS)
-        with self._one_at_a_time:
-            if frames + len(tokens) + at_once > _PLACES_TO_REMEMBER:
-                self._of, memory = None, _SetPlaces(self._model, places=frames + len(tokens))
-                memory.holds(heard.sound)
-                memory.goes_to(frames)
-                return self._pass(torch.tensor([[*tokens]], device=self._model.device), memory=memory)[after:]
+        frames = heard.sound.shape[-2]
+        with _ONE_AT_A_TIME:
             known = after if self._of is heard else 0
-            if self._of is not heard:
-                self._memory.holds(heard.sound)
-                self._of = heard
-            written = []
-            for place in range(known, len(tokens), at_once):
-                new = tokens[place : place + at_once]
-                self._tokens[0, : len(new)] = torch.tensor(new)
-                self._memory.goes_to(frames + place)
-                length = next(length for length in _READS_BY_TOKENS if length >= len(new))
-                written.append(self._passes[length]()[: len(new)].clone())
-            return torch.cat(written)[after - known :]
+            new = torch.tensor([tokens[known:]])
+            length = next((length for length in _READS_BY_TOKENS if length >= new.shape[1]), _PLACES_TO_REMEMBER)
+            if frames + known + length <= _PLACES_TO_REMEMBER:
+                if self._of is not heard:
+                    self._memory.holds(heard.sound)
+                    self._of = heard
+                self._tokens[:, : new.shape[1]] = new
+                self._memory.goes_to(frames + known)
+                return self._passes[length]()[after - known : new.shape[1]].clone()
+            self._of = None
+        return self._reads_alone(heard, tokens)[after:]
+
+    def _reads_alone(self, heard: _HeardSound, tokens: Sequence[int]) -> torch.Tensor:
+        frames = heard.sound.shape[-2]
+        memory = _SetPlaces(self._model, places=frames + len(tokens))
+        memory.holds(heard.sound)
+        memory.goes_to(frames)
+        return self._pass(torch.tensor([[*tokens]], device=self._model.device), memory=memory)
 
     def _pass(self, tokens: torch.Tensor, *, memory: "_SetPlaces") -> torch.Tensor:
         places = memory.next_places(tokens.shape[1])
@@ -201,30 +205,53 @@ def _kept_in(cache: Cache) -> list[torch.Tensor]:
 
 
 class _Graph(Protocol):
+    def capture_begin(self, pool: object) -> None: ...
+
+    def capture_end(self) -> None: ...
+
     def replay(self) -> None: ...
 
 
-_graph: Callable[[], _Graph] = torch.cuda.CUDAGraph
-_shared_memory: Callable[[], object] = torch.cuda.graph_pool_handle
+_new_graph: Callable[[], _Graph] = torch.cuda.CUDAGraph
+_new_stream: Callable[[], torch.cuda.Stream] = torch.cuda.Stream
+_new_memory: Callable[[], object] = torch.cuda.graph_pool_handle
+
+
+@dataclass(frozen=True)
+class _SharedByAll:
+    stream: torch.cuda.Stream
+    memory: object
+
+
+@functools.cache
+def _shared_by_all() -> _SharedByAll:
+    return _SharedByAll(_new_stream(), _new_memory())
 
 
 @torch.inference_mode()
 def _recorded(passes: Mapping[int, _Pass], *, device: torch.device) -> Mapping[int, _Pass]:
     if device.type != "cuda":
         return passes
-    shared = _shared_memory()
-    return {length: _as_one_launch(each, shared) for length, each in passes.items()}
+    longest_first = sorted(passes, reverse=True)
+    longest = passes[longest_first[0]]()
+    torch.cuda.synchronize()
+    with torch.cuda.stream(_shared_by_all().stream):
+        recorded = {length: _as_one_launch(passes[length], into=longest) for length in longest_first}
+    torch.cuda.empty_cache()
+    return recorded
 
 
-def _as_one_launch(run: _Pass, shared: object) -> _Pass:
-    run()
-    graph = _graph()
-    with torch.cuda.graph(graph, pool=shared):
-        made = run()
+def _as_one_launch(run: _Pass, *, into: torch.Tensor) -> _Pass:
+    graph = _new_graph()
+    graph.capture_begin(_shared_by_all().memory)
+    made = run()
+    kept = into[..., : made.shape[-2], :]
+    kept.copy_(made)
+    graph.capture_end()
 
     def again() -> torch.Tensor:
         graph.replay()
-        return made
+        return kept
 
     return again
 
