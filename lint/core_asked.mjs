@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { parseSync } from "rolldown/utils";
-
 const FROM_CORE = /(^|\/)core\//;
 
 export const isNode = (value) => typeof value?.type === "string";
@@ -32,12 +29,5 @@ export function namesIn(pattern) {
   }
 }
 
-export function refuses(breachesIn) {
-  const breaches = process.argv.slice(2).flatMap((path) => {
-    const body = readFileSync(path, "utf8");
-    const lineOf = (start) => body.slice(0, start).split("\n").length;
-    return [...breachesIn(parseSync(path, body).program)].map(([start, says]) => `${path}:${lineOf(start)}: ${says}`);
-  });
-  process.stdout.write(breaches.map((line) => `${line}\n`).join(""));
-  process.exitCode = breaches.length > 0 ? 1 : 0;
-}
+export const asksCore = (node, names) =>
+  node?.type === "CallExpression" && node.callee.type === "Identifier" && names.has(node.callee.name);

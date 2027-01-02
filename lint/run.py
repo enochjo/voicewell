@@ -91,7 +91,6 @@ def _outcome_of(command: Sequence[str]) -> _Outcome:
 def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
     python = _ending(paths, ".py")
     page = _ending(paths, ".ts", ".tsx")
-    views = [path for path in page if path.startswith(f"{PAGE}/") and not path.startswith(f"{PAGE}/core/")]
     outside_core = [path for path in page if not path.startswith(f"{PAGE}/core/")]
     scripts = _ending(paths, ".js", ".mjs")
     styles = _ending(paths, ".css")
@@ -115,7 +114,6 @@ def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
         [f"{node}jscpd", "--reporters=console", "--exit-code=1", *python, *page, *styles],
         [f"{node}ast-grep", "scan", "--config=lint/sgconfig.yml", "--report-style=short", *python, *page, *scripts],
         [f"{node}stylelint", "--config=lint/stylelint.json", "--config-basedir=.", "--formatter=unix", *styles],
-        ["node", "lint/views.mjs", *views],
         ["node", "lint/asks_of_core.mjs", *outside_core],
         ["shellcheck", "--external-sources", "--format=gcc", *shell],
     ]

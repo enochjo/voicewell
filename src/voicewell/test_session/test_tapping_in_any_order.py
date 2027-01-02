@@ -1,9 +1,17 @@
 from collections import defaultdict
 from collections.abc import Iterator
+from typing import Literal
 
 from searched import met_in, seeds
 
 from voicewell.test_session.played_orders import PlayedTaps
+
+type _Tapping = Literal[
+    "a stranger taps",
+    "sound comes before the next tap",
+    "a tap comes within the sound",
+    "sound comes late, after the next tap",
+]
 
 
 def test_each_recording_keeps_the_sound_from_its_tap_to_the_phones_next() -> None:
@@ -15,7 +23,7 @@ def test_each_recording_keeps_the_sound_from_its_tap_to_the_phones_next() -> Non
     }
 
 
-def _keeps_each_recordings_own_sound(seed: int) -> Iterator[str]:
+def _keeps_each_recordings_own_sound(seed: int) -> Iterator[_Tapping]:
     played = PlayedTaps(seed)
     played.plays()
     numbers = defaultdict[str, list[int | None]](list)

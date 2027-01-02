@@ -1,7 +1,5 @@
-import { childrenOf, importedFromCore, isNode, isNothing, namesIn, refuses } from "./core_asked.mjs";
+import { asksCore, childrenOf, importedFromCore, isNode, namesIn } from "./core_asked.mjs";
 
-const SAYS =
-  "views: This view joins facts from the core into an answer of its own. Add a function to core/ that gives the answer";
 const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionDeclaration", "FunctionExpression"]);
 const JOINS = new Set(["&&", "||", "??"]);
 
@@ -43,14 +41,7 @@ class Core {
   }
 
   isAskedBy(node) {
-    return node.type === "CallExpression" && node.callee.type === "Identifier" && this.#names.has(node.callee.name);
-  }
-
-  isShownOrNot({ type, consequent, alternate }) {
-    return (
-      type === "ConditionalExpression" &&
-      ((isNothing(consequent) && this.isAskedBy(alternate)) || (this.isAskedBy(consequent) && isNothing(alternate)))
-    );
+    return asksCore(node, this.#names);
   }
 
   factsInside(fn, facts) {
@@ -133,14 +124,11 @@ function* breachesIn(node, { core, facts, within }) {
   if (node.type === "VariableDeclarator" && node.init !== null) {
     learn(node, { core, facts });
   }
-  const joins = joined(node).filter((part) => core.holdsFact(part, facts)).length > 1;
-  const breaks = !within && (core.isShownOrNot(node) || joins);
+  const breaks = !within && joined(node).filter((part) => core.holdsFact(part, facts)).length > 1;
   if (breaks) {
-    yield node.start;
+    yield node;
   }
   yield* breachesInside(node, { core, facts, within: within || breaks });
 }
 
-refuses((program) =>
-  [...breachesIn(program, { core: new Core(program), facts: new Set(), within: false })].map((start) => [start, SAYS]),
-);
+export const joinsIn = (program) => breachesIn(program, { core: new Core(program), facts: new Set(), within: false });

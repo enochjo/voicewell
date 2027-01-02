@@ -205,9 +205,9 @@ def _never_met(tests: Mapping[PurePath, str]) -> Iterator[str]:
         tree = ast.parse(body)
         kept = {name for part in tree.body if _SEEDS in _called_in(part) for name in _set_by(part)}
         for test in (node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)):
-            plays = _takes_seeds(test, kept)
-            says = any(_says_what_was_met(each) for each in test.body)
-            if plays and (not says or any(_takes_seeds(each, kept) for each in test.decorator_list)):
+            plays = [part for part in test.body if _takes_seeds(part, kept)]
+            each_alone = any(_takes_seeds(each, kept) for each in test.decorator_list)
+            if each_alone or (plays and not _says_what_was_met(test.body[test.body.index(plays[0]) :], plays=plays)):
                 yield (
                     f"{path}:{test.lineno}: never-met: {test.name} passes even if its random orders never meet what it is "
                     "about. Play every seed in one test, and assert at its end, with ==, which situations they met together"
@@ -228,12 +228,31 @@ def _set_by(part: ast.stmt) -> list[str]:
             return []
 
 
-def _says_what_was_met(part: ast.stmt) -> bool:
+def _says_what_was_met(after: Sequence[ast.stmt], *, plays: Sequence[ast.stmt]) -> bool:
+    told = {name for part in plays for name in _names_read(part)}
+    return any(
+        not told.isdisjoint(_names_read(side)) or _SEEDS in _called_in(side)
+        for part in after
+        for side in _compared(part)
+        if not _is_a_count(side)
+    )
+
+
+def _compared(part: ast.stmt) -> list[ast.expr]:
     match part:
-        case ast.Assert(test=ast.Compare(ops=[ast.Eq()])):
-            return True
+        case ast.Assert(test=ast.Compare(left=left, ops=[ast.Eq()], comparators=[right])):
+            return [left, right]
         case _:
-            return False
+            return []
+
+
+def _is_a_count(side: ast.expr) -> bool:
+    return isinstance(side, ast.Call) and isinstance(side.func, ast.Name) and side.func.id == "len"
+
+
+def _names_read(part: ast.AST) -> set[str]:
+    called = {id(node.func) for node in ast.walk(part) if isinstance(node, ast.Call)}
+    return {node.id for node in ast.walk(part) if isinstance(node, ast.Name) and id(node) not in called}
 
 
 def _steps(method: ast.AST) -> Iterator[ast.AST]:
