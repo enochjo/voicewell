@@ -1,3 +1,5 @@
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass, replace
 
 from voicewell.front_desk.faked import members_in
@@ -5,6 +7,7 @@ from voicewell.front_desk.website import asks
 from voicewell.hosting import page_asks
 from voicewell.hosting.groups import Group
 from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
+from voicewell.shared.wire import written
 from voicewell.test_front_desk.evening import ANN, BOB, FIRST, SECOND, Page, Voicewell, on_an_evening, voices_shown_to
 
 ANN_LATER = replace(ANN, voiceprint=(0.75, 0.5))
@@ -54,6 +57,23 @@ async def test_members_alone_see_and_delete_their_groups_voices(v: Voicewell) ->
     for _ in range(2):
         await deletes_voice(ann, group, BOB)
     assert await voices_shown_to(ann) == await voices_shown_to(enoch) == both[:1]
+
+
+@on_an_evening
+async def test_voices_an_older_front_desk_saved_go_and_new_ones_can_be_saved(v: Voicewell) -> None:
+    enoch = (await with_ann_and_bob(v)).enoch
+    await v.closes()
+    with closing(sqlite3.connect(v.outside.disk / "front_desk.sqlite3")) as saved, saved:
+        saved.execute("DROP TABLE voices")
+        saved.execute(
+            "CREATE TABLE voices (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, id TEXT NOT NULL, "
+            "version INTEGER NOT NULL, voice TEXT NOT NULL, PRIMARY KEY (group_id, id))"
+        )
+        saved.execute("INSERT INTO voices VALUES (?, ?, 1, ?)", (enoch.group.id, BOB.id, written(BOB)))
+    await v.opens()
+    assert await voices_shown_to(enoch) == []
+    await v.sessions[0].front_desk.keep_voice(CHO)
+    assert await voices_shown_to(enoch) == [(enoch.group.id, "Cho", "nobodys")]
 
 
 @on_an_evening
