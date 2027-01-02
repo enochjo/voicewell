@@ -29,7 +29,7 @@ def load_listener(speech_models: SpeechModels, gpu: Gpu, clock: Clock) -> "GpuLi
         )
     say_loaded(clock.now())
     models = LoadedModels(words, diarizer, diarizer.streaming, voiceprint)
-    return GpuListener(models, GpuJobs(gpu.threads, clock))
+    return GpuListener(models, GpuJobs(gpu.does, clock))
 
 
 @dataclass(frozen=True)

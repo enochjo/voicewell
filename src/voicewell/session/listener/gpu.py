@@ -13,8 +13,7 @@ from transformers.models.nemotron3_diarization.configuration_nemotron3_diarizati
 
 from voicewell.session.listener import ModelsDontFit
 from voicewell.session.listener.diarizer import DiarizerNetwork
-from voicewell.session.listener.gpu_jobs import GpuThreads
-from voicewell.session.listener.speech_models import Encoder, Llm
+from voicewell.session.listener.speech_models import Does, Encoder, Llm
 from voicewell.shared.machines import NEEDS, GpuMaker, gpu_made_by, this_machine
 from voicewell.shared.speech_models import Precision
 from voicewell.shared.voiceprints import VoiceprintModel
@@ -23,8 +22,7 @@ _SAID_WITHOUT_A_TYPE = ("out of memory", "malloc", "Insufficient Memory")
 _CORES_LEAVING_SOME_FOR_OTHERS = 2
 _THREADS_THAT_ONLY_LAUNCH = 1
 _ONE_AS_MORE_IS_UNTRIED_ON_A_MAC = 1
-_THREADS_SO_ONE_AT_MOST_WAITS_FOR_ANOTHERS_PASS = 2
-_THREADS_BEFORE_MLX_CRASHES = 1
+_THREADS_THAT_USE_THE_GPU = 1
 _LESS_OF_THE_LAST_MOMENTS = Nemotron3DiarizationStreamingConfig(fifo_length=40, speaker_cache_update_period=40)
 
 
@@ -38,7 +36,7 @@ class Gpu:
     voiceprint: Callable[[str], Callable[[torch.Tensor], torch.Tensor]]
     cpu_threads: int
     side_by_side: int
-    threads: GpuThreads
+    does: Does
 
 
 def gpu_here(precision: Precision) -> Gpu:
@@ -65,7 +63,7 @@ def gpu_here(precision: Precision) -> Gpu:
                 voiceprint=partial(VoiceprintModel, device=card),
                 cpu_threads=_THREADS_THAT_ONLY_LAUNCH,
                 side_by_side=SIDE_BY_SIDE,
-                threads=_threads(_THREADS_SO_ONE_AT_MOST_WAITS_FOR_ANOTHERS_PASS),
+                does=_InItsThread(ThreadPoolExecutor(_THREADS_THAT_USE_THE_GPU)),
             )
         case "Apple":
             from voicewell.session.listener.apple import AppleDiarizer, AppleEncoder, AppleLlm, AppleVoiceprint
@@ -79,22 +77,18 @@ def gpu_here(precision: Precision) -> Gpu:
                 voiceprint=AppleVoiceprint,
                 cpu_threads=_CORES_LEAVING_SOME_FOR_OTHERS,
                 side_by_side=_ONE_AS_MORE_IS_UNTRIED_ON_A_MAC,
-                threads=_threads(_THREADS_BEFORE_MLX_CRASHES),
+                does=_InItsThread(ThreadPoolExecutor(_THREADS_THAT_USE_THE_GPU)),
             )
         case None:
             sys.exit(f"{NEEDS}.")
 
 
-def _threads(count: int) -> GpuThreads:
-    return GpuThreads(count, _InThreads(ThreadPoolExecutor(max_workers=count)))
-
-
 @dataclass(frozen=True)
-class _InThreads:
-    threads: Executor
+class _InItsThread:
+    thread: Executor
 
     async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
-        return await asyncio.get_running_loop().run_in_executor(self.threads, torch.inference_mode()(work), on)
+        return await asyncio.get_running_loop().run_in_executor(self.thread, torch.inference_mode()(work), on)
 
 
 @contextmanager

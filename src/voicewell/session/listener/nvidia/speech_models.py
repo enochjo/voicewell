@@ -1,6 +1,5 @@
 import copy
 import functools
-import threading
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
@@ -28,7 +27,6 @@ SIDE_BY_SIDE = 3
 _ROWS_CAPTURED = (1, SIDE_BY_SIDE)
 _HEARS_BY_SECONDS = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, LONGEST_STRETCH_SECONDS)
 _READS_BY_TOKENS = (16, 32, 64, 128)
-_ONE_AT_A_TIME = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -104,10 +102,9 @@ class _CapturedHearing:
         size = _room_enough(Size(len(sounds), max(map(len, sounds))), self._passes)
         assert size is not None, "no Stretch is longer than what is captured, and no more are heard at once"
         frames = [_frames(self._ears, len(sound)) for sound in sounds]
-        with _ONE_AT_A_TIME:
-            self._padded.holds(sounds, frames=frames)
-            heard = self._passes[size]()
-            return [heard[row][..., :until, :].clone() for row, until in enumerate(frames)]
+        self._padded.holds(sounds, frames=frames)
+        heard = self._passes[size]()
+        return [heard[row][..., :until, :].clone() for row, until in enumerate(frames)]
 
     def _room_for(self, size: Size) -> _Padded:
         return _Padded(
@@ -152,21 +149,18 @@ class _Reader:
 
     def reads(self, sound: torch.Tensor, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]:
         frames = sound.shape[-2]
-        with _ONE_AT_A_TIME:
-            of, self._of = self._of, None
-            known = after if of is sound else 0
-            new = _side_by_side([row[known:] for row in rows])
-            size = _room_enough(Size(len(rows), new.shape[1]), self._passes)
-            if size is not None and frames + known + size.length <= len(self._memory.places):
-                if of is not sound:
-                    self._memory.holds(sound)
-                self._tokens[: len(rows), : new.shape[1]] = new
-                self._memory.goes_to(frames + known)
-                comes_next = self._passes[size]()
-                self._of = sound
-                return [
-                    each[after - known : len(row) - known].clone() for row, each in zip(rows, comes_next, strict=False)
-                ]
+        of, self._of = self._of, None
+        known = after if of is sound else 0
+        new = _side_by_side([row[known:] for row in rows])
+        size = _room_enough(Size(len(rows), new.shape[1]), self._passes)
+        if size is not None and frames + known + size.length <= len(self._memory.places):
+            if of is not sound:
+                self._memory.holds(sound)
+            self._tokens[: len(rows), : new.shape[1]] = new
+            self._memory.goes_to(frames + known)
+            comes_next = self._passes[size]()
+            self._of = sound
+            return [each[after - known : len(row) - known].clone() for row, each in zip(rows, comes_next, strict=False)]
         comes_next = self._reads_alone(sound, tokens=_side_by_side(rows))
         return [each[after : len(row)] for row, each in zip(rows, comes_next, strict=True)]
 

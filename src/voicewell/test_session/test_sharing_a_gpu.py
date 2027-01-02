@@ -10,7 +10,7 @@ from searched import met_in, seeds
 from voicewell.session.ids import AudioKey, PhraseId
 from voicewell.session.listener import RATE, Heard, Piece, RecordingId, Streaming, Stretch
 from voicewell.session.listener.adapter import GpuListener, LoadedModels
-from voicewell.session.listener.gpu_jobs import GpuJobs, GpuThreads, Job
+from voicewell.session.listener.gpu_jobs import GpuJobs, Job
 from voicewell.session.listener.speech_models import LoadedSpeechModels
 from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
@@ -32,28 +32,20 @@ type Wait = Literal[
 
 
 class TestWhatAGpuDoesFirst:
-    def test_one_that_does_a_step_at_a_time_settles_a_phrase_then_tells_who_talks_then_updates_live_words(self) -> None:
-        gpu = SharedGpu(at_once=1)
+    def test_it_settles_a_phrase_then_tells_who_talks_then_updates_live_words(self) -> None:
+        gpu = SharedGpu()
         assert gpu.did(gpu.updates_live_words(), gpu.tells_who_talks(), gpu.settles()) == [
             "settled",
             "who talks",
             "live words",
-        ]
-
-    def test_one_that_does_two_tells_who_talks_and_updates_live_words_while_a_phrase_is_settled(self) -> None:
-        gpu = SharedGpu(at_once=2)
-        assert gpu.did(gpu.updates_live_words(), gpu.tells_who_talks(), gpu.settles()) == [
-            "who talks",
-            "live words",
-            "settled",
         ]
 
     def test_settling_that_takes_long_holds_up_neither_who_talks_nor_live_words_until_it_ends(self) -> None:
-        gpu = SharedGpu(at_once=1, step_seconds=A_SLOW_STEP_SECONDS)
+        gpu = SharedGpu(step_seconds=A_SLOW_STEP_SECONDS)
         assert gpu.did(gpu.updates_live_words(), gpu.tells_who_talks(), gpu.settles())[-1] == "settled"
 
     def test_a_phrase_that_ends_while_live_words_are_updated_is_settled_before_the_rest_of_them(self) -> None:
-        gpu = SharedGpu(at_once=1)
+        gpu = SharedGpu()
 
         async def settles_a_step_later() -> None:
             await gpu.clock.sleep(A_FAST_STEP_SECONDS / 2)
@@ -62,7 +54,7 @@ class TestWhatAGpuDoesFirst:
         assert gpu.did(gpu.updates_live_words(), settles_a_step_later()) == ["settled", "live words"]
 
     def test_readings_a_caption_waits_for_are_judged_before_live_words_are_updated(self) -> None:
-        gpu = SharedGpu(at_once=1)
+        gpu = SharedGpu()
 
         async def settles_then_judges_while_live_words_wait() -> None:
             heard = await gpu.listener.settled([HEARD])
@@ -100,8 +92,7 @@ class BusyGpu:
     def __init__(self, seed: int) -> None:
         lots = np.random.default_rng(seed)
         self._clock = SteppedClock()
-        self._at_once = int(lots.integers(1, 3))
-        self._jobs = GpuJobs(GpuThreads(self._at_once, self._does), self._clock)
+        self._jobs = GpuJobs(self._does, self._clock)
         self._asked = [
             MadeUpJob(
                 Job(int(lots.integers(1, 4))),
@@ -112,7 +103,7 @@ class BusyGpu:
             for _ in range(8)
         ]
         self._waiting = list[MadeUpJob]()
-        self._under_way = list[MadeUpJob]()
+        self._under_way: MadeUpJob | None = None
         self._met = set[Wait]()
 
     def waits_met(self) -> Iterator[Wait]:
@@ -129,7 +120,7 @@ class BusyGpu:
         if asked.given_up_after is not None:
             await self._clock.sleep(asked.given_up_after)
             if not doing.done():
-                during = asked in self._under_way
+                during = asked is self._under_way
                 self._met.add("a job is given up during a step" if during else "a job is given up as it waits")
             await stopped([doing])
         else:
@@ -149,13 +140,13 @@ class BusyGpu:
         assert isinstance(on, MadeUpStep)
         self._waiting.remove(on.of)
         self._goes_ahead_of(self._waiting, on.of)
-        self._under_way.append(on.of)
-        assert len(self._under_way) <= self._at_once
+        assert self._under_way is None
+        self._under_way = on.of
         try:
             await self._clock.sleep(on.seconds)
             return work(on)
         finally:
-            self._under_way.remove(on.of)
+            self._under_way = None
 
     def _goes_ahead_of(self, others: Sequence[MadeUpJob], asked: MadeUpJob) -> None:
         if any(other.job > asked.job for other in others):
@@ -166,7 +157,7 @@ class BusyGpu:
 
 
 class SharedGpu:
-    def __init__(self, *, at_once: int, step_seconds: float = A_FAST_STEP_SECONDS) -> None:
+    def __init__(self, *, step_seconds: float = A_FAST_STEP_SECONDS) -> None:
         models = FakeSpeechModels(Drafted(SAID), llm_hears={"eng_Latn": SAID})
         self.clock = SteppedClock()
         self._step_seconds = step_seconds
@@ -177,7 +168,7 @@ class SharedGpu:
 
         words = LoadedSpeechModels(hears_it_said, models.llm, models.letters, at_once=1)
         loaded = LoadedModels(words, lambda _steps: [], Streaming(160, 48, 1, 1, 0), lambda _speech: torch.ones(2))
-        self.listener = GpuListener(loaded, GpuJobs(GpuThreads(at_once, self._does), self.clock))
+        self.listener = GpuListener(loaded, GpuJobs(self._does, self.clock))
 
     async def _does[A, B](self, work: Callable[[A], B], on: A) -> B:
         await self.clock.sleep(self._step_seconds)

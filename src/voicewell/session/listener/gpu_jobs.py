@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -18,12 +18,6 @@ class Job(IntEnum):
 
 
 @dataclass(frozen=True)
-class GpuThreads:
-    count: int
-    does: Does
-
-
-@dataclass(frozen=True)
 class _Asked:
     job: Job
     at: datetime
@@ -36,10 +30,10 @@ class _Step:
 
 
 class GpuJobs:
-    def __init__(self, threads: GpuThreads, clock: Clock) -> None:
-        self._does = threads.does
+    def __init__(self, does: Does, clock: Clock) -> None:
+        self._does = does
         self._clock = clock
-        self._order = _Order(at_once=threads.count)
+        self._order = _Order()
 
     def one(self, job: Job) -> Does:
         return _StepByStep(self, _Asked(job, self._clock.now()))
@@ -63,7 +57,8 @@ class GpuJobs:
         asyncio.get_running_loop().call_soon(self._begin)
 
     def _begin(self) -> None:
-        for step in self._order.to_begin(self._clock.now()):
+        step = self._order.to_begin(self._clock.now())
+        if step is not None:
             step.may_begin.set()
 
 
@@ -77,23 +72,25 @@ class _StepByStep:
 
 
 class _Order:
-    def __init__(self, *, at_once: int) -> None:
-        self._at_once = at_once
+    def __init__(self) -> None:
         self._waiting = list[_Step]()
-        self._under_way = list[_Step]()
+        self._under_way: _Step | None = None
 
     def waits(self, step: _Step) -> None:
         self._waiting.append(step)
 
     def over(self, step: _Step) -> None:
-        (self._waiting if step in self._waiting else self._under_way).remove(step)
+        if step is self._under_way:
+            self._under_way = None
+        else:
+            self._waiting.remove(step)
 
-    def to_begin(self, now: datetime) -> Sequence[_Step]:
+    def to_begin(self, now: datetime) -> _Step | None:
         def importance(step: _Step) -> Job:
             return min(Job) if now - step.of.at >= _WAITS_AT_MOST else step.of.job
 
-        self._waiting.sort(key=importance)
-        free = self._at_once - len(self._under_way)
-        begun, self._waiting = self._waiting[:free], self._waiting[free:]
-        self._under_way += begun
-        return begun
+        if self._under_way is not None or not self._waiting:
+            return None
+        self._under_way = min(self._waiting, key=importance)
+        self._waiting.remove(self._under_way)
+        return self._under_way
