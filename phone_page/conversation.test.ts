@@ -346,17 +346,20 @@ describe("Words that change where they stand", () => {
 
 describe("Words in doubt", () => {
   test.each([
-    ["现在", "十二点", "。"],
-    ["「", "駅", "」です"],
-  ])("%s%s%s fades its words in doubt with the marks beside them", (before, doubted, after) => {
-    const shown = partsShown([
-      { kind: "part", says: before, in_doubt: false },
-      { kind: "part", says: doubted, in_doubt: true },
-      { kind: "part", says: after, in_doubt: false },
-    ]);
+    { before: "现在", doubted: "十二点", after: "。", faded: "十二点。" },
+    { before: "「", doubted: "駅", after: "」です", faded: "「駅」" },
+  ])(
+    "$before$doubted$after fades its words in doubt with the marks beside them",
+    ({ before, doubted, after, faded }) => {
+      const shown = partsShown([
+        { kind: "part", says: before, in_doubt: false },
+        { kind: "part", says: doubted, in_doubt: true },
+        { kind: "part", says: after, in_doubt: false },
+      ]);
 
-    expect(shown.find(({ inDoubt }) => inDoubt)?.says).toContain(doubted);
-  });
+      expect(shown.filter(({ inDoubt }) => inDoubt).map(({ says }) => says)).toEqual([faded]);
+    },
+  );
 
   test("a word stays in doubt as it is typed and once it stands, and no part of a word is in doubt alone", () => {
     const says = [

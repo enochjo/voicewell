@@ -1,4 +1,5 @@
 from array import array
+from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import groupby
 from typing import Literal
@@ -159,7 +160,16 @@ def plain(words: Words) -> str:
 
 def joined(*each: Words) -> Words:
     spaced = [part for words in each if words for part in (Part(" ", in_doubt=False), *words)][1:]
+    return marked(plain(tuple(spaced)), (part.in_doubt for part in spaced for _ in part.says))
+
+
+def within(words: Words, places: range) -> Words:
+    in_doubt = [part.in_doubt for part in words for _ in part.says]
+    return marked(plain(words)[places.start : places.stop], in_doubt[places.start : places.stop])
+
+
+def marked(words: str, in_doubt: Iterable[bool]) -> Words:
     return tuple(
-        Part("".join(part.says for part in alike), in_doubt)
-        for in_doubt, alike in groupby(spaced, key=lambda part: part.in_doubt)
+        Part("".join(letter for letter, _ in alike), is_doubted)
+        for is_doubted, alike in groupby(zip(words, in_doubt, strict=True), key=lambda each: each[1])
     )

@@ -1,12 +1,12 @@
 import functools
 import json
-from collections.abc import Callable, Mapping, MutableSequence
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
 
 import httpx2
 import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
-from voicewell.session.messages import EndSession, Words, plain, sure
+from voicewell.session.messages import Bubble, EndSession, Words, plain, sure
 from voicewell.session.writer import ToRead, ToTranslate, Writer
 from voicewell.session.writer.adapter import PromptingWriter, writer_of
 from voicewell.session.writer.fake import FakeWriter
@@ -25,6 +25,7 @@ from voicewell.test_session.playing import (
     shown,
     the_host,
     the_host_hearing,
+    told,
     who_said,
 )
 
@@ -244,6 +245,18 @@ class TestReading:
             assert doubted(guest.screen.bubbles[0].heard) == ["shelf", "or", "lift"]
 
     @played
+    async def test_a_word_in_doubt_stays_so_while_they_talk_on_and_what_is_being_said_is_not(self) -> None:
+        script = [
+            Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags are left"),
+            Said("Ann", 3.6, "so we can all go home now", EVERY_PHONE, misheard_as="so we can all go foam now"),
+        ]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=9)
+
+            settled = [each.caption for each in told(host, Bubble) if "shelf" in plain(each.caption)]
+            assert {tuple(doubted(caption)) for caption in settled} == {("shelf",), ("shelf", "foam")}
+
+    @played
     async def test_a_word_with_a_mark_inside_it_is_in_doubt_as_one(self) -> None:
         script = [Said("Ann", 1.0, "we can go", EVERY_PHONE, misheard_as="we don't go")]
         async with a_session(script) as session:
@@ -255,15 +268,17 @@ class TestReading:
     @pytest.mark.parametrize(
         ("into", "marked", "copied"),
         [
-            ("spa_Latn", "Quedan bolsas de «estante».", {"estante": "de estante"}),
-            ("spa_Latn", "Quedan 12 bolsas y «2» «estantes».", {"2": "y 2", "estantes": "2 estantes"}),
-            ("spa_Latn", "Quedan bolsas de estante.", {"shelf": "shelf bags"}),
-            ("spa_Latn", "Quedan dos bolsas y «dos» estantes.", {"dos": "y dos estantes"}),
-            ("kor_Hang", "네덜란드에 «네» 개 있어요.", {"네": "nowhere in it"}),
+            ("spa_Latn", "Quedan bolsas de «estante».", [("de estante", "estante")]),
+            ("spa_Latn", "Quedan 12 bolsas y «2» «estantes».", [("y 2", "2"), ("2 estantes", "estantes")]),
+            ("spa_Latn", "Quedan bolsas de estante.", [("shelf bags", "shelf")]),
+            ("spa_Latn", "Quedan dos bolsas y «dos» estantes.", [("y dos estantes", "dos")]),
+            ("spa_Latn", "Quedan «dos» bolsas y dos estantes.", [("dos bolsas", "dos"), ("dos bolsas", "dos")]),
+            ("spa_Latn", "Quedan «dos bolsas» ahí.", [("Quedan dos", "dos"), ("dos bolsas", "dos bolsas")]),
+            ("kor_Hang", "네덜란드에 «네» 개 있어요.", [("nowhere in it", "네")]),
         ],
     )
     async def test_the_words_of_a_translation_that_say_what_was_hard_to_hear_are_in_doubt(
-        self, into: LanguageCode, marked: str, copied: Mapping[str, str]
+        self, into: LanguageCode, marked: str, copied: Sequence[tuple[str, str]]
     ) -> None:
         asked = list[str]()
         language, translation = LANGUAGES[into].english_name.lower(), marked.replace("«", "").replace("»", "")
@@ -272,7 +287,7 @@ class TestReading:
             if b'"readings"' in request.content:
                 return haikus_answer("end_turn", {"readings": ["Shelf bags are left."]}, tokens=(1, 1))
             asked.append(json.loads(request.content)["messages"][0]["content"])
-            copies = [{"with_words_around": around, "words": words} for words, around in copied.items()]
+            copies = [{"with_words_around": around, "words": words} for around, words in copied]
             form = {"english": "Shelf bags are left.", language: translation, f"hard_to_hear_in_{language}": copies}
             return haikus_answer("end_turn", form, tokens=(1, 1))
 
@@ -280,7 +295,7 @@ class TestReading:
         async with a_session(script, writer=over_the_web(answer)) as session:
             host = await the_host_hearing(session, script, seconds=9, reads=into)
 
-            assert "\n- shelf" in asked[0]
+            assert asked[0].lower().count("shelf") > asked[0].lower().count("bags")
             assert shown(host) == [translation]
             assert with_marks(host.screen.bubbles[0].caption) == marked
 

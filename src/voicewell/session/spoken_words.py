@@ -1,13 +1,11 @@
 import re
 from collections.abc import Sequence
-from collections.abc import Set as AbstractSet
 from difflib import SequenceMatcher
-from itertools import accumulate, groupby, pairwise
+from itertools import accumulate, pairwise
 
 from voicewell.session.listener import MAY_END_A_WORD, letters
-from voicewell.session.messages import Part, Words
 
-__all__ = ["finished", "in_doubt_after", "shared_out", "with_doubt"]
+__all__ = ["finished", "shared_out"]
 
 _ENDS_A_SENTENCE = (".", "?", "!", "。", "？", "！", "។", "៕")
 _TITLES = ("Mr", "Mrs", "Ms", "Dr", "St")
@@ -35,21 +33,3 @@ def shared_out(words: str, among: Sequence[str]) -> Sequence[str] | None:
             return None
         cuts.append(max(cuts[-1], word_ends[nearest]))
     return [words[since:to].strip() for since, to in pairwise([*cuts, len(words)])]
-
-
-def with_doubt(words: str, in_doubt: AbstractSet[int]) -> Words:
-    doubted, place = list[bool](), 0
-    for letter in words:
-        spells = len(letters(letter))
-        is_inside_a_word = spells > 0 or (place - 1 in in_doubt and not letter.isspace())
-        doubted.append(is_inside_a_word and place in in_doubt)
-        place += spells
-    return tuple(
-        Part("".join(letter for letter, _ in alike), is_doubted)
-        for is_doubted, alike in groupby(zip(words, doubted, strict=True), key=lambda each: each[1])
-    )
-
-
-def in_doubt_after(words: str, in_doubt: AbstractSet[int]) -> frozenset[int]:
-    before = len(letters(words))
-    return frozenset(place - before for place in in_doubt if place >= before)

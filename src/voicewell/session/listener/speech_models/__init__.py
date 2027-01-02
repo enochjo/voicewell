@@ -11,8 +11,9 @@ import torchaudio.functional
 from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedTokenizerBase
 
 from voicewell.session.ids import PhraseId
-from voicewell.session.listener import HOPELESSLY_WORSE, MAY_END_A_WORD, RATE, HeardAs, as_heard, letters
+from voicewell.session.listener import HOPELESSLY_WORSE, MAY_END_A_WORD, RATE, HeardAs, as_heard, spelled_as
 from voicewell.session.listener.model_files import model_folder
+from voicewell.session.messages import Part
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
 from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
 
@@ -85,16 +86,13 @@ class Letters:
     def spelled(self, words: str) -> list[int]:
         return [self._places[letter] for letter in words if letter in self._places] or [self._places[" "]]
 
-    def in_doubt(self, words: str, letter_fits: Sequence[float]) -> frozenset[int]:
+    def in_doubt(self, words: str, letter_fits: Sequence[float]) -> Sequence[Part]:
         known = iter(letter_fits)
         fits = [next(known) if letter in self._places else -_NO_FIT for letter in words]
-        in_doubt, place = set[int](), 0
-        for word in MAY_END_A_WORD.finditer(words):
-            after = place + len(letters(word[0]))
-            if sum(fits[word.start() : word.end()]) < _IN_DOUBT_PER_LETTER * len(word[0]):
-                in_doubt.update(range(place, after))
-            place = after
-        return frozenset(in_doubt)
+        return [
+            Part(word[0], sum(fits[word.start() : word.end()]) < _IN_DOUBT_PER_LETTER * len(word[0]))
+            for word in MAY_END_A_WORD.finditer(words)
+        ]
 
     def written(self, letters: Sequence[int]) -> str:
         return "".join(self._tokens[letter] for letter in letters if letter not in self._silent).strip()
@@ -143,8 +141,8 @@ class LoadedSpeechModels:
         for (language, words), each, fit, by_ctc in zip(said, plain, fits, letter_fits, strict=True):
             by_llm = await self._does(functools.partial(self._llm.letter_fits, heard), each)
             by_both = [_both(one, by_llm=other) for one, other in zip(by_ctc, by_llm, strict=False)]
-            in_doubt = self._letters.in_doubt(each[1], by_both)
-            judged.append(HeardAs(language, words, _both(fit, by_llm=max(sum(by_llm), -_NO_FIT)), in_doubt))
+            says = spelled_as(words, self._letters.in_doubt(each[1], by_both))
+            judged.append(HeardAs(language, says, _both(fit, by_llm=max(sum(by_llm), -_NO_FIT))))
         return judged
 
 

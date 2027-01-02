@@ -81,7 +81,7 @@ class HeldAsks:
         self._hold(
             JudgingOf(_newest_in(readings[0]), readings[0]),
             {
-                "is judged": partial(then, [HeardAs(language, words, 0.0, frozenset()) for words in readings]),
+                "is judged": partial(then, [HeardAs(language, sure(words), 0.0) for words in readings]),
                 "fails": partial(then, None),
             },
         )

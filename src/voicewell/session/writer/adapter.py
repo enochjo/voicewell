@@ -2,12 +2,11 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, make_dataclass
-from itertools import groupby
 
 import httpx2
 
 from voicewell.session.listener import letters
-from voicewell.session.messages import Part, Words, plain
+from voicewell.session.messages import Words, marked, plain
 from voicewell.session.writer import Said, ToRead, ToTranslate, Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
@@ -155,27 +154,24 @@ def _doubting(translated: str, hard_to_hear: Sequence[_Copied]) -> Words:
     in_doubt = set[int]()
     for copied in hard_to_hear:
         in_doubt.update(_place_of(copied, translated, taken=in_doubt))
-    return tuple(
-        Part("".join(translated[place] for place in places), is_doubted)
-        for is_doubted, places in groupby(range(len(translated)), key=in_doubt.__contains__)
-    )
+    return marked(translated, (place in in_doubt for place in range(len(translated))))
 
 
 def _place_of(copied: _Copied, translated: str, *, taken: AbstractSet[int]) -> range:
     words, around = words_in(copied.words), words_in(copied.with_words_around)
     if words is None:
         return range(0)
-    meant = translated.find(around or words)
     places = [
         range(found.start(), found.end())
         for found in re.finditer(f"(?<!{_SPACED_LETTER}){re.escape(words)}(?!{_SPACED_LETTER})", translated)
-        if found.start() not in taken
     ]
-    meant_by = [place for place in places if 0 <= meant <= place.start and place.stop <= meant + len(around or words)]
-    nearest = meant_by or places
+    meant = translated.find(around or words)
+    nearest = [
+        place for place in places if 0 <= meant <= place.start and place.stop <= meant + len(around or words)
+    ] or places
     whole = [
         place
         for place in nearest
         if not letters(translated[: place.start][-1:] + translated[place.stop : place.stop + 1])
-    ]
-    return next(iter(whole or nearest), range(0))
+    ] or nearest
+    return next((place for place in whole if place.start not in taken), next(iter(whole), range(0)))

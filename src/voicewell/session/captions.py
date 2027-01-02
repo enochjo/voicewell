@@ -6,7 +6,7 @@ from typing import Literal, Protocol
 
 from voicewell.session.asks import Asks, AsksWriter, ItsSession
 from voicewell.session.ids import TurnId
-from voicewell.session.messages import Bubble, BubbleGone, Progress, Words, joined, plain, sure
+from voicewell.session.messages import Bubble, BubbleGone, Progress, Words, joined, sure
 from voicewell.session.turns import Settled, TurnNow, Turns
 from voicewell.session.writer import ToTranslate
 from voicewell.shared.languages import LanguageCode
@@ -303,14 +303,11 @@ class Captions:
     def _bubble(self, turn: TurnId, language: LanguageCode) -> Bubble:
         now, last, progress = self._shown_of(turn), self._in[language][turn].last, self._progress(language, turn)
         settled = now.settled
-        finished = progress != "on_its_way"
         heard = joined(() if settled is None else settled.words, sure(now.being_said))
-        heard = heard if finished else sure(plain(heard))
         since = None if last is None or settled is None else settled.said_since(last.of)
         if last is None or settled is None or since is None:
             return Bubble(turn, (), heard, progress)
         caption = joined(last.words, since, sure(now.being_said))
-        caption = caption if finished else sure(plain(caption))
         as_spoken = self._asks.writer is None or last.of.language == language
         return Bubble(turn, caption, None if as_spoken else heard, progress)
 

@@ -43,6 +43,10 @@ async def judged(models: FakeSpeechModels, said: Sequence[tuple[SpokenLanguage, 
     return await heard.judged(said)
 
 
+def doubted(heard: HeardAs) -> list[str]:
+    return [part.says for part in heard.says if part.in_doubt]
+
+
 def fittest(hearings: Sequence[HeardAs]) -> str:
     return max(hearings, key=lambda heard: heard.fit).words
 
@@ -107,22 +111,22 @@ class TestSettlingOnWords:
         assert fit_of(said, sure.hearings) - fit_of(said, unsure.hearings) == pytest.approx(1.13, abs=0.01)
 
     @pytest.mark.parametrize(
-        ("drafted", "said", "places"),
+        ("drafted", "said", "in_doubt"),
         [
-            ("we will meet", "we will meet", set()),
-            ("we will meat", "we will meet", {*range(6, 10)}),
-            ("don't eat it", "don't meet it", {*range(4, 8)}),
-            ("ខ្ញុំទៅសាលា", "ខ្ញុំមកសាលា", {*range(5, 7)}),
+            ("we will meet", "we will meet", []),
+            ("we will meat", "we will meet", ["meet"]),
+            ("don't eat it", "don't meet it", ["meet"]),
+            ("ខ្ញុំទៅសាលា", "ខ្ញុំមកសាលា", ["មក"]),
         ],
     )
     def test_only_a_word_the_models_hear_apart_is_in_doubt(
-        self, drafted: str, said: str, places: AbstractSet[int]
+        self, drafted: str, said: str, in_doubt: Sequence[str]
     ) -> None:
         language: SpokenLanguage = "eng_Latn" if said.isascii() else "khm_Khmr"
 
         heard = words_heard(FakeSpeechModels(Drafted(drafted), llm_hears={language: said}))
 
-        assert next(each.in_doubt for each in heard.hearings if each.words == said) == places
+        assert next(doubted(each) for each in heard.hearings if each.words == said) == in_doubt
 
     def test_a_reading_with_a_letter_no_language_uses_fits_badly_and_the_others_are_still_judged(self) -> None:
         models = FakeSpeechModels(
@@ -136,8 +140,8 @@ class TestSettlingOnWords:
         good, odd = asyncio.run(judged(models, readings))
 
         assert good.fit > odd.fit
-        assert good.in_doubt == set()
-        assert odd.in_doubt == {*range(4, 9)}
+        assert doubted(good) == []
+        assert doubted(odd) == ["Søren"]
 
     def test_live_words_dont_wait_until_a_line_is_settled(self) -> None:
         models = FakeSpeechModels(Drafted("we wil eet"), llm_hears={"eng_Latn": "we will meet"})

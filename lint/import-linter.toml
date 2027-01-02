@@ -94,7 +94,8 @@ layers = [
     "phrases",
     "spoken_language",
     "hearing | spoken_words | writer",
-    "listener | messages | voices",
+    "listener | voices",
+    "messages",
     "ids",
 ]
 

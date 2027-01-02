@@ -150,7 +150,7 @@ How well some words match the sound of a **Phrase**, as both **Speech models** j
 _Avoid_: Confidence, score
 
 **In doubt**:
-Said of a word that hardly fits the sound, as both **Speech models** judge its letters. It is faded once its **Bubble** is finished, and so are the words that say it in a translated **Caption**.
+Said of a word that hardly fits the sound, as both **Speech models** judge its letters. It is faded once its **Phrase** is over, never while it is being said, and so are the words that say it in a translated **Caption**.
 _Avoid_: Unsure, low confidence
 
 **Phrase**:

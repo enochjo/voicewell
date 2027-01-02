@@ -1,4 +1,4 @@
-from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -7,12 +7,12 @@ from functools import cached_property, partial
 from voicewell.session.asks import Asks
 from voicewell.session.hearing import LivePhrase, PhraseGone, SaidPhrase, SettledPhrase
 from voicewell.session.ids import PhraseId, TurnId
-from voicewell.session.listener import Heard, HeardAs, letters
-from voicewell.session.messages import Words, joined
+from voicewell.session.listener import Heard, HeardAs, letters, spelled_as
+from voicewell.session.messages import Words, joined, plain
 from voicewell.session.phrases import Chosen, Phrase, fittest_first, heard_in, or_perhaps
 from voicewell.session.phrases_in_turns import PhrasesInTurns
 from voicewell.session.spoken_language import Misfits, together
-from voicewell.session.spoken_words import shared_out, with_doubt
+from voicewell.session.spoken_words import shared_out
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
 from voicewell.shared.languages import SpokenLanguage
@@ -27,8 +27,7 @@ _A_READING_GAINS_PER_LETTER = 1.0
 class Settled:
     language: SpokenLanguage
     said: Said
-    phrases: Mapping[PhraseId, str]
-    in_doubt: Mapping[PhraseId, frozenset[int]]
+    phrases: Mapping[PhraseId, Words]
     or_perhaps: tuple[str, ...]
     before: tuple[Said, ...]
     may_change: bool
@@ -45,24 +44,23 @@ class Settled:
 
     @property
     def words(self) -> Words:
-        return self._words_of(self.phrases)
-
-    def _words_of(self, phrases: Iterable[PhraseId]) -> Words:
-        return joined(*(with_doubt(self.phrases[phrase], self.in_doubt[phrase]) for phrase in phrases))
+        return joined(*self.phrases.values())
 
     def said_since(self, earlier: "Settled") -> Words | None:
         if self.language != earlier.language or self.phrases.keys().isdisjoint(earlier.phrases):
             return None
-        return self._words_of(phrase for phrase in self.phrases if phrase not in earlier.phrases)
+        return joined(*(says for phrase, says in self.phrases.items() if phrase not in earlier.phrases))
 
     def goes_on_from(self, earlier: "Settled") -> bool:
         return self.language == earlier.language and all(
-            letters(words) == letters(self.phrases.get(phrase, "")) for phrase, words in earlier.phrases.items()
+            letters(plain(says)) == letters(plain(self.phrases.get(phrase, ())))
+            for phrase, says in earlier.phrases.items()
         )
 
     def keeps_some_of(self, earlier: "Settled") -> bool:
         return self.language == earlier.language and any(
-            letters(words) == letters(self.phrases.get(phrase, "")) for phrase, words in earlier.phrases.items()
+            letters(plain(says)) == letters(plain(self.phrases.get(phrase, ())))
+            for phrase, says in earlier.phrases.items()
         )
 
 
@@ -140,14 +138,13 @@ class Turns:
 
     def _as_one(self, turn: TurnId, phrases: Sequence[Phrase]) -> Settled:
         chosen = [phrase.chosen for phrase in phrases]
-        words = {phrase.heard.id: phrase.chosen.words for phrase in phrases}
+        words = [each.words for each in chosen]
         return Settled(
             chosen[0].language,
-            Said(self._voices.who_said(turn), " ".join(words.values())),
-            words,
-            {phrase.heard.id: phrase.chosen.in_doubt for phrase in phrases},
+            Said(self._voices.who_said(turn), " ".join(words)),
+            {phrase.heard.id: phrase.chosen.says for phrase in phrases},
             tuple(
-                " ".join([*list(words.values())[:place], other, *list(words.values())[place + 1 :]])
+                " ".join([*words[:place], other, *words[place + 1 :]])
                 for place, each in enumerate(chosen)
                 for other in each.or_perhaps
             ),
@@ -224,14 +221,13 @@ class Turns:
             return
         best_read = max(read or (), key=_worth_as_read, default=hearings[0])
         best = best_read if _worth_as_read(best_read) >= hearings[0].fit else hearings[0]
-        words, read_with = best.words, None if best is hearings[0] else choice.phrase.id
+        says, read_with = best.says, None if best is hearings[0] else choice.phrase.id
         if said.chosen.read_with is not None and letters(said.chosen.words) == letters(best.words):
-            words, read_with = said.chosen.words, said.chosen.read_with
+            says, read_with = spelled_as(said.chosen.words, best.says), said.chosen.read_with
         chosen = Chosen(
             said.chosen.language,
-            words,
+            says,
             or_perhaps(best, fittest_first([*(read or ()), *hearings])),
-            in_doubt=best.in_doubt,
             may_change=False,
             read_with=read_with,
         )
