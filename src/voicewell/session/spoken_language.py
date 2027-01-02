@@ -1,8 +1,7 @@
 import unicodedata
 from collections.abc import Mapping, Sequence
 
-from voicewell.session.listener import HOPELESSLY_WORSE, HeardAs
-from voicewell.session.spoken_words import letters
+from voicewell.session.listener import HOPELESSLY_WORSE, HeardAs, letters
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage
 
 __all__ = ["Misfits", "are_in_other_languages", "likeliest_language", "misfits_of", "together"]

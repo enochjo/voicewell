@@ -15,7 +15,7 @@ from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
 from voicewell.faked_voicewell.moments import opens
 from voicewell.faked_voicewell.served import served
 from voicewell.session.ids import TurnId, VoiceNumber
-from voicewell.session.messages import TEXT_PATH, Bubble, SaidBy, ToPhone
+from voicewell.session.messages import TEXT_PATH, Bubble, SaidBy, ToPhone, plain, sure
 from voicewell.shared.wire import written
 
 _STILL_SECONDS = 0.5
@@ -134,15 +134,15 @@ class Conversation:
         return {name: await self.watched([message], every=0) for name, message in said.items()}
 
     async def words_of(self, bubble: Bubble) -> dict[str, float]:
-        return dict(await self.phone.page.evaluate(_WORDS_STAND, bubble.caption))
+        return dict(await self.phone.page.evaluate(_WORDS_STAND, plain(bubble.caption)))
 
 
 def says(number: int, *, more: int) -> Bubble:
-    return Bubble(TurnId(number), " ".join((f"This is Bubble {number}.", *_SAYS_MORE[:more])), None, "written")
+    return Bubble(TurnId(number), sure(" ".join((f"This is Bubble {number}.", *_SAYS_MORE[:more]))), None, "written")
 
 
 def counts(number: int, *, up_to: int) -> Bubble:
-    return Bubble(TurnId(number), " ".join(str(100 + count) for count in range(up_to)), None, "written")
+    return Bubble(TurnId(number), sure(" ".join(str(100 + count) for count in range(up_to))), None, "written")
 
 
 def _voice_of(bubble: Bubble) -> SaidBy:
@@ -163,7 +163,7 @@ async def conversing(phone: BrowserPhone) -> AsyncGenerator[Conversation, None]:
         for number in range(NEXT):
             conversation.is_told(says(number, more=0))
             conversation.is_told(_voice_of(says(number, more=0)))
-        await phone.sees(says(LAST, more=0).caption)
+        await phone.sees(plain(says(LAST, more=0).caption))
         await phone.page.evaluate(_WATCHES)
         await conversation.watched([], every=0)
         yield conversation

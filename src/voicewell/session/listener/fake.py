@@ -22,7 +22,9 @@ from voicewell.session.listener import (
     Streaming,
     Stretch,
     as_heard,
+    spelled_as,
 )
+from voicewell.session.messages import Part, Words, sure
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
 
 _WORD_SECONDS = 0.5
@@ -170,11 +172,11 @@ class FakeListener:
             return None
         line = next((line for line in self._script if line.words == said), None)
         heard = said if line is None or line.misheard_as is None else line.misheard_as
-        hearings = [HeardAs(_language_of(heard), heard, _fit(heard, said=said))]
+        hearings = [HeardAs(_language_of(heard), _in_doubt(heard, said=said), _fit(heard, said=said))]
         if line is not None and line.sounds_like is not None:
             hearings = [
                 replace(hearings[0], fit=_FITS_A_LITTLE_WORSE),
-                HeardAs(_language_of(line.sounds_like), line.sounds_like, 0.0),
+                HeardAs(_language_of(line.sounds_like), sure(line.sounds_like), 0.0),
             ]
         can_be_judged = _HeardInTheScript(said, tuple(hearings), self._voiceprint(clearest_first[0]))
         self._can_be_judged.add(can_be_judged)
@@ -237,7 +239,7 @@ class _HeardInTheScript:
 
     async def judged(self, readings: Sequence[str], *, language: SpokenLanguage) -> Sequence[HeardAs]:
         said = self.said if _is_in(language, words=self.said) else ""
-        return [HeardAs(language, words, _fit(words, said=said)) for words in readings]
+        return [HeardAs(language, _in_doubt(words, said=said), _fit(words, said=said)) for words in readings]
 
 
 def _language_of(words: str) -> SpokenLanguage:
@@ -251,3 +253,7 @@ def _is_in(language: SpokenLanguage, *, words: str) -> bool:
 def _fit(words: str, *, said: str) -> float:
     one, other = as_heard(words).replace(" ", ""), as_heard(said).replace(" ", "")
     return 0.0 if one == other else _MISFIT_PER_LETTER * max(len(one), len(other))
+
+
+def _in_doubt(words: str, *, said: str) -> Words:
+    return spelled_as(words, [Part(word, word not in as_heard(said).split()) for word in as_heard(words).split()])

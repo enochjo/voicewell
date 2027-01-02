@@ -3,23 +3,15 @@ from collections.abc import Sequence
 from difflib import SequenceMatcher
 from itertools import accumulate, pairwise
 
-from voicewell.session.listener import as_heard
+from voicewell.session.listener import MAY_END_A_WORD, letters
 
-__all__ = ["finished", "letters", "shared_out"]
+__all__ = ["finished", "shared_out"]
 
-_KHMER_LETTER = r"\u1780-\u17b3"
-_MAY_END_A_WORD = re.compile(
-    rf"[{_KHMER_LETTER}](?:\u17d2[{_KHMER_LETTER}]|[^\s{_KHMER_LETTER}])*|[^\s{_KHMER_LETTER}]+"
-)
 _ENDS_A_SENTENCE = (".", "?", "!", "。", "？", "！", "។", "៕")
 _TITLES = ("Mr", "Mrs", "Ms", "Dr", "St")
 _NO_TITLE = "".join(rf"(?<!\b{title}\.)" for title in _TITLES)
 _SENTENCES_END = re.compile(rf"(?<!\.\.)(?:{'|'.join(map(re.escape, _ENDS_A_SENTENCE))}){_NO_TITLE}[\"'”’)»]*(?!\S)")
 _LETTERS_OFF_A_WORDS_END = 1
-
-
-def letters(words: str) -> str:
-    return as_heard(words).replace(" ", "").replace("'", "")
 
 
 def finished(words: str) -> str:
@@ -31,7 +23,7 @@ def shared_out(words: str, among: Sequence[str]) -> Sequence[str] | None:
     heard = [letters(each) for each in among]
     written = letters(words)
     alike = SequenceMatcher(None, "".join(heard), written, autojunk=False).get_opcodes()
-    word_ends = [0, *(word.end() for word in _MAY_END_A_WORD.finditer(words))]
+    word_ends = [0, *(word.end() for word in MAY_END_A_WORD.finditer(words))]
     letters_by = [len(letters(words[:end])) for end in word_ends]
     cuts = [0]
     for ends in accumulate(len(each) for each in heard[:-1]):

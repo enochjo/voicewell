@@ -1,4 +1,5 @@
-import { isShownFromTheRight, lettersOf, type WordShown, wordsIn } from "./words";
+import type { Words } from "../wire/session_messages";
+import { isShownFromTheRight, lettersOf, plain, type WordShown, wordsIn } from "./words";
 
 export interface ChangesShown {
   readonly stages: readonly (readonly WordShown[])[];
@@ -23,13 +24,13 @@ interface BeforeAndAfter {
 
 export function changesShown(
   shown: readonly WordShown[],
-  { says, turnsOver }: { readonly says: string; readonly turnsOver: boolean },
+  { says, turnsOver }: { readonly says: Words; readonly turnsOver: boolean },
 ): ChangesShown {
   const free = 1 + Math.max(-1, ...shown.map(({ id }) => id));
   const said = wordsIn(says).map((word, at) => ({ ...word, id: free + at }));
   if (turnsOver) {
     const run = turnedOver({ shown, said });
-    return { stages: isShownFromTheRight(says) ? [changed(run)] : stagesOf(run), typed: [] };
+    return { stages: isShownFromTheRight(plain(says)) ? [changed(run)] : stagesOf(run), typed: [] };
   }
   const runs = runsOf({ shown, said });
   const { was, now } = runs.at(-1) ?? { was: [], now: [] };

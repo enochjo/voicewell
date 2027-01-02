@@ -9,6 +9,7 @@ import pytest
 from searched import seeds
 
 from voicewell.session.ids import PhraseId, TurnId
+from voicewell.session.messages import plain
 from voicewell.shared.languages import LanguageCode, SpokenLanguage
 from voicewell.test_session.played_orders import (
     KOREAN_FOR,
@@ -290,7 +291,7 @@ def _bubbles_read(moment: Moment) -> _Bubbles:
     return {
         bubble.id: [
             _Read(PhraseId(int(phrase)), word.lower())
-            for word, phrase in NUMBERED.findall(bubble.caption if bubble.heard is None else bubble.heard)
+            for word, phrase in NUMBERED.findall(plain(bubble.caption if bubble.heard is None else bubble.heard))
         ]
         for bubble in moment.phones["a"].screen.bubbles
     }

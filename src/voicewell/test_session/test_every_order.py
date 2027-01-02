@@ -6,7 +6,7 @@ import pytest
 from searched import seeds, tries
 
 from voicewell.session.ids import PhraseId, TurnId
-from voicewell.session.messages import Bubble, CaughtUp, HostsCredits, PeopleHere
+from voicewell.session.messages import Bubble, CaughtUp, HostsCredits, PeopleHere, plain
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.test_session.played_orders import (
     Arrives,
@@ -215,7 +215,9 @@ def _reads_what_was_said(phone: PlayedPhone, owed: OwedToReader) -> None:
 
 
 def _goes_on(now: Bubble, *, before: Bubble) -> bool:
-    return now.caption.startswith(before.caption) and (now.heard or "").startswith(before.heard or "")
+    return plain(now.caption).startswith(plain(before.caption)) and plain(now.heard or ()).startswith(
+        plain(before.heard or ())
+    )
 
 
 def _all_agree_on_who_said_what(moment: Moment, owed: Owed) -> None:

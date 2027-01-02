@@ -3,7 +3,7 @@ import functools
 import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
-from voicewell.session.messages import EndSession
+from voicewell.session.messages import EndSession, plain, sure
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.fake import SteppedClock
@@ -35,7 +35,10 @@ class TestCarryingOnAfterAPause:
             assert shown(host) == ["we will meet in the hall …"]
             assert shown(guest) == shown(late) == ["[kor_Hang] WE WILL MEET in the hall …"]
             assert shown(third) == ["[khm_Khmr] WE WILL MEET in the hall …"]
-            assert (host.screen.bubbles[0].heard, guest.screen.bubbles[0].heard) == (None, "we will meet in the hall")
+            assert (host.screen.bubbles[0].heard, guest.screen.bubbles[0].heard) == (
+                None,
+                sure("we will meet in the hall"),
+            )
 
     @pytest.mark.parametrize(
         ("said", "settled_as", "then"),
@@ -116,7 +119,7 @@ class TestCarryingOnAfterAPause:
         script = [Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "there", EVERY_PHONE)]
 
         def fails(request: ToRead | ToTranslate) -> bool:
-            return isinstance(request, ToTranslate) and not request.said.words.endswith("there")
+            return isinstance(request, ToTranslate) and not plain(request.words).endswith("there")
 
         async with a_session(script, writer=functools.partial(FakeWriter, delay=0.3, fails=fails)) as session:
             host = await the_host_hearing(session, script, seconds=3.4, reads="kor_Hang")
@@ -135,7 +138,7 @@ class TestCarryingOnAfterAPause:
         ]
 
         def fails(request: ToRead | ToTranslate) -> bool:
-            return isinstance(request, ToTranslate) and request.said.words.endswith("nine")
+            return isinstance(request, ToTranslate) and plain(request.words).endswith("nine")
 
         async with a_session(script, writer=functools.partial(FakeWriter, delay=0.3, fails=fails)) as session:
             host = await the_host_hearing(session, script, seconds=12, reads="kor_Hang")
@@ -155,14 +158,14 @@ class TestCarryingOnAfterAPause:
             return tuple(words.replace("meat", "meet") for words in request.hearings)
 
         def fails(request: ToRead | ToTranslate) -> bool:
-            return isinstance(request, ToTranslate) and request.said.words.endswith("meet")
+            return isinstance(request, ToTranslate) and plain(request.words).endswith("meet")
 
         writer = functools.partial(FakeWriter, delay=0.3, suggests=suggests, fails=fails)
         async with a_session(script, writer=writer) as session:
             host = await the_host_hearing(session, script, seconds=12, reads="kor_Hang")
 
             assert shown(host) == ["[kor_Hang] WE WILL TALK IN THE HALL AND MEAT (not captioned)"]
-            assert host.screen.bubbles[0].heard == "we will talk in the hall and meet"
+            assert host.screen.bubbles[0].heard == sure("we will talk in the hall and meet")
 
     @played
     async def test_who_changes_my_language_in_a_pause_reads_the_rest_of_the_sentence(self) -> None:
