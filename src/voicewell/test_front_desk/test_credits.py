@@ -1,5 +1,8 @@
 import json
+import sqlite3
+from contextlib import closing
 from dataclasses import replace
+from pathlib import Path
 
 import httpx2
 import pytest
@@ -66,6 +69,26 @@ async def test_each_offer_gives_exactly_the_credits_it_shows_once_per_payment_fo
         account = await page.account()
         assert (money_in(account).credits, money_in(account).refundable) == (brings_credits_to, brings_credits_to)
     assert [opened.price_cents for opened in v.stripe.checkouts.values()] == [1200, 600, 2400, 6000]
+
+
+@on_an_evening
+async def test_credits_bought_at_older_prices_and_charges_for_sessions_since_erased_still_count(
+    v: Voicewell, tmp_path: Path
+) -> None:
+    host = await v.signed_in("Enoch")
+    with closing(sqlite3.connect(tmp_path / "front_desk.sqlite3")) as saved, saved:
+        saved.execute("INSERT INTO payments VALUES ('pi_older', 1, 1000, 59, 94)")
+        saved.execute(
+            "INSERT INTO ledger VALUES "
+            "(1, 1, '2026-01-01T00:00:00+00:00', 'bought', 847, 0, NULL, 'pi_older', NULL), "
+            "(2, 1, '2026-01-01T00:00:00+00:00', 'gift', 100, 100, NULL, NULL, 'to try it'), "
+            "(3, 1, '2026-01-01T00:00:00+00:00', 'session', -47, -47, 1, NULL, NULL)"
+        )
+    account = await host.account()
+    assert (money_in(account).credits, money_in(account).refundable) == ("$9.00", "$8.47")
+    await buys(v, host, 1)
+    account = await host.account()
+    assert (money_in(account).credits, money_in(account).refundable) == ("$19.00", "$18.47")
 
 
 @on_an_evening

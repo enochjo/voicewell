@@ -8,7 +8,7 @@ import pytest
 
 from voicewell.gpus import SESSIONS
 from voicewell.gpus.command import gpus_command
-from voicewell.gpus.runpod import Machine
+from voicewell.gpus.runpod import CardAndDisk
 from voicewell.gpus.runpod.fake import A_CARD, FakeRunPod
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 
@@ -27,7 +27,7 @@ def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
         awaited(
             runpod.rent(
                 name,
-                Machine(A_CARD.with_disk(50), 50),
+                CardAndDisk(A_CARD.with_disk(50), 50),
                 start_script="",
                 settings={},
                 stop_at=clock.now() + timedelta(minutes=stops_at),

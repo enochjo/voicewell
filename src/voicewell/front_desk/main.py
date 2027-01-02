@@ -20,6 +20,7 @@ from voicewell.front_desk.accounts.google.adapter import GoogleAdapter
 from voicewell.front_desk.credits import Credits, Tabs
 from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.stripe.adapter import StripeAdapter
+from voicewell.front_desk.gpu_starts import GpuStarts
 from voicewell.front_desk.guarded import guarded_beside_google
 from voicewell.front_desk.kept_copy import KeptCopy, opened
 from voicewell.front_desk.sessions import Rentals, Sessions
@@ -66,6 +67,7 @@ class FrontDesk:
     groups: Groups
     credits: Credits
     sessions: Sessions
+    gpu_starts: GpuStarts
     website: Website
     phone_page: Path
     any_session_address: str
@@ -73,7 +75,7 @@ class FrontDesk:
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[None, None]:
-        async with self.copy.running(), self.credits.running(), self.sessions.running():
+        async with self.copy.running(), self.credits.running(), self.sessions.running(), self.gpu_starts.running():
             yield
 
     def web_app(self) -> ASGIApp:
@@ -113,6 +115,7 @@ def assembled(outside: Outside) -> FrontDesk:
         groups,
         hosts_credits,
         sessions,
+        GpuStarts(database, outside.runpod, outside.clock),
         website,
         outside.phone_page,
         any_session_address,

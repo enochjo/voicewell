@@ -9,6 +9,8 @@ from voicewell.session.listener import RATE, DiarizerStep, HeardAs, HeardLive, S
 from voicewell.session.listener.diarizer import Diarizer
 from voicewell.session.listener.gpu import Gpu, has_to_fit
 from voicewell.session.listener.speech_models import WordsHeard, load_speech_models
+from voicewell.shared.clock import Clock
+from voicewell.shared.gpu_steps import say_loaded
 from voicewell.shared.languages import SpokenLanguage
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.voiceprints import VoiceprintModel
@@ -18,7 +20,7 @@ _GUESSES_WHO_BY_SECONDS = 4
 
 
 class GpuListener:
-    def __init__(self, speech_models: SpeechModels, gpu: Gpu) -> None:
+    def __init__(self, speech_models: SpeechModels, gpu: Gpu, clock: Clock) -> None:
         self._gpu = gpu
         torch.set_num_threads(self._gpu.cores)
         with has_to_fit():
@@ -27,6 +29,7 @@ class GpuListener:
             self._words = load_speech_models(
                 speech_models, self._gpu.does, maker=self._gpu.maker, encoder=self._gpu.encoder, llm=self._gpu.llm
             )
+        say_loaded(clock.now())
 
     @property
     def streaming(self) -> Streaming:

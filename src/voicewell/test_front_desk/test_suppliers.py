@@ -125,7 +125,7 @@ class Suppliers:
 
     async def _answer(self, request: httpx2.Request) -> httpx2.Response:
         await request.aread()
-        if request.method != "GET":
+        if request.method != "GET" and request.url.path != "/graphql":
             self.asked.append(request)
         status, answered = self._answered(request)
         return httpx2.Response(status, json=answered, request=request)
