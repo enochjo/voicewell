@@ -40,6 +40,10 @@ def fittest(hearings: Sequence[HeardAs]) -> str:
     return max(hearings, key=lambda heard: heard.fit).words
 
 
+def fit_of(words: str, hearings: Sequence[HeardAs]) -> float:
+    return next(heard.fit for heard in hearings if heard.words == words)
+
+
 class TestSettlingOnWords:
     @pytest.mark.parametrize(
         ("drafted", "said"),
@@ -84,6 +88,17 @@ class TestSettlingOnWords:
         assert fittest(words_heard(models).hearings) == said
         assert models.letters_read < 3 * len(said)
 
+    @pytest.mark.parametrize("drafted", ["we will meet in the hall", "we wil eet in the hal"])
+    def test_the_second_models_doubt_counts_for_every_letter_though_some_were_put_right(self, drafted: str) -> None:
+        said = "we will meet in the hall"
+
+        sure, unsure = (
+            words_heard(FakeSpeechModels(Drafted(drafted), llm_hears={"eng_Latn": said}, llm_is_sure=sureness))
+            for sureness in (20.0, 5.0)
+        )
+
+        assert fit_of(said, sure.hearings) - fit_of(said, unsure.hearings) == pytest.approx(1.13, abs=0.01)
+
     def test_live_words_dont_wait_until_a_line_is_settled(self) -> None:
         models = FakeSpeechModels(Drafted("we wil eet"), llm_hears={"eng_Latn": "we will meet"})
         done = list[str]()
@@ -120,6 +135,19 @@ class TestSettlingOnWords:
 
         assert meet.words == "We will meet."
         assert meet.fit > eat.fit + 10
+
+    def test_judging_a_reading_that_only_ends_differently_reads_only_its_end(self) -> None:
+        said = "we will eat before the train leaves for the coast"
+        models = FakeSpeechModels(Drafted(said), llm_hears={"eng_Latn": said})
+        heard = words_heard(models)
+        read_before = models.letters_read
+
+        async def judged() -> Sequence[HeardAs]:
+            return await heard.judged([("eng_Latn", "We will eat before the train leaves for the boats.")])
+
+        asyncio.run(judged())
+
+        assert 0 < models.letters_read - read_before <= len("boats")
 
 
 VOCABULARY = 64
@@ -200,7 +228,7 @@ class TestEachMachinesArithmetic:
     @torch.inference_mode()
     def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str, loaded: Callable[[str], Llm]) -> None:
         on_nvidia, on_a_mac = (
-            llm(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8]).comes_next for llm in (ON_NVIDIA, loaded)
+            llm(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0) for llm in (ON_NVIDIA, loaded)
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
@@ -212,12 +240,11 @@ class TestEachMachinesArithmetic:
     def test_going_back_to_a_letter_reads_on_as_if_the_rest_was_never_read(
         self, llm_folder: str, loaded: Callable[[str], Llm]
     ) -> None:
+        at_once = loaded(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0)
         heard = loaded(llm_folder)(a_sound(1.0))
-        at_once = heard.reads([5, 6, 7, 8]).comes_next
-        misread = heard.reads([5, 9, 10]).memory
+        misread = heard.reads([5, 9, 10, 7], after=0)
 
-        corrected = misread.without(last=2).reads([6, 7, 8]).comes_next
+        corrected = heard.reads([6, 7, 8], after=1)
 
         assert torch.allclose(corrected, at_once[1:], atol=0.1)
-        assert torch.equal(heard.reads([5, 6, 7, 8]).comes_next, at_once)
-        assert not torch.allclose(misread.reads([6, 7, 8]).comes_next, at_once[1:], atol=0.1)
+        assert not torch.allclose(misread[1:], at_once[1:], atol=0.1)

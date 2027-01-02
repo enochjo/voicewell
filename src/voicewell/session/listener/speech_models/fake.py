@@ -1,10 +1,10 @@
 import itertools
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 import torch
 
-from voicewell.session.listener.speech_models import Letters, Read
+from voicewell.session.listener.speech_models import Letters
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage
 
 _SILENCE, _ENDS = 0, 1
@@ -20,11 +20,12 @@ class Drafted:
 
 
 class FakeSpeechModels:
-    def __init__(self, *drafted: Drafted, llm_hears: Mapping[SpokenLanguage, str]) -> None:
+    def __init__(self, *drafted: Drafted, llm_hears: Mapping[SpokenLanguage, str], llm_is_sure: float = _SURE) -> None:
         said = "".join([*(each.words + "".join(each.less_sure_of) for each in drafted), *llm_hears.values(), " "])
         self._tokens = ["<s>", "</s>", *(f"<{language}>" for language in SPEAKABLE), *sorted(set(said))]
         self._drafted = drafted
         self._llm_hears = llm_hears
+        self._llm_is_sure = llm_is_sure
         self.letters = Letters(
             self._tokens,
             silent=[_SILENCE, _ENDS, *_ASKS.values()],
@@ -39,13 +40,13 @@ class FakeSpeechModels:
         return [self._chances(self._drafted[len(sound) - 1]) for sound in sounds]
 
     def llm(self, _sound: torch.Tensor) -> "_MadeUpMemory":
-        return _MadeUpMemory(self, ())
+        return _MadeUpMemory(self)
 
     def comes_after(self, read: Sequence[int]) -> torch.Tensor:
         asked, *letters = read
         language = next(language for language, token in _ASKS.items() if token == asked)
         said = [*map(self._tokens.index, self._llm_hears.get(language, "")), _ENDS]
-        return self._surest({said[min(len(letters), len(said) - 1)]: _SURE})
+        return self._surest({said[min(len(letters), len(said) - 1)]: self._llm_is_sure})
 
     def _chances(self, drafted: Drafted) -> torch.Tensor:
         frames = [self._surest({_SILENCE: _SURE})]
@@ -63,16 +64,14 @@ class FakeSpeechModels:
         return torch.tensor([sure.get(token, 0.0) for token in range(len(self._tokens))])
 
 
-@dataclass(frozen=True)
 class _MadeUpMemory:
-    models: FakeSpeechModels
-    read: tuple[int, ...]
+    def __init__(self, models: FakeSpeechModels) -> None:
+        self._models = models
+        self._read: tuple[int, ...] = ()
 
-    def reads(self, tokens: Sequence[int]) -> Read:
-        self.models.letters_read += len(tokens)
-        read = (*self.read, *tokens)
-        nexts = [self.models.comes_after(read[: until + 1]) for until in range(len(self.read), len(read))]
-        return Read(torch.stack(nexts), replace(self, read=read))
-
-    def without(self, *, last: int) -> "_MadeUpMemory":
-        return replace(self, read=self.read[: len(self.read) - last])
+    def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor:
+        self._models.letters_read += len(tokens)
+        self._read = (*self._read[:after], *tokens)
+        return torch.stack(
+            [self._models.comes_after(self._read[: until + 1]) for until in range(after, len(self._read))]
+        )
