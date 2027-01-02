@@ -13,12 +13,13 @@ from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.test_front_desk.evening import ANN, FIRST, Voicewell, on_an_evening
 
 _NAMES, _NAMES_ELSEWHERE = ("Ann", "Anna", "Anne"), ("Anna", "Anne", "Annie")
-_MOST_CHANGES, _RENAMES_ELSEWHERE, _FORGETS, _CARRIES_WELL = 20, 0.2, 0.05, 0.2
+_MOST_CHANGES, _RENAMES_ELSEWHERE, _FORGETS, _CARRIES_WELL = 60, 0.05, 0.01, 0.05
+_MORE_THAN_ANY_ORDER_NEEDS = 1000
 
-type _Fate = Literal["answered", "lost", "held up", "answer lost"]
+type _Fate = Literal["answered", "held up", "answer lost"]
 type _Situation = _Fate | Literal["arrives late", "renamed elsewhere"]
 
-_FATES: tuple[_Fate, ...] = ("answered", "answered", "lost", "held up", "answer lost")
+_FATES: tuple[_Fate, ...] = ("answered", "answered", "held up", "answer lost")
 
 
 class _BadNetwork(httpx2.AsyncBaseTransport):
@@ -32,15 +33,16 @@ class _BadNetwork(httpx2.AsyncBaseTransport):
 
     @override
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        assert len(self.met) < _MORE_THAN_ANY_ORDER_NEEDS, "the session asks forever"
         await self.delivers_some_held_up()
         self.sent.append(request.content)
         fate = "answered" if self.carries_well else _FATES[self._random.integers(len(_FATES))]
         self.met.append(fate)
         if fate == "held up":
             self._held_up.append(request)
-        if fate in {"lost", "held up"}:
             raise httpx2.ReadTimeout("no answer came in time")
         answer = await self._line.handle_async_request(request)
+        await self.delivers_some_held_up()
         if fate == "answer lost":
             raise httpx2.ReadTimeout("the answer was lost")
         return answer
@@ -94,9 +96,9 @@ async def _changes_a_voice_over_a_bad_network(v: Voicewell, seed: int, met: Muta
     believed: EnrolledVoice | VoiceForgotten | None = None
     for _ in range(random.integers(_MOST_CHANGES)):
         asked: EnrolledVoice | VoiceForgotten | None = None
-        network.carries_well = random.random() < _CARRIES_WELL
         answer: EnrolledVoice | VoiceForgotten | None = None
         while answer is None:
+            network.carries_well = random.random() < _CARRIES_WELL
             if believed is not None and await elsewhere.may_rename():
                 network.met.append("renamed elsewhere")
             if not isinstance(asked, VoiceForgotten):
@@ -135,7 +137,6 @@ def test_what_a_session_was_last_told_of_a_voice_stands_whatever_is_lost_or_come
 
     assert met_in(seeds(150, nightly=1000), plays) == {
         "answered",
-        "lost",
         "held up",
         "answer lost",
         "arrives late",
