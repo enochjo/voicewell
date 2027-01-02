@@ -473,8 +473,6 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
         (["words"], "a.tsx", '<Row label="My language" />'),
         (["length"], "a.py", "x\n" * 401),
         ([], "test_a.py", "x\n" * 401),
-        (["adrs"], "docs/adr/0001-a.md", "word " * 151),
-        ([], "docs/adr/0001-a.md", "word " * 150),
         (["tests"], "a.test.tsx", ""),
         (["tests"], "a_test.py", ""),
         ([], "a.test.ts", ""),

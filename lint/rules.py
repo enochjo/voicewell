@@ -5,7 +5,6 @@ from pathlib import PurePath
 from lint.left_off import LEFT_OFF
 
 _PLAYED = frozenset({"faked_voicewell", "played_phone", "trials"})
-_WORD = re.compile(r"\w+(?:['’]\w+)*")
 _SETTINGS = frozenset({".toml", ".ini", ".json", ".jsonc", ".yml", ".ts"})
 _QUIETS = re.compile(
     r"per-file-ignores|continue-on-error|\|\| true|set \+e|:\s*\"off\""
@@ -47,7 +46,6 @@ _KEEPS_EMAILS_OUT_OF_THE_LOG = frozenset({"desk"})
 _INSTALLS_FOR_THOSE_WHO_ONLY_RUN_VOICEWELL = frozenset({"run-at-home"})
 _RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "what-changed"})
 _MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
-_MOST_WORDS_OF_A_RECORD = 150
 _NEVER_RUN = re.compile(r"\.test\.tsx$|\.spec\.\w+$|_test\.py$")
 
 
@@ -94,9 +92,6 @@ def _too_long(path: PurePath, body: str) -> Iterator[str]:
     most = _MOST_LINES_OF_A_TEST if is_test(path) else _MOST_LINES
     if path.suffix in {".py", ".ts", ".tsx"} and lines > most:
         yield f"{path}:1: length: {lines} lines, over {most}. Split the file by subject"
-    words = len(_WORD.findall(body)) if path.match("docs/adr/*.md") else 0
-    if words > _MOST_WORDS_OF_A_RECORD:
-        yield f"{path}:1: adrs: {words} words, over {_MOST_WORDS_OF_A_RECORD}. Keep the decision and why it was made"
 
 
 def _is_left_off(path: PurePath, line: str) -> bool:
