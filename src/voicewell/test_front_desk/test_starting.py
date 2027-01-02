@@ -5,6 +5,7 @@ import subprocess
 import tarfile
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -268,7 +269,9 @@ async def test_a_session_that_ends_before_its_gpu_is_listed_costs_nothing_past_i
 
 @pytest.mark.parametrize("why", ["none free", "refused", "RunPod out of reach", "no tunnel"])
 @on_an_evening
-async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v: Voicewell, why: str) -> None:
+async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(
+    v: Voicewell, why: Literal["none free", "refused", "RunPod out of reach", "no tunnel"]
+) -> None:
     too_dear = CardWithoutDisk("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.9901"), 48, "NVIDIA")
     v.runpod.offers(too_dear, A5000)
     host = await v.host()
@@ -279,7 +282,7 @@ async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v
             v.runpod.meets(lambda ask: Trouble.REFUSED if ask == "rent" else None)
         case "RunPod out of reach":
             v.runpod.meets(lambda _ask: Trouble.NOT_REACHED)
-        case _:
+        case "no tunnel":
             v.cloudflare.fails(lambda: True)
     hosts = await host.starts(FIRST)
     await v.until(3)
