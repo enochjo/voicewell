@@ -27,6 +27,7 @@ from voicewell.own_machine.translator import Surroundings, TranslatorHere, have_
 from voicewell.own_machine.website import Pages, Website
 from voicewell.session.listener import Listener, ModelsDontFit
 from voicewell.session.listener.adapter import GpuListener
+from voicewell.session.listener.gpu import gpu_here
 from voicewell.session.writer import Writer
 from voicewell.session.writer.adapter import PromptingWriter
 from voicewell.shared.clock import Clock
@@ -168,7 +169,7 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
         flush=True,
     )
     try:
-        return GpuListener(speech_models, precision)
+        return GpuListener(speech_models, gpu_here(precision))
     except ModelsDontFit:
         sys.exit(
             f"{named} don't fit in this machine's free graphics memory. Close other programs that use it, or run "

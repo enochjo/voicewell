@@ -7,10 +7,10 @@ import torch
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import RATE, DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
-from voicewell.session.listener.gpu import gpu_here, has_to_fit
+from voicewell.session.listener.gpu import Gpu, has_to_fit
 from voicewell.session.listener.speech_models import WordsHeard, load_speech_models
 from voicewell.shared.languages import SpokenLanguage
-from voicewell.shared.speech_models import Precision, SpeechModels
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.voiceprints import VoiceprintModel
 
 _LOUDEST = 0.5
@@ -18,8 +18,8 @@ _GUESSES_WHO_BY_SECONDS = 4
 
 
 class GpuListener:
-    def __init__(self, speech_models: SpeechModels, precision: Precision) -> None:
-        self._gpu = gpu_here(precision)
+    def __init__(self, speech_models: SpeechModels, gpu: Gpu) -> None:
+        self._gpu = gpu
         torch.set_num_threads(self._gpu.cores)
         with has_to_fit():
             self._words = load_speech_models(

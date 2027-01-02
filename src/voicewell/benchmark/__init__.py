@@ -132,6 +132,7 @@ class StoredRoom:
         self.name = path.stem
         self.recording = (path.with_suffix(".flac"), path.with_suffix(".json"))
         self.played_file = path.with_suffix(".played")
+        self.timed_file = path.with_suffix(".timed")
         self._read_file = path.with_suffix(".read")
 
     def keep(self, room: Room, sound: npt.NDArray[np.float64]) -> None:

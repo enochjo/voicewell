@@ -4,6 +4,7 @@ import os
 import sys
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import httpx2
@@ -15,11 +16,13 @@ from voicewell.benchmark.renting import Renting, run_on_a_gpu
 from voicewell.benchmark.report import report
 from voicewell.benchmark.rooms import make, read_script
 from voicewell.benchmark.rooms.cloner import Cloner
+from voicewell.benchmark.timing import TimedGpu, timed, told
 from voicewell.gpus import Gpus
 from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
 from voicewell.session.listener import Listener
-from voicewell.session.writer import Writer
+from voicewell.session.writer import ToRead, Writer
 from voicewell.session.writer.adapter import PromptingWriter
+from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
@@ -27,6 +30,7 @@ from voicewell.shared.settings import read_settings
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.translator import Haiku, Translator
 from voicewell.shared.translator.adapter import translator_of
+from voicewell.shared.wire import written
 
 __all__ = ["Outside", "Renting", "bench_command", "main"]
 
@@ -36,6 +40,7 @@ _SHELF_BUCKET = "voicewell-benchmark"
 @dataclass(frozen=True)
 class Outside:
     listener: Callable[[], Listener]
+    timed_gpu: Callable[[], TimedGpu]
     writer: Callable[[], Writer]
     haiku: Callable[[], Translator]
     cloner: Callable[[Collection[str]], Cloner]
@@ -56,7 +61,7 @@ class _BenchAsked(argparse.Namespace):
 
 
 def main() -> None:
-    outside = Outside(_on_the_gpu, _haiku_writer, _haiku, _omnivoice, _renting, SystemClock(), ROOMS)
+    outside = Outside(_on_the_gpu, _cuda_timed, _haiku_writer, _haiku, _omnivoice, _renting, SystemClock(), ROOMS)
     try:
         asyncio.run(bench_command(sys.argv[1:], outside))
     except Stopped as stopped:
@@ -78,6 +83,8 @@ async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
             scripts,
         ),
         ("play", _play, "play rooms through a real session, on this machine's NVIDIA GPU", rooms),
+        ("time", _time, "time each ask of the models as rooms play, on this machine's NVIDIA GPU", rooms),
+        ("time-on-gpu", _time_on_a_gpu, "time them on a GPU it rents and deletes", rooms),
         ("read", _read, "have fresh readers say what they understood of rooms once played", rooms),
     ):
         one = jobs.add_parser(name, help=does)
@@ -99,17 +106,17 @@ def _make(files: Sequence[Path], outside: Outside) -> None:
 
 async def _make_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
     makes = [read_script(file) for file in files]
-    await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=())
+    await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=(), times=())
 
 
 async def _play_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
-    await run_on_a_gpu(outside.renting(), outside.rooms, makes=(), plays=[StoredRoom(file) for file in files])
+    await run_on_a_gpu(outside.renting(), outside.rooms, makes=(), plays=[StoredRoom(file) for file in files], times=())
 
 
 async def _make_and_play_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
     makes = [read_script(file) for file in files]
     plays = [StoredRoom(outside.rooms / script.name) for script in makes]
-    await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=plays)
+    await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=plays, times=())
 
 
 async def _play(files: Sequence[Path], outside: Outside) -> None:
@@ -117,6 +124,25 @@ async def _play(files: Sequence[Path], outside: Outside) -> None:
     for room in map(StoredRoom, files):
         room.keep_played(await play(room, listener, writer, clock=outside.clock))
         print(f"{room.name} is played", flush=True)
+
+
+async def _time_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
+    await run_on_a_gpu(outside.renting(), outside.rooms, makes=(), plays=(), times=[StoredRoom(file) for file in files])
+
+
+async def _time(files: Sequence[Path], outside: Outside) -> None:
+    gpu, writer = outside.timed_gpu(), FakeWriter(outside.clock, 0.0, suggests=_a_reading_not_heard)
+    for room in map(StoredRoom, files):
+        times = await timed(
+            room, gpu, clock=outside.clock, play=partial(play, room, writer=writer, clock=outside.clock)
+        )
+        room.timed_file.write_text(written(times))
+        print(told(times), flush=True)
+
+
+def _a_reading_not_heard(request: ToRead) -> tuple[str, ...]:
+    words = request.hearings[0].split()
+    return (request.hearings[0], " ".join([*words[: len(words) // 2], *words[len(words) // 2 + 1 :]]))
 
 
 async def _read(files: Sequence[Path], outside: Outside) -> None:
@@ -133,8 +159,15 @@ async def _read(files: Sequence[Path], outside: Outside) -> None:
 
 def _on_the_gpu() -> Listener:
     from voicewell.session.listener.adapter import GpuListener
+    from voicewell.session.listener.gpu import gpu_here
 
-    return GpuListener(SpeechModels(), "half")
+    return GpuListener(SpeechModels(), gpu_here("half"))
+
+
+def _cuda_timed() -> TimedGpu:
+    from voicewell.benchmark.timing.adapter import CudaTimed
+
+    return CudaTimed(SpeechModels())
 
 
 def _haiku_writer() -> Writer:

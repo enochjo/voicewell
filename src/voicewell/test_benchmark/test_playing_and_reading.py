@@ -1,9 +1,10 @@
 import asyncio
 import contextlib
 import io
+import json
 import re
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,7 @@ import pytest
 
 from voicewell.benchmark import RATE, Caption, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, bench_command
+from voicewell.benchmark.timing import Gauges, Kernels, Step
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.adapter import SystemClock
@@ -192,6 +194,40 @@ class TestPlaying:
         ]
 
 
+class TestTiming:
+    def test_each_ask_of_the_models_is_timed_and_asked_again_alone(self, tmp_path: Path) -> None:
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0, ())])
+
+        said = bench(["time", str(room)], a_listener(GREETINGS), a_haiku(reader={}, judge={}))
+
+        asks = json.loads(room.with_suffix(".timed").read_text())["asks"]
+        kinds = [ask["asked"] for ask in asks]
+        assert kinds.count("settled") == len(GREETINGS)
+        assert {*kinds} == {"who_talks", "live", "settled", "judged"}
+        assert {len(ask["replayed_seconds"]) for ask in asks} == {5}
+        assert {ask["replays_that_differ"] for ask in asks} == {0}
+        assert "50%" in said
+        assert "1.50 cores" in said
+
+
+@dataclass(frozen=True)
+class FakeTimedGpu:
+    listener: FakeListener
+    machine: str = "a made-up Card, 4 cores"
+
+    @contextlib.contextmanager
+    def steps(self) -> Generator[Callable[[], Sequence[Step]]]:
+        yield lambda: [Step("hears", 0.02, 0.01)]
+
+    @contextlib.contextmanager
+    def kernels(self) -> Generator[Callable[[], Kernels]]:
+        yield lambda: Kernels(3, 0.0)
+
+    @contextlib.contextmanager
+    def gauges(self) -> Generator[Callable[[], Gauges]]:
+        yield lambda: Gauges((40.0, 60.0), 1.5)
+
+
 def a_listener(script: Sequence[Said]) -> FakeListener:
     return FakeListener([replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script])
 
@@ -236,6 +272,7 @@ def runs_bench(arguments: Sequence[str], listener: FakeListener, haiku: FakeTran
 
     outside = Outside(
         lambda: listener,
+        lambda: FakeTimedGpu(listener),
         lambda: FakeWriter(clock, 0.1),
         lambda: haiku,
         never_asked,

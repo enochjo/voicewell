@@ -57,8 +57,15 @@ class _Errand:
     asks_haiku: bool
 
 
-async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Script], plays: Sequence[StoredRoom]) -> None:
-    errand = _errand(folder, makes=makes, plays=plays)
+async def run_on_a_gpu(
+    renting: Renting,
+    folder: Path,
+    *,
+    makes: Sequence[Script],
+    plays: Sequence[StoredRoom],
+    times: Sequence[StoredRoom],
+) -> None:
+    errand = _errand(folder, makes=makes, plays=plays, times=times)
     name = f"{renting.clock.now():%Y-%m-%d-%H%M%S}"
     try:
         rented = await renting.gpus.rented(_OURS)
@@ -80,17 +87,26 @@ async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Script
     raise Stopped(f"CUDA started on none of {', '.join(broken)}. Try again in a while.")
 
 
-def _errand(folder: Path, *, makes: Sequence[Script], plays: Sequence[StoredRoom]) -> _Errand:
+def _errand(
+    folder: Path, *, makes: Sequence[Script], plays: Sequence[StoredRoom], times: Sequence[StoredRoom]
+) -> _Errand:
     scripts = {f"given/{script.name}.txt": script.text.encode() for script in makes}
     made = {script.name for script in makes}
-    made_before = [file for room in plays if room.name not in made for file in room.recording]
-    jobs = {"make": list(scripts), "play": [str(ROOMS / room.name) for room in plays]}
+    made_before = [file for room in (*plays, *times) if room.name not in made for file in room.recording]
+    jobs = {
+        "make": list(scripts),
+        "play": [str(ROOMS / room.name) for room in plays],
+        "time": [str(ROOMS / room.name) for room in times],
+    }
     recordings = [file for name in made for file in StoredRoom(folder / name).recording]
     return _Errand(
         given=scripts | {str(ROOMS / file.name): file.read_bytes() for file in made_before},
         jobs="\n".join("\t".join([job, *files]) for job, files in jobs.items() if files),
-        brings={file.name: file for file in [*recordings, *(room.played_file for room in plays)]},
-        works_for=_SET_UP_WITHIN + _EACH_ROOM_WITHIN * (len(makes) + len(plays)),
+        brings={
+            file.name: file
+            for file in [*recordings, *(room.played_file for room in plays), *(room.timed_file for room in times)]
+        },
+        works_for=_SET_UP_WITHIN + _EACH_ROOM_WITHIN * (len(makes) + len(plays) + len(times)),
         asks_haiku=bool(plays),
     )
 

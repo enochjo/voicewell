@@ -81,6 +81,7 @@ class Bench:
             clock=self.clock,
             rooms=self.rooms,
             listener=never_asked,
+            timed_gpu=never_asked,
             writer=never_asked,
             haiku=never_asked,
         )
@@ -118,6 +119,7 @@ class Bench:
               *cuInit*) exit {int(self.runpod.gpus[-1].card.name in self.broken)} ;;
               *"main() make given/tea.txt") mkdir -p "$ROOMS"; head -c 9 given/tea.txt > "$ROOMS/tea.flac"; echo '{{}}' > "$ROOMS/tea.json" ;;
               *"main() play benchmark-data/rooms/tea") {self.play_goes} && cat "$ROOMS/tea.flac" "$ROOMS/tea.json" && echo "$HAIKU_API_KEY" > "$ROOMS/tea.played" ;;
+              *"main() time benchmark-data/rooms/tea") cat "$ROOMS/tea.flac" "$ROOMS/tea.json" && echo "${{HAIKU_API_KEY-no key}}" > "$ROOMS/tea.timed" ;;
             esac""",
         }.items():
             (machine / program).write_text(f"#!/bin/bash\n{does}\n")
@@ -194,6 +196,14 @@ class TestRentingAGpu:
 
         assert (bench.rooms / "tea.played").read_text() == "{{ RUNPOD_SECRET_anthropic_api_key }}\n"
         assert (bench.rooms / "tea.flac").read_bytes() == made
+        assert bench.runpod.still_rented == []
+
+    def test_a_room_is_timed_on_a_gpu_that_gets_no_key_to_haiku(self, bench: Bench) -> None:
+        bench.makes()
+
+        bench.runs("time-on-gpu", bench.rooms / "tea")
+
+        assert (bench.rooms / "tea.timed").read_text() == "no key\n"
         assert bench.runpod.still_rented == []
 
     def test_a_room_kept_elsewhere_is_played_into_its_own_folder(self, bench: Bench) -> None:
