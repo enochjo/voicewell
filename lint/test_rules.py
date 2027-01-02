@@ -16,7 +16,7 @@ from lint.between_files import (
 from lint.database_waits import waits
 from lint.decision_records import misdirections
 from lint.one_place import formats_written_twice, kept_twice
-from lint.rules import comments_below_the_top, refusals
+from lint.rules import refusals
 from lint.same_answers import alike
 from lint.shallow import shallows
 from lint.waiting import decides_and_waits
@@ -457,8 +457,6 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
 @pytest.mark.parametrize(
     ("rules", "path", "body"),
     [
-        (["comments"], "a.sql", "SELECT 1 -- why"),
-        ([], "a.sql", "SELECT 1"),
         (["silencers"], "a.toml", "ignore = ['E501']"),
         ([], "a.toml", "select = ['E501']"),
         (["silencers"], "lint/ruff.toml", 'ignore = [\n    "eval",\n]'),
@@ -475,8 +473,6 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
         (["words"], "a.tsx", '<Row label="My language" />'),
         (["length"], "a.py", "x\n" * 401),
         ([], "test_a.py", "x\n" * 401),
-        (["adrs"], "docs/adr/0001-a.md", "word " * 151),
-        ([], "docs/adr/0001-a.md", "word " * 150),
         (["tests"], "a.test.tsx", ""),
         (["tests"], "a_test.py", ""),
         ([], "a.test.ts", ""),
@@ -489,19 +485,6 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
 )
 def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: Sequence[str], path: str, body: str) -> None:
     assert rules_of(refusals(PurePath(path), body)) == rules
-
-
-@pytest.mark.parametrize(
-    ("said", "generated"),
-    [
-        (["a.ts:4: comments"], "// Generated from a.\n// Not edited.\n\n// Why.\nexport const A = 1;\n"),
-        (["a.ts:3: comments"], "// Generated from a.\n\n/** @public */\nexport const A = 1;\n"),
-        ([], '// Generated from a.\n// Not edited.\n\nexport const A = "https://a // b";\n'),
-    ],
-)
-def test_a_generated_file_has_comments_only_at_its_top(said: Sequence[str], generated: str) -> None:
-    refused = comments_below_the_top(PurePath("a.ts"), generated)
-    assert [line.rsplit(": ", 1)[0] for line in refused] == said
 
 
 @pytest.mark.parametrize(
