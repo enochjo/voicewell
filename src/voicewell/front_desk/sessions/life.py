@@ -209,7 +209,7 @@ type Happened = (
 
 
 def start_limit_minutes(speech_models: SpeechModels) -> int:
-    more_gb = max(0, speech_models.download_gb - SpeechModels().download_gb)
+    more_gb = max(0, speech_models.rented_download_gb - SpeechModels().rented_download_gb)
     return _USUAL_START_LIMIT_MINUTES + math.ceil(more_gb / _DOWNLOADS_GB_A_MINUTE)
 
 

@@ -6,14 +6,14 @@ from transformers import AutoModelForCTC, AutoModelForMultimodalLM, Cache, OmniA
 from voicewell.session.listener.speech_models.eight_bits import put_in_eight_bits
 from voicewell.shared.speech_models import NvidiaPrecision
 
-__all__ = ["NvidiaEncoder", "NvidiaLlm"]
+__all__ = ["NUMBERS", "NvidiaEncoder", "NvidiaLlm"]
 
-_NUMBERS = torch.bfloat16
+NUMBERS = torch.bfloat16
 
 
 class NvidiaEncoder:
     def __init__(self, folder: str, *, precision: NvidiaPrecision, device: torch.device) -> None:
-        self._model = AutoModelForCTC.from_pretrained(folder, local_files_only=True, dtype=_NUMBERS)
+        self._model = AutoModelForCTC.from_pretrained(folder, local_files_only=True, dtype=NUMBERS)
         _put_on(device, self._model, precision)
 
     def __call__(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
@@ -21,18 +21,18 @@ class NvidiaEncoder:
         is_sound = torch.arange(padded.shape[1])[None] < torch.tensor([len(sound) for sound in sounds])[:, None]
         device = self._model.device
         chances: torch.Tensor = self._model(
-            input_values=padded[:, None].to(device, _NUMBERS), padding_mask=is_sound.long().to(device)
+            input_values=padded[:, None].to(device, NUMBERS), padding_mask=is_sound.long().to(device)
         ).logits
         return [*chances.float()]
 
 
 class NvidiaLlm:
     def __init__(self, folder: str, *, precision: NvidiaPrecision, device: torch.device) -> None:
-        self._model = AutoModelForMultimodalLM.from_pretrained(folder, local_files_only=True, dtype=_NUMBERS)
+        self._model = AutoModelForMultimodalLM.from_pretrained(folder, local_files_only=True, dtype=NUMBERS)
         _put_on(device, self._model, precision)
 
     def __call__(self, sound: torch.Tensor) -> "_Cached":
-        spoken = self._model.get_audio_features(sound[None, None].to(self._model.device, _NUMBERS)).pooler_output
+        spoken = self._model.get_audio_features(sound[None, None].to(self._model.device, NUMBERS)).pooler_output
         return _Cached(self._model, self._model(inputs_embeds=spoken[None], use_cache=True, logits_to_keep=1).cache)
 
 
