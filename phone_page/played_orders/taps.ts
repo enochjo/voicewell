@@ -1,5 +1,6 @@
 import { accountShown, type DeletionShown, type MoneyShown } from "../page/src/core/account";
 import { type AccountRowShown, accountRowsShown } from "../page/src/core/account_rows";
+import { endedShown } from "../page/src/core/ending";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
 import { inviteShown } from "../page/src/core/invitation";
@@ -225,7 +226,7 @@ const deletionTaps = ({ refundable, ready, whichIsYou }: DeletionShown): readonl
     : [];
 
 function sessionTaps(on: TappedOn): readonly Tap[] {
-  const { naming, covered, conversation, voicesNameable, problems, ended } = sessionShown(on.page);
+  const { naming, covered, conversation, voicesNameable, problems } = sessionShown(on.page);
   const veil = tap("beside what is open", { kind: "veil_tapped" });
   if (naming !== null) {
     return [
@@ -251,7 +252,7 @@ function sessionTaps(on: TappedOn): readonly Tap[] {
     ...(problems ?? []).flatMap(({ button }) =>
       button === null || button.tapped === null ? [] : [tap(button.label, button.tapped)],
     ),
-    ...when(ended, tap("Done", { kind: "done_tapped" })),
+    ...when(endedShown(on.page, inSeoul) !== null, tap("Done", { kind: "done_tapped" })),
   ];
 }
 

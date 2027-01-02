@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import { ReceiptPaper, timeShown } from "../account/receipt";
-import { endedShown, type ToldShown } from "../core/ending";
+import { ReceiptPaper } from "../account/receipt";
+import type { EndedShown, ToldShown } from "../core/ending";
 import { useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { GIVES_WAY, TAKES_OVER, timed } from "../look/motion";
@@ -18,15 +18,16 @@ import "./ending.css";
 
 const oncePreparingIsRead = (then: () => void) => clock.after(motionTime("--motion-prepared"), then);
 
-export function Ending({ comes }: { readonly comes: boolean }) {
-  const { happened, page, world } = usePage();
-  const shown = endedShown(page, true, timeShown(world));
-  if (shown === null) {
-    return null;
-  }
-  const { line, receipt } = shown;
+interface EndingDrawn {
+  readonly shown: EndedShown;
+  readonly comes: boolean;
+}
+
+export function Ending({ shown, comes }: EndingDrawn) {
+  const { happened } = usePage();
+  const { line, receipt } = shown.told;
   if (receipt !== null) {
-    return <HostsEnding comes={comes} />;
+    return <HostsEnding shown={shown} comes={comes} />;
   }
   return (
     <div {...markedAs("ending")}>
@@ -40,14 +41,10 @@ export function Ending({ comes }: { readonly comes: boolean }) {
   );
 }
 
-function HostsEnding({ comes }: { readonly comes: boolean }) {
-  const { happened, page, world } = usePage();
+function HostsEnding({ shown, comes }: EndingDrawn) {
+  const { happened } = usePage();
   const read = usePreparingRead(!comes, oncePreparingIsRead);
-  const shown = endedShown(page, read, timeShown(world));
-  if (shown === null) {
-    return null;
-  }
-  const { line, receipt } = shown;
+  const { line, receipt } = read ? shown.told : shown.untilRead;
   return (
     <div {...markedAs("ending")}>
       <Message circle={VOICEWELLS_CIRCLE} rises={comes} continues={false} whose="voicewell" bubble={null}>

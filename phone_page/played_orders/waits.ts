@@ -45,9 +45,9 @@ function sessionWaitsFor(page: PageHeld): string | null {
   if (startUpShown(page, 0)?.kind === "filling") {
     return "the session to start";
   }
-  const ending = endedShown(page, true, inSeoul);
+  const ending = endedShown(page, inSeoul);
   if (ending !== null) {
-    const { receipt } = ending;
+    const { receipt } = ending.told;
     return receipt === null || receipt.stage === "come" ? null : "a Receipt";
   }
   const button = memberOn(page)?.button ?? null;

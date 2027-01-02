@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import type { ConversationShown } from "./page/src/core/conversation";
-import { endedShown } from "./page/src/core/ending";
+import { type EndedShown, endedShown } from "./page/src/core/ending";
 import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_desk";
 import type { Happening } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
@@ -265,12 +265,12 @@ export function statusOn(page: PageHeld, at = 0): string | null {
 
 export const inSeoul = { zone: "Asia/Seoul", momentWritten: clock.momentWritten };
 
-export function endOn(page: PageHeld, read = true): NonNullable<ReturnType<typeof endedShown>> {
-  const shown = endedShown(page, read, inSeoul);
+export function endOn(page: PageHeld, read = true): EndedShown["told"] {
+  const shown = endedShown(page, inSeoul);
   if (shown === null) {
     throw new Error("The session hasn't ended");
   }
-  return shown;
+  return read ? shown.told : shown.untilRead;
 }
 
 function problemsOn(page: PageHeld): readonly ProblemShown[] {

@@ -18,7 +18,6 @@ interface SessionShown {
   readonly conversation: ConversationShown | null;
   readonly voicesNameable: boolean;
   readonly problems: readonly ProblemShown[] | null;
-  readonly ended: boolean;
 }
 
 export function sessionShown(page: PageHeld): SessionShown {
@@ -34,6 +33,5 @@ export function sessionShown(page: PageHeld): SessionShown {
     conversation: conversation === null ? null : conversationShown(conversation),
     voicesNameable: inSession,
     problems: inSession ? problemsShown(place, signIn) : null,
-    ended: place.kind === "session_ended",
   };
 }
