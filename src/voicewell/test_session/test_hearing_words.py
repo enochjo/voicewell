@@ -312,7 +312,7 @@ class TestEachMachinesArithmetic:
         heard = loaded(llm_folder)(a_sound(1.0))
         (misread,) = heard.reads([[5, 9, 10, 7]], after=0)
 
-        (corrected,) = heard.reads([[6, 7, 8]], after=1)
+        (corrected,) = heard.reads([[5, 6, 7, 8]], after=1)
 
         assert torch.allclose(corrected, at_once[1:], atol=0.1)
         assert not torch.allclose(misread[1:], at_once[1:], atol=0.1)
@@ -327,7 +327,7 @@ class TestEachMachinesArithmetic:
         bits = list[torch.Tensor]()
         for start in range(0, letters, 100):
             other.reads([[5, 6], [7]], after=0)
-            bits += in_bits.reads([text[start : start + 100]], after=start)
+            bits += in_bits.reads([text[: start + 100]], after=start)
 
         assert torch.allclose(torch.cat(bits), at_once, atol=0.1)
 
@@ -342,7 +342,7 @@ class TestEachMachinesArithmetic:
         heard = loaded(llm_folder)(a_sound(1.0))
         heard.reads([[5, 6], [5, 9, 9, 9]], after=0)
 
-        beside = heard.reads([[6, 7], [9, 10, 11, 12]], after=1)
+        beside = heard.reads([[5, 6, 7], [5, 9, 10, 11, 12]], after=1)
 
         assert torch.allclose(beside[0], first[1:], atol=0.1)
         assert torch.allclose(beside[1], second[1:], atol=0.1)

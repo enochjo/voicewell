@@ -107,10 +107,10 @@ class _Remembered:
         if after == 0:
             self._kept = [each.for_rows(len(rows)) for each in self._sound]
         longest = max(map(len, rows))
-        padded = [[*row, *[0] * (longest - len(row))] for row in rows]
+        padded = [[*row[after:], *[0] * (longest - len(row))] for row in rows]
         read = self._llm.reads(padded, [each.first(self._sound[0].places + after) for each in self._kept])
         self._kept = read.kept
-        return [_as_torch(each[: len(row)]) for row, each in zip(rows, read.comes_next, strict=True)]
+        return [_as_torch(each[: len(row) - after]) for row, each in zip(rows, read.comes_next, strict=True)]
 
 
 @dataclass(frozen=True)

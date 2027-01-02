@@ -254,7 +254,7 @@ class _HeardByLlm:
         before = self._comes_next if len(rows) == len(self._read) else [torch.zeros(0)] * len(rows)
         known = min(map(_alike, self._read, rows)) if len(rows) == len(self._read) else 0
         if any(len(row) > known for row in rows):
-            read = self._memory.reads([row[known:] for row in rows], after=known)
+            read = self._memory.reads(rows, after=known)
             self._comes_next = [
                 torch.cat([old[:known].to(new), new.log_softmax(dim=-1)]) for old, new in zip(before, read, strict=True)
             ]
