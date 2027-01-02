@@ -132,5 +132,9 @@ class SpeechModels:
         return CTC[self.ctc].memory_gb + LLM[self.llm].memory_gb + _OTHER_MODELS_MEMORY_GB
 
     @property
+    def rented_download_gb(self) -> float:
+        return self.download_gb("NVIDIA")
+
+    @property
     def rented_disk_gb(self) -> int:
-        return math.ceil(self.download_gb("NVIDIA")) + _EVERYTHING_ELSE_DISK_GB
+        return math.ceil(self.rented_download_gb) + _EVERYTHING_ELSE_DISK_GB

@@ -15,9 +15,9 @@ from huggingface_hub import HfApi, snapshot_download
 from safetensors import safe_open
 from transformers import AutoModelForCTC, AutoModelForMultimodalLM
 
+from voicewell.session.listener.speech_models.nvidia import NUMBERS
 from voicewell.shared.speech_models import CTC, LLM, ModelSize, SpeechModel, half_size_name
 
-_ROUNDED_TO = torch.bfloat16
 _WEIGHTS = "model.safetensors"
 _LICENCE = "https://www.apache.org/licenses/LICENSE-2.0.txt"
 _WHAT_CHANGED = """\
@@ -87,13 +87,13 @@ def _round(original: Path, *, to: Path) -> None:
         names = sorted(weights.keys())
         for name in names:
             shape = weights.get_slice(name).get_shape()
-            start, end = end, end + math.prod(shape) * _ROUNDED_TO.itemsize
+            start, end = end, end + math.prod(shape) * NUMBERS.itemsize
             header[name] = {"dtype": "BF16", "shape": shape, "data_offsets": [start, end]}
         written = json.dumps(header, separators=(",", ":")).encode()
         written += b" " * (-len(written) % 8)
         copy.write(len(written).to_bytes(8, "little") + written)
         for name in names:
-            copy.write(_bytes_of(weights.get_tensor(name).to(_ROUNDED_TO)))
+            copy.write(_bytes_of(weights.get_tensor(name).to(NUMBERS)))
 
 
 def _bytes_of(tensor: torch.Tensor) -> memoryview:
@@ -111,7 +111,7 @@ def _describe(original: SpeechModel, copy: Path, *, ours: str) -> None:
 
 def _loaded(kind: _Kind, folder: Path) -> Mapping[str, str]:
     as_loaded = {"ctc": AutoModelForCTC, "llm": AutoModelForMultimodalLM}[kind]
-    model = as_loaded.from_pretrained(folder, local_files_only=True, dtype=_ROUNDED_TO)
+    model = as_loaded.from_pretrained(folder, local_files_only=True, dtype=NUMBERS)
     return {
         name: f"{tensor.dtype} {tensor.shape} {hashlib.sha256(_bytes_of(tensor)).hexdigest()}"
         for name, tensor in model.state_dict().items()
