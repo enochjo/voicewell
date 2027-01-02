@@ -82,7 +82,7 @@ async def _deployed_over_what_is_saved(v: Voicewell, folder: Path, *, disk_is_lo
 
 @pytest.mark.parametrize("disk_is_lost", [False, True], ids=["on its disk", "on the Home shelf alone"])
 @on_an_evening
-async def test_the_sessions_an_older_front_desk_saved_go_once_and_all_else_stays(
+async def test_the_sessions_and_voices_an_older_front_desk_saved_go_once_and_all_else_stays(
     v: Voicewell, tmp_path_factory: pytest.TempPathFactory, *, disk_is_lost: bool
 ) -> None:
     await _deployed_over_what_is_saved(v, tmp_path_factory.mktemp("saved"), disk_is_lost=disk_is_lost)
@@ -93,7 +93,7 @@ async def test_the_sessions_an_older_front_desk_saved_go_once_and_all_else_stays
     assert [money_in(account).refundable for account in accounts] == ["$8.47", None, None]
     assert [money_in(account).receipts for account in accounts] == [(), (), ()]
     assert [account.groups for account in accounts] == [(page.group,) for page in pages]
-    assert voices_kept(v) == {1: ["Bob"], 2: [], 3: []}
+    assert voices_kept(v) == {1: [], 2: [], 3: []}
     assert amounts(v.owner_runs("accounts")) == ["$13.16", "$4.69", "$0.88", "$0.88", "$1.00", "$1.00"]
     assert re.findall(r"\d+", v.owner_runs("sessions")) == ["4"]
 

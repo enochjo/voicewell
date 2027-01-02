@@ -262,7 +262,7 @@ class OnPhones(ABC):
 def remember(groups: Groups, group: Group, people: Sequence[str]) -> None:
     for number, person in enumerate(people):
         voice = EnrolledVoice(VoiceId(str(number)), person, (0.5, 0.25))
-        groups.change_voice(group.id, KeepVoice(voice, version=None))
+        groups.change_voice(group.id, KeepVoice(voice, based_on=None))
 
 
 @functools.cache
