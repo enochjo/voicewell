@@ -69,7 +69,7 @@ class NoisyEvening:
             case LivePhrase():
                 self.told[news.id].append("live")
             case SettledPhrase():
-                self.told[news.id].append("settled")
+                self.told[news.said.id].append("settled")
             case PhraseGone():
                 self.told[news.id].append("gone")
 

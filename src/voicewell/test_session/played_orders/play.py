@@ -8,7 +8,7 @@ from functools import partial
 
 from voicewell.played_phone import Screen
 from voicewell.session.conversation import Conversation
-from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SettledPhrase
+from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SaidPhrase, SettledPhrase
 from voicewell.session.ids import AudioKey, PhraseId
 from voicewell.session.listener import HeardAs, HeardLive
 from voicewell.session.messages import CaughtUp, EndSession, FromPhoneLetIn, LanguageChosen, NameVoice, ToPhone
@@ -233,7 +233,16 @@ class Play:
         start = _WHEN + timedelta(seconds=phrase * seconds)
         self._conversation.turns.heard(
             SettledPhrase(
-                phrase, self._after(settling.carries_on), 1.0, heard, start, start + timedelta(seconds=seconds)
+                SaidPhrase(
+                    phrase,
+                    self._after(settling.carries_on),
+                    1.0,
+                    heard.hearings,
+                    heard.voiceprint,
+                    start,
+                    start + timedelta(seconds=seconds),
+                ),
+                judge=heard,
             )
         )
 

@@ -13,7 +13,7 @@ import torch
 from voicewell.session.hearing.recording import PHONES_APART_SECONDS, PhraseKey, Recording, Speech
 from voicewell.session.hearing.talk import SHORTEST_SECONDS
 from voicewell.session.ids import PhraseId
-from voicewell.session.listener import DiarizerStep, Heard, HeardLive, RecordingId, Streaming, Stretch
+from voicewell.session.listener import DiarizerStep, Heard, HeardAs, HeardLive, RecordingId, Streaming, Stretch
 
 _HEARD_ALREADY = 0.2
 _WORTH_HEARING_SECONDS = 0.4
@@ -36,13 +36,20 @@ class LivePhrase:
 
 
 @dataclass(frozen=True)
-class SettledPhrase:
+class SaidPhrase:
     id: PhraseId
     carries_on: CarriesOn | None
     seconds_alone: float
-    heard: Heard
+    hearings: Sequence[HeardAs]
+    voiceprint: tuple[float, ...]
     start: datetime
     end: datetime
+
+
+@dataclass(frozen=True)
+class SettledPhrase:
+    said: SaidPhrase
+    judge: Heard
 
 
 @dataclass(frozen=True)
@@ -201,7 +208,16 @@ class Recordings:
             clearest = ended.clearest_first[0]
             start = self._began + timedelta(seconds=clearest.whole.starts_at)
             end = start + timedelta(seconds=clearest.whole.seconds)
-            self._take(SettledPhrase(ended.phrase, ended.carries_on, clearest.seconds_alone, heard, start, end))
+            said = SaidPhrase(
+                ended.phrase,
+                ended.carries_on,
+                clearest.seconds_alone,
+                heard.hearings,
+                heard.voiceprint,
+                start,
+                end,
+            )
+            self._take(SettledPhrase(said, judge=heard))
         self._to_settle.popleft()
 
     def _to_show(self, ear: Recording) -> Mapping[PhraseId, _Talking]:
