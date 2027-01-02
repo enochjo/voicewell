@@ -35,7 +35,8 @@ class CudaTimed:
         download_all(speech_models)
         print(f"The models are downloaded in {self._clock.machine_seconds() - began:.1f} s", flush=True)
         began, gpu = self._clock.machine_seconds(), gpu_here("half")
-        self.listener = load_listener(speech_models, replace(gpu, does=_Stepped(gpu.does, clock)), clock)
+        stepped = replace(gpu.jobs, does=_Stepped(gpu.jobs.does, clock))
+        self.listener = load_listener(speech_models, replace(gpu, jobs=stepped), clock)
         print(f"The models are loaded in {self._clock.machine_seconds() - began:.1f} s", flush=True)
         self.machine = f"{torch.cuda.get_device_name()}, {_cores_offered()} cores"
 
