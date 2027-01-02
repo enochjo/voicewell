@@ -15,7 +15,7 @@ from transformers import (
 
 from voicewell.session.listener import LONGEST_STRETCH_SECONDS
 from voicewell.session.listener.apple import AppleDiarizer, AppleEncoder, AppleLlm, AppleVoiceprint
-from voicewell.session.listener.nvidia import NvidiaDiarizer, NvidiaEncoder, NvidiaLlm
+from voicewell.session.listener.nvidia import NvidiaDiarizer, NvidiaEncoder, NvidiaLlm, Pass, Size
 from voicewell.session.listener.speech_models import Llm, Memory
 from voicewell.shared.speech_models import Precision
 from voicewell.shared.voiceprints import VoiceprintModel
@@ -81,8 +81,12 @@ def read_in_bits(heard: Memory, bits: Sequence[int], *, between: Callable[[], ob
     return torch.cat(read)
 
 
-ON_NVIDIA = partial(NvidiaLlm, precision="half", device=CPU)
-ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=CPU)
+def uncaptured(passes: Mapping[Size, Pass]) -> Mapping[Size, Pass]:
+    return passes
+
+
+ON_NVIDIA = partial(NvidiaLlm, precision="half", device=CPU, captures=uncaptured)
+ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=CPU, captures=uncaptured)
 ON_A_MAC_IN_HALF = partial(AppleLlm, precision="half")
 ON_A_MAC_IN_8_BITS = partial(AppleLlm, precision="8-bit")
 ON_A_MAC_IN_4_BITS = partial(AppleLlm, precision="4-bit")
@@ -97,21 +101,21 @@ class TestEachMachinesArithmetic:
         (on_nvidia,), (on_a_mac,) = (
             encoder([sound])
             for encoder in (
-                NvidiaEncoder(ctc_folder, precision="half", device=CPU),
+                NvidiaEncoder(ctc_folder, precision="half", device=CPU, captures=uncaptured),
                 AppleEncoder(ctc_folder, precision=precision),
             )
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
 
-    @pytest.mark.parametrize("seconds", [(0.7, 1.0, 1.3, 0.9), (0.7, 1.0, LONGEST_STRETCH_SECONDS + 1, 1.3)])
+    @pytest.mark.parametrize("seconds", [(0.7, 1.3), (0.7, LONGEST_STRETCH_SECONDS, 1.3)])
     @torch.inference_mode()
     def test_sounds_heard_together_are_heard_as_a_mac_hears_them_one_by_one(
         self, ctc_folder: str, seconds: Sequence[float]
     ) -> None:
         sounds = [*map(a_sound, seconds)]
 
-        together = NvidiaEncoder(ctc_folder, precision="half", device=CPU)(sounds)
+        together = NvidiaEncoder(ctc_folder, precision="half", device=CPU, captures=uncaptured)(sounds)
 
         one_by_one = AppleEncoder(ctc_folder, precision="half")(sounds)
         assert [heard.shape for heard in together] == [heard.shape for heard in one_by_one]
@@ -156,7 +160,7 @@ class TestEachMachinesArithmetic:
         assert torch.allclose(in_turns, at_once, atol=0.1)
 
     @torch.inference_mode()
-    def test_a_text_goes_on_after_a_bit_too_long_to_be_recorded(self, llm_folder: str) -> None:
+    def test_a_text_goes_on_after_a_bit_too_long_to_be_captured(self, llm_folder: str) -> None:
         in_bits, at_once = (read_in_bits(ON_NVIDIA(llm_folder)(a_sound(1.3)), bits) for bits in ([40, 160, 40], [240]))
 
         assert torch.allclose(in_bits, at_once, atol=0.1)

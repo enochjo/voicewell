@@ -12,7 +12,7 @@ import httpx2
 from voicewell.benchmark import ROOMS, HaikuSettings, Stopped, StoredRoom
 from voicewell.benchmark.playing import play
 from voicewell.benchmark.reading import read
-from voicewell.benchmark.renting import Renting, run_on_a_gpu
+from voicewell.benchmark.renting import Renting, Work, run_on_a_gpu
 from voicewell.benchmark.report import report
 from voicewell.benchmark.rooms import make, read_script
 from voicewell.benchmark.rooms.cloner import Cloner
@@ -30,7 +30,6 @@ from voicewell.shared.settings import read_settings
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.translator import Haiku, Translator
 from voicewell.shared.translator.adapter import translator_of
-from voicewell.shared.wire import written
 
 __all__ = ["Outside", "Renting", "bench_command", "main"]
 
@@ -108,18 +107,21 @@ def _make(files: Sequence[Path], outside: Outside) -> None:
 
 
 async def _make_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
-    makes = [read_script(file) for file in files]
-    await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=(), times=())
+    await run_on_a_gpu(
+        outside.renting(), outside.rooms, Work(makes=[read_script(file) for file in files], plays=(), times=())
+    )
 
 
 async def _play_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
-    await run_on_a_gpu(outside.renting(), outside.rooms, makes=(), plays=[StoredRoom(file) for file in files], times=())
+    await run_on_a_gpu(
+        outside.renting(), outside.rooms, Work(makes=(), plays=[StoredRoom(file) for file in files], times=())
+    )
 
 
 async def _make_and_play_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
     makes = [read_script(file) for file in files]
     plays = [StoredRoom(outside.rooms / script.name) for script in makes]
-    await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=plays, times=())
+    await run_on_a_gpu(outside.renting(), outside.rooms, Work(makes=makes, plays=plays, times=()))
 
 
 async def _play(files: Sequence[Path], outside: Outside) -> None:
@@ -130,7 +132,9 @@ async def _play(files: Sequence[Path], outside: Outside) -> None:
 
 
 async def _time_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
-    await run_on_a_gpu(outside.renting(), outside.rooms, makes=(), plays=(), times=[StoredRoom(file) for file in files])
+    await run_on_a_gpu(
+        outside.renting(), outside.rooms, Work(makes=(), plays=(), times=[StoredRoom(file) for file in files])
+    )
 
 
 async def _time(files: Sequence[Path], outside: Outside) -> None:
@@ -139,7 +143,7 @@ async def _time(files: Sequence[Path], outside: Outside) -> None:
         times = await timed(
             room, gpu, clock=outside.clock, play=partial(play, room, writer=writer, clock=outside.clock)
         )
-        room.timed_file.write_text(written(times))
+        room.keep_timed(times)
         print(told(times), flush=True)
 
 

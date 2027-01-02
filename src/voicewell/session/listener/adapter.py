@@ -64,7 +64,7 @@ class GpuListener:
                 words,
                 await self._does(self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]),
             )
-            for phrase, words in (await self._does(self._models.words.live, sounds)).items()
+            for phrase, words in (await self._models.words.live(sounds)).items()
             if words
         }
 

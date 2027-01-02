@@ -16,6 +16,7 @@ __all__ = [
     "LONGEST_STRETCH_SECONDS",
     "MAY_END_A_WORD",
     "RATE",
+    "SOMEONE_TALKS",
     "DiarizerStep",
     "Heard",
     "HeardAs",
@@ -34,6 +35,7 @@ __all__ = [
 
 HOPELESSLY_WORSE = 100.0
 LONGEST_STRETCH_SECONDS = 7.5
+SOMEONE_TALKS = 0.5
 _TELLS_A_VOICE_SECONDS = 0.4
 _KHMER_LETTER = r"\u1780-\u17b3"
 MAY_END_A_WORD = re.compile(

@@ -4,14 +4,15 @@ from collections.abc import Awaitable, Callable, Mapping, MutableMapping, Sequen
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Protocol
 
 import torch
 
-from voicewell.benchmark import Played, StoredRoom
+from voicewell.benchmark import Ask, AskedFor, Gauges, Played, RoomTimed, Step, StoredRoom
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import (
     RATE,
+    SOMEONE_TALKS,
     DiarizerStep,
     Heard,
     HeardAs,
@@ -24,47 +25,12 @@ from voicewell.session.listener import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.languages import SpokenLanguage
 
-__all__ = ["Ask", "Gauges", "RoomTimed", "Step", "TimedGpu", "timed", "told"]
+__all__ = ["TimedGpu", "timed", "told"]
 
 _REPLAYS = 5
-_TALKS = 0.5
 
-type Kind = Literal["who_talks", "live", "settled", "judged"]
 type _Words = Sequence[str]
 type _Again = Callable[["_Replay"], Awaitable[_Words]]
-
-
-@dataclass(frozen=True)
-class Step:
-    does: str
-    seconds: float
-    on_the_gpu_seconds: float
-
-
-@dataclass(frozen=True)
-class Gauges:
-    gpu_busy: tuple[float, ...]
-    cores_used: float
-
-
-@dataclass(frozen=True)
-class Ask:
-    asked: Kind
-    began: float
-    seconds: float
-    sound_seconds: float
-    steps: tuple[Step, ...]
-    replayed_seconds: tuple[float, ...]
-    replays_that_differ: int
-
-
-@dataclass(frozen=True)
-class RoomTimed:
-    room: str
-    machine: str
-    gauges: Gauges
-    waits: tuple[float, ...]
-    asks: tuple[Ask, ...]
 
 
 class TimedGpu(Protocol):
@@ -81,7 +47,7 @@ class TimedGpu(Protocol):
 
 @dataclass(frozen=True)
 class _Kept:
-    asked: Kind
+    asked: AskedFor
     began: datetime
     seconds: float
     sound_seconds: float
@@ -119,9 +85,9 @@ def told(times: RoomTimed) -> str:
     busy, cores_used = statistics.fmean(times.gauges.gpu_busy), times.gauges.cores_used
     whole = (
         f"{times.room} on {times.machine}: {lasted:.0f} s, the GPU busy {busy:.0f}% of it, {cores_used:.2f} cores used, "
-        f"a Caption {_seconds(times.waits)} after its Phrase ended."
+        f"a Caption {_seconds(times.waits)} after its Turn ended."
     )
-    kinds: dict[Kind, list[Ask]] = {}
+    kinds: dict[AskedFor, list[Ask]] = {}
     for ask in times.asks:
         kinds.setdefault(ask.asked, []).append(ask)
     return "\n".join([whole, *(f"  {kind}: {_told_of(asks)}" for kind, asks in kinds.items())])
@@ -225,7 +191,7 @@ class _TimedListener:
 
     async def _keeping[Answer](
         self,
-        kind: Kind,
+        kind: AskedFor,
         sound_seconds: float,
         ask: Awaitable[Answer],
         *,
@@ -260,7 +226,7 @@ class _TimedHeard:
 
 
 def _who(chances: Sequence[torch.Tensor]) -> _Words:
-    return ["".join("x" if talks else "." for talks in (each > _TALKS).any(dim=0).tolist()) for each in chances]
+    return ["".join("x" if talks else "." for talks in (each > SOMEONE_TALKS).any(dim=0).tolist()) for each in chances]
 
 
 def _hearings(hearings: Sequence[HeardAs]) -> _Words:

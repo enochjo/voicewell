@@ -206,12 +206,26 @@ class TestTiming:
         assert {*kinds} == {"who_talks", "live", "settled", "judged"}
         assert {len(ask["replayed_seconds"]) for ask in asks} == {5}
         assert {ask["replays_that_differ"] for ask in asks} == {0}
+        assert [step["does"] for ask in asks for step in ask["steps"]] == ["hears"] * len(asks)
+        waits = json.loads(room.with_suffix(".timed").read_text())["waits"]
+        assert len(waits) == len(GREETINGS)
+        assert 0.0 not in waits
         assert "50%" in said
         assert "1.50 cores" in said
 
+    def test_replays_that_hear_other_words_are_counted(self, tmp_path: Path) -> None:
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0, ())])
 
-def a_listener(script: Sequence[Said]) -> FakeListener:
-    return FakeListener([replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script])
+        bench(["time", str(room)], a_listener(GREETINGS, hears_live_once=True), a_haiku(reader={}, judge={}))
+
+        asks = json.loads(room.with_suffix(".timed").read_text())["asks"]
+        assert any(ask["replays_that_differ"] == len(ask["replayed_seconds"]) for ask in asks if ask["asked"] == "live")
+        assert {ask["replays_that_differ"] for ask in asks if ask["asked"] == "settled"} == {0}
+
+
+def a_listener(script: Sequence[Said], *, hears_live_once: bool = False) -> FakeListener:
+    joined = [replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script]
+    return FakeListener(joined, hears_live_once=hears_live_once)
 
 
 def a_haiku(*, reader: Mapping[str, Items], judge: Mapping[str, Items]) -> FakeTranslator:

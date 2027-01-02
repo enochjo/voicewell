@@ -4,17 +4,18 @@ import subprocess
 from collections.abc import Callable, Generator, MutableSequence, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import Protocol, Self, override
+from typing import Protocol, Self
 
 import torch
 
-from voicewell.benchmark.timing import Gauges, Step
+from voicewell.benchmark import Gauges, Step
 from voicewell.session.listener.adapter import load_listener
-from voicewell.session.listener.gpu import Gpu, gpu_here
-from voicewell.session.listener.model_files import speech_model_folder
+from voicewell.session.listener.gpu import gpu_here
+from voicewell.session.listener.model_files import download_all
+from voicewell.session.listener.speech_models import Does
 from voicewell.shared.clock import Clock, MachineClock
 from voicewell.shared.speech_models import SpeechModels
 
@@ -30,14 +31,11 @@ class _TwoClocks(Clock, MachineClock, Protocol): ...
 class CudaTimed:
     def __init__(self, speech_models: SpeechModels, clock: _TwoClocks) -> None:
         self._clock = clock
-        for model in speech_models.downloads_for("NVIDIA"):
-            began = self._clock.machine_seconds()
-            speech_model_folder(model)
-            print(f"{model.name} downloaded in {self._clock.machine_seconds() - began:.1f} s", flush=True)
+        began = self._clock.machine_seconds()
+        download_all(speech_models)
+        print(f"The models are downloaded in {self._clock.machine_seconds() - began:.1f} s", flush=True)
         began, gpu = self._clock.machine_seconds(), gpu_here("half")
-        self.listener = load_listener(
-            speech_models, _Stepped(**{each.name: getattr(gpu, each.name) for each in fields(gpu)}, clock=clock), clock
-        )
+        self.listener = load_listener(speech_models, replace(gpu, does=_Stepped(gpu.does, clock)), clock)
         print(f"The models are loaded in {self._clock.machine_seconds() - began:.1f} s", flush=True)
         self.machine = f"{torch.cuda.get_device_name()}, {_cores_offered()} cores"
 
@@ -75,13 +73,13 @@ class CudaTimed:
 
 
 @dataclass(frozen=True)
-class _Stepped(Gpu):
+class _Stepped:
+    does: Does
     clock: MachineClock
 
-    @override
-    async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
+    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
         taken = _steps.get(None)
-        return await super().does(work if taken is None else partial(self._stepped, work, taken), on)
+        return await self.does(work if taken is None else partial(self._stepped, work, taken), on)
 
     def _stepped[A, B](self, work: Callable[[A], B], taken: MutableSequence[Callable[[], Step]], on: A) -> B:
         start, end = _mark(), _mark()

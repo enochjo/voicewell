@@ -13,7 +13,7 @@ from transformers.models.nemotron3_diarization.configuration_nemotron3_diarizati
 
 from voicewell.session.listener import ModelsDontFit
 from voicewell.session.listener.diarizer import DiarizerNetwork
-from voicewell.session.listener.speech_models import Encoder, Llm
+from voicewell.session.listener.speech_models import Does, Encoder, Llm
 from voicewell.shared.machines import NEEDS, GpuMaker, gpu_made_by, this_machine
 from voicewell.shared.speech_models import Precision
 from voicewell.shared.voiceprints import VoiceprintModel
@@ -35,13 +35,15 @@ class Gpu:
     voiceprint: Callable[[str], Callable[[torch.Tensor], torch.Tensor]]
     cpu_threads: int
     at_once: int
+    does_one_thing_at_a_time: bool
+    does: Does
+
+
+@dataclass(frozen=True)
+class _InThreads:
     threads: Executor | None
 
-    @property
-    def does_one_thing_at_a_time(self) -> bool:
-        return self.threads is not None
-
-    async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
+    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
         return await asyncio.get_running_loop().run_in_executor(self.threads, torch.inference_mode()(work), on)
 
 
@@ -51,19 +53,26 @@ def gpu_here(precision: Precision) -> Gpu:
             if not torch.cuda.is_available():
                 sys.exit(f"{NEEDS}. PyTorch finds no NVIDIA card here, and the models never run on a CPU.")
             assert precision != "4-bit", "an NVIDIA card is offered only its own Precisions"
-            from voicewell.session.listener.nvidia import SIDE_BY_SIDE, NvidiaDiarizer, NvidiaEncoder, NvidiaLlm
+            from voicewell.session.listener.nvidia import (
+                SIDE_BY_SIDE,
+                CudaCaptures,
+                NvidiaDiarizer,
+                NvidiaEncoder,
+                NvidiaLlm,
+            )
 
-            card = torch.device("cuda")
+            card, captures = torch.device("cuda"), CudaCaptures()
             return Gpu(
                 maker="NVIDIA",
-                encoder=partial(NvidiaEncoder, precision=precision, device=card),
-                llm=partial(NvidiaLlm, precision=precision, device=card),
+                encoder=partial(NvidiaEncoder, precision=precision, device=card, captures=captures),
+                llm=partial(NvidiaLlm, precision=precision, device=card, captures=captures),
                 diarizer=partial(NvidiaDiarizer, device=card),
                 remembering=Nemotron3DiarizationStreamingConfig(),
                 voiceprint=partial(VoiceprintModel, device=card),
                 cpu_threads=_THREADS_THAT_ONLY_LAUNCH,
                 at_once=SIDE_BY_SIDE,
-                threads=None,
+                does_one_thing_at_a_time=False,
+                does=_InThreads(None),
             )
         case "Apple":
             from voicewell.session.listener.apple import AppleDiarizer, AppleEncoder, AppleLlm, AppleVoiceprint
@@ -77,7 +86,8 @@ def gpu_here(precision: Precision) -> Gpu:
                 voiceprint=AppleVoiceprint,
                 cpu_threads=_CORES_LEAVING_SOME_FOR_OTHERS,
                 at_once=_ONE_AS_MORE_IS_UNTRIED_ON_A_MAC,
-                threads=ThreadPoolExecutor(max_workers=1),
+                does_one_thing_at_a_time=True,
+                does=_InThreads(ThreadPoolExecutor(max_workers=1)),
             )
         case None:
             sys.exit(f"{NEEDS}.")

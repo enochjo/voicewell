@@ -34,6 +34,7 @@ class FakeSpeechModels:
             asks={language: [token] for language, token in _ASKS.items()},
         )
         self.letters_read = 0
+        self.fails_once_read = False
         self.sounds = [torch.zeros(number) for number, _ in enumerate(drafted, start=1)]
 
     def encoder(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
@@ -67,9 +68,15 @@ class FakeSpeechModels:
 class _MadeUpMemory:
     def __init__(self, models: FakeSpeechModels) -> None:
         self._models = models
+        self._read: Sequence[Sequence[int]] = ()
 
     def reads(self, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]:
+        known = [row[:after] for row in self._read] if after else [row[:0] for row in rows]
+        assert known == [row[:after] for row in rows], "it goes on from what it read last"
+        self._read = rows
         self._models.letters_read += sum(len(row) - after for row in rows)
+        if self._models.fails_once_read:
+            raise torch.OutOfMemoryError
         return [
             torch.stack([self._models.comes_after(row[: until + 1]) for until in range(after, len(row))])
             for row in rows

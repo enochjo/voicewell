@@ -9,7 +9,7 @@ from voicewell.shared.settings import read_settings
 from voicewell.shared.speech_models import Download, SpeechModels
 from voicewell.shared.voiceprint_file import voiceprint_file
 
-__all__ = ["diarizer_folder", "speech_model_folder"]
+__all__ = ["diarizer_folder", "download_all", "speech_model_folder"]
 
 _DIARIZER = "nvidia/Nemotron-3-Diarization"
 _DIARIZER_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
@@ -24,6 +24,12 @@ def diarizer_folder() -> str:
     return _folder(_DIARIZER, revision=_DIARIZER_REVISION)
 
 
+def download_all(speech_models: SpeechModels) -> None:
+    of_speech = (partial(speech_model_folder, model) for model in speech_models.downloads_for("NVIDIA"))
+    with ThreadPoolExecutor() as at_once:
+        list(at_once.map(lambda download: download(), [diarizer_folder, voiceprint_file, *of_speech]))
+
+
 def _folder(name: str, *, revision: str) -> str:
     try:
         return snapshot_download(name, revision=revision, allow_patterns=list(_NEEDED))
@@ -32,7 +38,4 @@ def _folder(name: str, *, revision: str) -> str:
 
 
 if __name__ == "__main__":
-    speech_models = read_settings(os.environ, SpeechModels).downloads_for("NVIDIA")
-    each = [diarizer_folder, voiceprint_file, *(partial(speech_model_folder, model) for model in speech_models)]
-    with ThreadPoolExecutor() as at_once:
-        list(at_once.map(lambda download: download(), each))
+    download_all(read_settings(os.environ, SpeechModels))

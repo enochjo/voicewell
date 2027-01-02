@@ -2,7 +2,7 @@ from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from voicewell.benchmark.timing import Gauges, Step
+from voicewell.benchmark import Gauges, Step
 from voicewell.session.listener import Listener
 
 

@@ -32,8 +32,9 @@ async def order_written(*, does_one_thing_at_a_time: bool) -> list[str]:
     begun, may_go_on = asyncio.Event(), asyncio.Event()
 
     async def does_once_let[A, B](work: Callable[[A], B], on: A) -> B:
-        begun.set()
-        await may_go_on.wait()
+        if not begun.is_set():
+            begun.set()
+            await may_go_on.wait()
         return work(on)
 
     def hears_it_said(sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:

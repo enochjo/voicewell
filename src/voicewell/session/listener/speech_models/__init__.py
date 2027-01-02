@@ -113,13 +113,11 @@ class LoadedSpeechModels:
         self._ctc = _Ctc(encoder, letters)
         self._llm = _Corrector(llm, letters)
 
-    def live(self, phrases: Mapping[PhraseId, torch.Tensor]) -> Mapping[PhraseId, str]:
-        return dict(zip(phrases, self._ctc.written_live([*phrases.values()]), strict=True))
+    async def live(self, phrases: Mapping[PhraseId, torch.Tensor]) -> Mapping[PhraseId, str]:
+        return dict(zip(phrases, await self._in_steps(self._ctc.written_live, [*phrases.values()]), strict=True))
 
     async def settled(self, clearest_first: Sequence[torch.Tensor]) -> WordsHeard | None:
-        clearest, *others = [
-            heard for sounds in self._steps(clearest_first) for heard in await self._does(self._ctc.drafted, sounds)
-        ]
+        clearest, *others = await self._in_steps(self._ctc.drafted, clearest_first)
         chances, drafts, of_others = clearest.chances, clearest.drafts, [each.drafts for each in others]
         if not any(as_heard(words) for written in (drafts, *of_others) for words in written.values()):
             return None
@@ -138,6 +136,9 @@ class LoadedSpeechModels:
         }
         judged = functools.partial(self._judged, chances=chances, heard=heard)
         return WordsHeard(await judged([*said]), judged)
+
+    async def _in_steps[A, B](self, work: Callable[[Sequence[A]], Sequence[B]], on: Sequence[A]) -> Sequence[B]:
+        return [each for some in self._steps(on) for each in await self._does(work, some)]
 
     def _steps[A](self, work: Sequence[A]) -> Sequence[Sequence[A]]:
         return [*itertools.batched(work, self._at_once)]
@@ -254,6 +255,7 @@ class _HeardByLlm:
         before = self._comes_next if len(rows) == len(self._read) else [torch.zeros(0)] * len(rows)
         known = min(map(_alike, self._read, rows)) if len(rows) == len(self._read) else 0
         if any(len(row) > known for row in rows):
+            self._read = ()
             read = self._memory.reads(rows, after=known)
             self._comes_next = [
                 torch.cat([old[:known].to(new), new.log_softmax(dim=-1)]) for old, new in zip(before, read, strict=True)

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -12,7 +13,10 @@ from voicewell.shared.wire import read_any_version, written
 __all__ = [
     "RATE",
     "ROOMS",
+    "Ask",
+    "AskedFor",
     "Caption",
+    "Gauges",
     "Grade",
     "HaikuSettings",
     "Line",
@@ -22,14 +26,18 @@ __all__ = [
     "Reading",
     "Room",
     "RoomPhone",
+    "RoomTimed",
     "ShownIn",
     "Spoken",
+    "Step",
     "Stopped",
     "StoredRoom",
 ]
 
 ROOMS = Path("benchmark-data/rooms")
 RATE = 24_000
+
+type AskedFor = Literal["who_talks", "live", "settled", "judged"]
 
 
 class Stopped(Exception):
@@ -122,6 +130,39 @@ class Read:
 
 
 @dataclass(frozen=True)
+class Step:
+    does: str
+    seconds: float
+    on_the_gpu_seconds: float
+
+
+@dataclass(frozen=True)
+class Gauges:
+    gpu_busy: tuple[float, ...]
+    cores_used: float
+
+
+@dataclass(frozen=True)
+class Ask:
+    asked: AskedFor
+    began: float
+    seconds: float
+    sound_seconds: float
+    steps: tuple[Step, ...]
+    replayed_seconds: tuple[float, ...]
+    replays_that_differ: int
+
+
+@dataclass(frozen=True)
+class RoomTimed:
+    room: str
+    machine: str
+    gauges: Gauges
+    waits: tuple[float, ...]
+    asks: tuple[Ask, ...]
+
+
+@dataclass(frozen=True)
 class Recorded:
     room: Room
     sound: npt.NDArray[np.int16]
@@ -152,6 +193,9 @@ class StoredRoom:
 
     def played(self) -> Played:
         return read_any_version(self.played_file.read_text(), Played)
+
+    def keep_timed(self, times: RoomTimed) -> None:
+        self.timed_file.write_text(written(times))
 
     def keep_read(self, read: Read) -> None:
         self._read_file.write_text(written(read))
