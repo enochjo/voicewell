@@ -1,6 +1,5 @@
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 
 import httpx2
 from typing_extensions import TypeForm
@@ -8,6 +7,7 @@ from typing_extensions import TypeForm
 from voicewell.shared.desk_link import (
     SESSION_PATH,
     EnrolledVoice,
+    ForgetVoice,
     FromSession,
     KeepVoice,
     KeptVoice,
@@ -30,43 +30,32 @@ log = logging.getLogger(__name__)
 _ANSWER_SECONDS = 10
 
 
-@dataclass(frozen=True)
-class _VoiceAsked:
-    change: VoiceChange
-    is_asked_again: bool
-
-
-class _VoicesAsked:
+class _VoicesAsked(VoicesAsRead):
     def __init__(self) -> None:
-        self._as_read = VoicesAsRead()
-        self._unanswered: dict[VoiceId, set[EnrolledVoice]] = {}
+        super().__init__()
+        self._unanswered: dict[VoiceId, set[KeepVoice]] = {}
 
     def read(self, kept: Sequence[KeptVoice]) -> tuple[EnrolledVoice, ...]:
-        return tuple(self._as_read.reads(each.voice.id, each) for each in kept)
-
-    def keeps(self, voice: EnrolledVoice) -> _VoiceAsked:
-        return _VoiceAsked(self._as_read.keeps(voice), is_asked_again=False)
-
-    def forgets(self, voice_id: VoiceId) -> _VoiceAsked:
-        return _VoiceAsked(self._as_read.forgets(voice_id), is_asked_again=False)
+        return tuple(self.reads(each.voice.id, each) for each in kept)
 
     def answered(
-        self, asked: _VoiceAsked, answer: KeptVoice | VoiceForgotten | None
-    ) -> _VoiceAsked | EnrolledVoice | VoiceForgotten | None:
-        change = asked.change
+        self, change: VoiceChange, answer: KeptVoice | VoiceForgotten | None
+    ) -> VoiceChange | EnrolledVoice | VoiceForgotten | None:
         if answer is None:
             if isinstance(change, KeepVoice):
-                self._unanswered.setdefault(change.voice_id, set()).add(change.voice)
+                self._unanswered.setdefault(change.voice_id, set()).add(change)
             return None
-        if isinstance(answer, KeptVoice) and not asked.is_asked_again and self._is_an_older_change(answer, change):
-            return _VoiceAsked(based_on(answer, change), is_asked_again=True)
+        if isinstance(answer, KeptVoice) and self._may_be_undone(answer, change):
+            return based_on(answer, change)
         self._unanswered.pop(change.voice_id, None)
-        return self._as_read.reads(change.voice_id, answer)
+        return self.reads(change.voice_id, answer)
 
-    def _is_an_older_change(self, kept: KeptVoice, change: VoiceChange) -> bool:
-        ours = self._unanswered.get(change.voice_id, set())
-        is_only_repeated = isinstance(change, KeepVoice) and ours == {change.voice}
-        return kept.voice in ours and not is_only_repeated
+    def _may_be_undone(self, kept: KeptVoice, change: VoiceChange) -> bool:
+        is_as_asked = isinstance(change, KeepVoice) and kept.voice == change.voice
+        return any(
+            unanswered.version == kept.version or (unanswered.voice == kept.voice and not is_as_asked)
+            for unanswered in self._unanswered.get(change.voice_id, ())
+        )
 
 
 class FrontDeskOverTheWeb:
@@ -89,12 +78,12 @@ class FrontDeskOverTheWeb:
     async def forget_voice(self, voice_id: VoiceId) -> EnrolledVoice | VoiceForgotten | None:
         return await self._changed(self._voices.forgets(voice_id))
 
-    async def _changed(self, asked: _VoiceAsked) -> EnrolledVoice | VoiceForgotten | None:
+    async def _changed(self, change: VoiceChange) -> EnrolledVoice | VoiceForgotten | None:
         while True:
-            told = self._voices.answered(asked, await self._asked(asked.change, KeptVoice | VoiceForgotten))
-            if not isinstance(told, _VoiceAsked):
+            told = self._voices.answered(change, await self._asked(change, KeptVoice | VoiceForgotten))
+            if not isinstance(told, KeepVoice | ForgetVoice):
                 return told
-            asked = told
+            change = told
 
     async def _asked[Answer](self, said: FromSession, one_of: TypeForm[Answer]) -> Answer | None:
         try:
