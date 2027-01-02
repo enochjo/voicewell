@@ -13,9 +13,9 @@ from torch.profiler import ProfilerActivity, profile
 from voicewell.benchmark.timing import Gauges, Kernels, Step
 from voicewell.session.listener.adapter import GpuListener
 from voicewell.session.listener.gpu import Gpu, gpu_here
-from voicewell.session.listener.model_files import model_folder
+from voicewell.session.listener.model_files import speech_model_folder
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.speech_models import CTC, LLM, SpeechModels
+from voicewell.shared.speech_models import SpeechModels
 
 _LOOKED_AT_EVERY_MS = 100
 
@@ -26,9 +26,9 @@ _steps = ContextVar[list[Callable[[], Step]]]("_steps")
 
 class CudaTimed:
     def __init__(self, speech_models: SpeechModels) -> None:
-        for model in (CTC[speech_models.ctc], LLM[speech_models.llm]):
+        for model in speech_models.downloads_for("NVIDIA"):
             began = _CLOCK.machine_seconds()
-            model_folder(model.name, revision=model.revision)
+            speech_model_folder(model)
             print(f"{model.name} downloaded in {_CLOCK.machine_seconds() - began:.1f} s", flush=True)
         began, gpu = _CLOCK.machine_seconds(), gpu_here("half")
         self.listener = GpuListener(
