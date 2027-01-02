@@ -72,9 +72,9 @@ class GpuListed:
     def changes(self, stage: Stage, now: datetime) -> Stage:
         match stage:
             case SettingUp(got_to="rented") if self.state is GpuState.RUNNING:
-                return replace(stage, seen_at=now, not_listed_since=None, got_to="running")
+                return replace(_seen(stage, now), got_to="running")
             case SettingUp() | Live():
-                return replace(stage, seen_at=now, not_listed_since=None)
+                return _seen(stage, now)
             case Renting() | Leaving() | Over():
                 return stage
 
@@ -136,9 +136,9 @@ class CalledIn:
             return _reported_its_end(stage, now, ended_at=now - self.said.ended_ago)
         match stage:
             case SettingUp():
-                return replace(stage, seen_at=now, not_listed_since=None, got_to="calling_in")
+                return replace(_seen(stage, now), got_to="calling_in")
             case Live():
-                return replace(stage, seen_at=now, not_listed_since=None)
+                return _seen(stage, now)
             case Leaving():
                 return replace(stage, told_at=stage.told_at or now)
             case Renting() | Over():
@@ -209,7 +209,7 @@ type Happened = (
 
 
 def start_limit_minutes(speech_models: SpeechModels) -> int:
-    more_gb = max(0, speech_models.download_gb - SpeechModels().download_gb)
+    more_gb = max(0, speech_models.rented_download_gb - SpeechModels().rented_download_gb)
     return _USUAL_START_LIMIT_MINUTES + math.ceil(more_gb / _DOWNLOADS_GB_A_MINUTE)
 
 
@@ -261,6 +261,10 @@ def orders(stage: Stage, said: SessionNow) -> Orders | None:
     if isinstance(stage, Renting) and said.ended_ago is not None:
         return None
     return Orders(credits_low=isinstance(stage, Live) and stage.credits_low, end=isinstance(stage, Leaving | Over))
+
+
+def _seen[Stands: SettingUp | Live](stage: Stands, now: datetime) -> Stands:
+    return replace(stage, seen_at=now, not_listed_since=None)
 
 
 def _start_over(now: datetime, why: str | None) -> Over:

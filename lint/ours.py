@@ -9,6 +9,7 @@ from lint.between_files import (
     lines_kept_twice,
     same_names_in_a_folder,
 )
+from lint.changed_in_one_place import changed_in_many_places
 from lint.database_waits import waits
 from lint.deciding import badly_decided
 from lint.decision_records import misdirections
@@ -45,6 +46,7 @@ def _breaches() -> Iterator[str]:
     yield from waits(python)
     yield from decides_and_waits(python)
     yield from badly_decided(python)
+    yield from changed_in_many_places(python)
     yield from misdirections(_read(guides), every)
     yield from misplaced(python)
     yield from wordings_expected(

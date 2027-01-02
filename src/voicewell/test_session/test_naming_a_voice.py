@@ -196,7 +196,9 @@ class TestNamingAVoice:
             assert names_kept(front_desk) == ["Annie"]
 
             (voice,) = front_desk.voices_kept
-            await front_desk.reached_by_a_session().forget_voice(voice.id)
+            another_session = front_desk.reached_by_a_session()
+            await another_session.voices()
+            await another_session.forget_voice(voice.id)
             await session.play_for(10)
 
             assert all_words(host) == "shall we start with the hall then and the food"

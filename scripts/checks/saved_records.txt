@@ -22,8 +22,8 @@ figures.session_minutes: int
 figures.start_up: cents
 figures.start_up_minutes: int
 forget_voice
-forget_voice.version: None
-forget_voice.version: int
+forget_voice.based_on: None
+forget_voice.based_on: str
 forget_voice.voice_id: str
 gone
 gone.ended_at: datetime
@@ -37,11 +37,12 @@ haiku_use.input_tokens: int
 haiku_use.model: str
 haiku_use.output_tokens: int
 keep_voice
-keep_voice.version: None
-keep_voice.version: int
+keep_voice.based_on: None
+keep_voice.based_on: str
+keep_voice.mark: str
 keep_voice.voice: enrolled_voice
 kept_voice
-kept_voice.version: int
+kept_voice.mark: str
 kept_voice.voice: enrolled_voice
 leaving
 leaving.asked_at: datetime

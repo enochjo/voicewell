@@ -6,14 +6,13 @@ from typing import Literal, Protocol
 
 from voicewell.session.asks import Asks, AsksWriter, ItsSession
 from voicewell.session.ids import TurnId
-from voicewell.session.messages import Bubble, BubbleGone, Progress
+from voicewell.session.messages import Bubble, BubbleGone, Progress, Words, joined, sure
 from voicewell.session.turns import Settled, TurnNow, Turns
 from voicewell.session.writer import ToTranslate
 from voicewell.shared.languages import LanguageCode
 
 __all__ = ["Captions", "Reader"]
 
-_NOT_SURE = " (?)"
 _READ_ON_FOR_SECONDS = 60.0
 
 
@@ -24,7 +23,7 @@ class Reader(Protocol):
 @dataclass(frozen=True)
 class _Written:
     of: Settled
-    words: str
+    words: Words
 
 
 @dataclass(frozen=True)
@@ -86,7 +85,7 @@ class _Caption:
     def is_answered(self, question: _Question) -> "_Caption":
         return replace(self, still_out=tuple(each for each in self.still_out if each.question is not question))
 
-    def came(self, about: Settled, words: str, *, now: Settled | None) -> "_Caption":
+    def came(self, about: Settled, words: Words, *, now: Settled | None) -> "_Caption":
         if self._asked_of(about) is not None:
             return _Caption(_Written(about, words), None, ())
         still_stands = now is not None and now.goes_on_from(about)
@@ -257,8 +256,10 @@ class Captions:
             return
         writer = self._asks.writer
         if writer is None or now.language == language:
-            self._becomes(language, turn, _Caption(_Written(now, now.said.words), None, ()))
-        elif caption.last is not None and caption.is_of(now):
+            self._becomes(language, turn, _Caption(_Written(now, now.words), None, ()))
+        elif (
+            caption.last is not None and caption.is_of(now) and caption.last.of.letters_in_doubt == now.letters_in_doubt
+        ):
             self._becomes(language, turn, _Caption(_Written(now, caption.last.words), None, ()))
         elif caption.is_to_be_asked(now) and self._is_waited_for(turn, language) and not self._session.is_over:
             question = _Question(language, turn, now)
@@ -271,7 +272,7 @@ class Captions:
     def _ask(self, writer: AsksWriter, question: _Question) -> Callable[[], object]:
         language, turn, about = question.into, question.turn, question.about
 
-        def answered(words: str | None) -> None:
+        def answered(words: Words | None) -> None:
             if turn in self._in[language]:
                 self._in[language][turn] = self._in[language][turn].is_answered(question)
             if words is None:
@@ -284,7 +285,7 @@ class Captions:
             now = self._settled(turn)
             self._now(language, turn, lambda caption: caption.came_to_nothing(question, now))
 
-        request = ToTranslate(language, about.said, about.or_perhaps, about.before)
+        request = ToTranslate(language, about.said.voice, about.words, about.or_perhaps, about.before)
         return writer.translated(request, answered, if_late=nothing_came)
 
     def _now(self, language: LanguageCode, turn: TurnId, become: Callable[[_Caption], _Caption]) -> None:
@@ -304,12 +305,11 @@ class Captions:
     def _bubble(self, turn: TurnId, language: LanguageCode) -> Bubble:
         now, last, progress = self._shown_of(turn), self._in[language][turn].last, self._progress(language, turn)
         settled = now.settled
-        heard = _joined("" if settled is None else settled.said.words, now.being_said)
+        heard = joined(() if settled is None else settled.words, sure(now.being_said))
         since = None if last is None or settled is None else settled.said_since(last.of)
         if last is None or settled is None or since is None:
-            return Bubble(turn, "", heard, progress)
-        in_doubt = progress == "written" and not settled.sure
-        caption = _joined(last.words, since, now.being_said) + (_NOT_SURE if in_doubt else "")
+            return Bubble(turn, (), heard, progress)
+        caption = joined(last.words, since, sure(now.being_said))
         as_spoken = self._asks.writer is None or last.of.language == language
         return Bubble(turn, caption, None if as_spoken else heard, progress)
 
@@ -317,10 +317,6 @@ class Captions:
 def _withdraw(questions: Iterable[_StillOut]) -> None:
     for each in questions:
         each.withdraw()
-
-
-def _joined(*words: str) -> str:
-    return " ".join(each for each in words if each)
 
 
 def _gives_way(bubble: Bubble, *, to: Bubble) -> bool:

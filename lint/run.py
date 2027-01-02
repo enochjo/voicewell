@@ -2,7 +2,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PurePath
@@ -15,6 +15,12 @@ from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.machine_memory import a_run
 
 _MEMORY_MB = 2_100
+_USED_UNSEEN_BY_VULTURE: Mapping[str, str] = {
+    "pytest_*": "pytest calls its hooks by name",
+    "should_exit": "uvicorn reads it",
+    "capture_signals": "uvicorn calls it",
+    "met_in": "only tests call it, and vulture isn't given them",
+}
 _COLOUR = re.compile(r"\x1b\[[\d;]*m")
 _NAMES_A_BREACH = re.compile(
     r"^(?!file:)\S+:\d+:|^\S+\(\d+,\d+\): |^::(?:error|warning) |^Unused |^Clone found| BROKEN$",
@@ -85,7 +91,7 @@ def _outcome_of(command: Sequence[str]) -> _Outcome:
 def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
     python = _ending(paths, ".py")
     page = _ending(paths, ".ts", ".tsx")
-    views = [path for path in page if path.startswith(f"{PAGE}/") and not path.startswith(f"{PAGE}/core/")]
+    outside_core = [path for path in page if not path.startswith(f"{PAGE}/core/")]
     scripts = _ending(paths, ".js", ".mjs")
     styles = _ending(paths, ".css")
     shell = [str(path) for path in paths if is_shell(path)]
@@ -101,14 +107,14 @@ def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
         ["ruff", "format", "--config=lint/ruff.toml", "--check", "--output-format=concise", "."],
         ["mypy", "--config-file=lint/mypy.ini", *python],
         ["lint-imports", "--config=lint/import-linter.toml", "--no-cache"],
-        ["vulture", "--ignore-names=pytest_*,should_exit,capture_signals", *shipped],
+        ["vulture", f"--ignore-names={','.join(_USED_UNSEEN_BY_VULTURE)}", *shipped],
         [*biome, *page, *scripts, *styles, *_ending(paths, ".html")],
         [f"{node}tsc", "--build", "--force"],
         knip,
         [f"{node}jscpd", "--reporters=console", "--exit-code=1", *python, *page, *styles],
         [f"{node}ast-grep", "scan", "--config=lint/sgconfig.yml", "--report-style=short", *python, *page, *scripts],
         [f"{node}stylelint", "--config=lint/stylelint.json", "--config-basedir=.", "--formatter=unix", *styles],
-        ["node", "lint/views.mjs", *views],
+        ["node", "lint/asks_of_core.mjs", *outside_core],
         ["shellcheck", "--external-sources", "--format=gcc", *shell],
     ]
 

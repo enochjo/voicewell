@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from voicewell.session.ids import VoiceNumber
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.messages import NameVoice, ToPhone
+from voicewell.session.messages import NameVoice, ToPhone, plain
 from voicewell.session.writer import Writer
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
@@ -81,7 +81,7 @@ def shown(phone: HeldPhone) -> list[str]:
     return [
         " ".join(
             [
-                *([bubble.caption] if bubble.caption else []),
+                *([plain(bubble.caption)] if bubble.caption else []),
                 *(["…"] if bubble.progress == "on_its_way" else []),
                 *(["(not captioned)"] if bubble.progress == "not_captioned" else []),
             ]

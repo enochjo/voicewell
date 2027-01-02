@@ -12,6 +12,7 @@ import type {
 import type { ConversationHappening } from "./happening";
 import type { ConversationPart, Naming, Place, PlaceOf } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
+import { plain, type WordsShown } from "./words";
 
 export const nothingSaid: ConversationPart = {
   bubbles: [],
@@ -151,9 +152,9 @@ interface FeedEntry {
 export interface BubbleShown {
   readonly id: TurnId;
   readonly voice: VoiceShown | null;
-  readonly words: string;
+  readonly words: WordsShown;
   readonly unfinished: boolean;
-  readonly original: { readonly words: string; readonly shown: boolean } | null;
+  readonly original: { readonly words: WordsShown; readonly shown: boolean } | null;
   readonly notCaptioned: string | null;
 }
 
@@ -175,18 +176,18 @@ function bubbleShown(conversation: ConversationPart, bubble: Bubble): BubbleShow
   const { id, caption, heard, progress } = bubble;
   const { names, justCorrected, originalsShown } = conversation;
   const voice = voiceOf(conversation, id);
-  const isTranslated = caption !== "" && caption !== heard;
+  const isTranslated = caption.length > 0 && plain(caption) !== plain(heard ?? []);
   return {
     id,
     voice: voice === null ? null : voiceShown(names.get(voice), voice, justCorrected.has(id)),
     words: wordsOn(bubble),
     unfinished: progress === "on_its_way",
     original: heard !== null && isTranslated ? { words: heard, shown: originalsShown.has(id) } : null,
-    notCaptioned: progress === "not_captioned" && caption === "" ? "Couldn't translate this." : null,
+    notCaptioned: progress === "not_captioned" && caption.length === 0 ? "Couldn't translate this." : null,
   };
 }
 
-const wordsOn = ({ caption, heard }: Bubble) => caption || (heard ?? "");
+const wordsOn = ({ caption, heard }: Bubble) => (caption.length > 0 ? caption : (heard ?? []));
 
 const SPEAKER_COLOURS = 6;
 
@@ -216,5 +217,5 @@ export function namingShown(place: Place): NamingShown | null {
   const bubble = bubbles.find(({ id }) => id === naming.bubble);
   return voice === null || bubble === undefined
     ? null
-    : { ...naming, said: wordsOn(bubble), name: names.get(voice) ?? "" };
+    : { ...naming, said: plain(wordsOn(bubble)), name: names.get(voice) ?? "" };
 }

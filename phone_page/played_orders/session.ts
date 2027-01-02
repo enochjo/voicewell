@@ -1,6 +1,14 @@
 import { named } from "../page/src/wire/read";
-import type { Bubble, FromPhone, LanguageCode, ToPhone, TurnId, VoiceNumber } from "../page/src/wire/session_messages";
-import { AUDIO_KEY } from "../played_page";
+import type {
+  Bubble,
+  FromPhone,
+  LanguageCode,
+  ToPhone,
+  TurnId,
+  VoiceNumber,
+  Words,
+} from "../page/src/wire/session_messages";
+import { AUDIO_KEY, sure } from "../played_page";
 import { may, type Possible } from "./possible";
 
 const MOST_BUBBLES = 3;
@@ -22,7 +30,7 @@ interface PhoneIn {
 
 export interface BubbleRead {
   readonly id: TurnId;
-  readonly words: string;
+  readonly words: Words;
   readonly by: string | null;
 }
 
@@ -56,7 +64,7 @@ export class PlayedSession {
       : this.#all.map((said) => {
           const { caption, heard } = this.#bubbleOf(said, language);
           const by = said.voice === null ? null : (this.#names.get(said.voice) ?? null);
-          return { id: said.id, words: caption || (heard ?? ""), by };
+          return { id: said.id, words: caption.length > 0 ? caption : (heard ?? []), by };
         });
   }
 
@@ -202,6 +210,6 @@ export class PlayedSession {
 
   #bubbleOf({ id, words, progress }: Said, language: LanguageCode): Bubble {
     const inTheirs = this.#given.isTranslated && language !== SPOKEN ? `[${language}] ${words}` : words;
-    return { kind: "bubble", id, caption: progress === "written" ? inTheirs : "", heard: words, progress };
+    return { kind: "bubble", id, caption: sure(progress === "written" ? inTheirs : ""), heard: sure(words), progress };
   }
 }

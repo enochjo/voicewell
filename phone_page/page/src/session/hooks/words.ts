@@ -1,8 +1,9 @@
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef } from "react";
+import type { WordsShown } from "../../core/words";
 import { useLastDrawn } from "../../look/hooks/last_drawn";
 
 export interface Says {
-  readonly words: string;
+  readonly words: WordsShown;
   readonly unfinished: boolean;
   readonly turnsOver: boolean;
   readonly moves: boolean;

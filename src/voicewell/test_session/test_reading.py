@@ -1,17 +1,18 @@
 import functools
 import json
-from collections.abc import Callable, Mapping, MutableSequence
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
 
 import httpx2
 import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
-from voicewell.session.messages import EndSession
+from voicewell.session.messages import EndSession, Words, plain, sure
 from voicewell.session.writer import ToRead, ToTranslate, Writer
 from voicewell.session.writer.adapter import PromptingWriter, writer_of
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.languages import LANGUAGES, LanguageCode
 from voicewell.shared.translator import Haiku, NoTranslator
 from voicewell.shared.translator.fake import FakeTranslator
 from voicewell.test_session.playing import (
@@ -31,7 +32,11 @@ GOES_ON = (Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "ther
 
 
 def fails_until_it_goes_on(request: ToRead | ToTranslate) -> bool:
-    return isinstance(request, ToTranslate) and not request.said.words.endswith("there")
+    return isinstance(request, ToTranslate) and not plain(request.words).endswith("there")
+
+
+def with_marks(words: Words) -> str:
+    return "".join(f"«{part.says}»" if part.in_doubt else part.says for part in words)
 
 
 class TestReading:
@@ -57,7 +62,7 @@ class TestReading:
                 "안녕하세요 시작할까요",
                 "[kor_Hang] សួស្តី អ្នក ទាំងអស់គ្នា",
             ]
-            assert guest.screen.bubbles[0].heard == "good morning everyone"
+            assert guest.screen.bubbles[0].heard == sure("good morning everyone")
             assert not guest.screen.bubbles[1].heard
 
     @played
@@ -68,7 +73,7 @@ class TestReading:
 
             (bubble,) = host.screen.bubbles
             assert bubble.progress == "on_its_way"
-            assert (bubble.heard or "").startswith("good morning")
+            assert plain(bubble.heard or ()).startswith("good morning")
 
     @played
     async def test_who_changed_my_language_still_sees_two_voices_become_one(self) -> None:
@@ -176,7 +181,7 @@ class TestReading:
 
             assert shown(guest) == ["good morning everyone"]
             assert shown(host) == ["(not captioned)"]
-            assert host.screen.bubbles[0].heard == "good morning everyone"
+            assert host.screen.bubbles[0].heard == sure("good morning everyone")
 
     @played
     async def test_a_caption_given_up_on_still_shows_once_it_comes(self) -> None:
@@ -221,15 +226,42 @@ class TestReading:
             assert (paid.input_tokens, paid.output_tokens) == (6000, 284)
 
     @played
-    async def test_words_that_hardly_fit_the_sound_are_marked_unsure_in_every_language(self) -> None:
-        script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags or lift")]
-        async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(9)
+    @pytest.mark.parametrize(
+        ("into", "marked", "copied"),
+        [
+            ("spa_Latn", "Quedan bolsas de «estante».", [("de estante", "estante")]),
+            ("spa_Latn", "Quedan 12 bolsas y «2» «estantes».", [("y 2", "2"), ("2 estantes", "estantes")]),
+            ("spa_Latn", "Quedan bolsas de estante.", [("shelf bags", "shelf")]),
+            ("spa_Latn", "Quedan dos bolsas y «dos» estantes.", [("y dos estantes", "dos")]),
+            ("spa_Latn", "Quedan «dos» bolsas y dos estantes.", [("dos bolsas", "dos"), ("dos bolsas", "dos")]),
+            ("spa_Latn", "Quedan «dos bolsas» ahí.", [("Quedan dos", "dos"), ("dos bolsas", "dos bolsas")]),
+            ("kor_Hang", "네덜란드에 «네» 개 있어요.", [("nowhere in it", "네")]),
+            ("kor_Hang", "네덜란드에 갔어요, «네».", [("네", "네")]),
+            ("jpn_Jpan", "«袋が»12個残っています。", [("袋が12個", "袋が")]),
+            ("spa_Latn", "Quedan «dos» bolsas y «dos» estantes.", [("dos", "dos"), ("dos", "dos")]),
+        ],
+    )
+    async def test_the_words_of_a_translation_that_say_what_was_hard_to_hear_are_in_doubt(
+        self, into: LanguageCode, marked: str, copied: Sequence[tuple[str, str]]
+    ) -> None:
+        asked = list[str]()
+        language, translation = LANGUAGES[into].english_name.lower(), marked.replace("«", "").replace("»", "")
 
-            assert shown(host) == ["shelf bags or lift (?)"]
-            assert shown(guest) == ["[kor_Hang] SHELF BAGS OR LIFT (?)"]
+        def answer(request: httpx2.Request) -> httpx2.Response:
+            if b'"readings"' in request.content:
+                return haikus_answer("end_turn", {"readings": ["Shelf bags are left."]}, tokens=(1, 1))
+            asked.append(json.loads(request.content)["messages"][0]["content"])
+            copies = [{"with_words_around": around, "words": words} for around, words in copied]
+            form = {"english": "Shelf bags are left.", language: translation, f"hard_to_hear_in_{language}": copies}
+            return haikus_answer("end_turn", form, tokens=(1, 1))
+
+        script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags are left")]
+        async with a_session(script, writer=over_the_web(answer)) as session:
+            host = await the_host_hearing(session, script, seconds=9, reads=into)
+
+            assert asked[0].lower().count("shelf") > asked[0].lower().count("bags")
+            assert shown(host) == [translation]
+            assert with_marks(host.screen.bubbles[0].caption) == marked
 
     @played
     async def test_what_haiku_makes_of_misheard_words_shows_where_it_fits_the_sound(self) -> None:
@@ -329,7 +361,7 @@ class TestReading:
             host = await the_host_hearing(session, script, seconds=6, reads="kor_Hang")
 
             assert shown(host) == ["(not captioned)"]
-            assert host.screen.bubbles[0].heard == "we will meet"
+            assert host.screen.bubbles[0].heard == sure("we will meet")
 
     @played
     async def test_a_translation_that_hangs_is_asked_for_again_once_its_sentence_went_on(self) -> None:
@@ -369,7 +401,7 @@ class TestReading:
         script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags or lift")]
 
         def fails(request: ToRead | ToTranslate) -> bool:
-            return isinstance(request, ToTranslate) and request.said.words == "Twelve bags are left."
+            return isinstance(request, ToTranslate) and plain(request.words) == "Twelve bags are left."
 
         misheard_at_first = functools.partial(
             FakeWriter,
@@ -386,7 +418,7 @@ class TestReading:
             await session.play_for(8)
 
             assert shown(host) == ["(not captioned)"]
-            assert host.screen.bubbles[0].heard == "Twelve bags are left."
+            assert host.screen.bubbles[0].heard == sure("Twelve bags are left.")
 
     @played
     async def test_a_word_haiku_spells_with_an_accent_shows_with_it(self) -> None:
@@ -403,8 +435,8 @@ class TestReading:
             guest = await a_guest(session, "khm_Khmr")
             host = await the_host_hearing(session, script, seconds=9, reads="kor_Hang")
 
-            assert [bubble.heard for bubble in host.screen.bubbles] == ["Ice cream, please."]
-            assert [bubble.heard for bubble in guest.screen.bubbles] == ["Ice cream, please."]
+            assert [plain(bubble.heard or ()) for bubble in host.screen.bubbles] == ["Ice cream, please."]
+            assert [plain(bubble.heard or ()) for bubble in guest.screen.bubbles] == ["Ice cream, please."]
 
     @played
     async def test_what_haiku_makes_up_never_shows(self) -> None:
@@ -427,9 +459,9 @@ class TestReading:
 
             assert [bubble.heard for bubble in host.screen.bubbles] == [
                 None,
-                "then we should find her a chair",
+                sure("then we should find her a chair"),
                 None,
-                "nay",
+                sure("nay"),
             ]
 
     @played

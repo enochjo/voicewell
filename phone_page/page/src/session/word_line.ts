@@ -1,4 +1,4 @@
-import { lineShown, type TypingShown, typedShown, typingShown, type WordShown } from "../core/words";
+import { lineShown, type PartShown, type TypingShown, typedShown, typingShown, type WordShown } from "../core/words";
 import { timed } from "../look/motion";
 import { pulsing } from "./pulsing";
 
@@ -38,10 +38,14 @@ export function wordLine(line: HTMLElement, isUnfinished: () => boolean): WordLi
     writes(now);
   };
   const rests = () => {
-    const says = lineShown(drawn.map(({ word }) => word));
-    if (!isUnfinished() && (line.childElementCount > 0 || line.textContent !== says)) {
-      cue.after(null);
-      line.replaceChildren(says);
+    if (isUnfinished()) {
+      return;
+    }
+    cue.after(null);
+    const rested = document.createElement("span");
+    rested.append(...lineShown(drawn.map(({ word }) => word)).map(restingPart));
+    if (line.innerHTML !== rested.innerHTML) {
+      line.replaceChildren(...rested.childNodes);
     }
   };
   return {
@@ -131,6 +135,17 @@ function holdOnly(line: HTMLElement, nodes: readonly Node[]): void {
 const gapBefore = ({ apart }: WordShown): Node =>
   apart ? document.createTextNode(" ") : document.createElement("wbr");
 
+function restingPart({ says, inDoubt }: PartShown): Node {
+  const text = document.createTextNode(says);
+  if (!inDoubt) {
+    return text;
+  }
+  const doubted = document.createElement("span");
+  doubted.className = "in-doubt";
+  doubted.append(text);
+  return doubted;
+}
+
 function newWord(): HTMLElement {
   const element = document.createElement("span");
   element.className = "word";
@@ -144,6 +159,7 @@ function newWord(): HTMLElement {
 function write({ word, element, letters }: Drawn): void {
   const { typed, whole, isPartTyped } = typedShown(word, letters);
   element.classList.toggle("typing", isPartTyped);
+  element.classList.toggle("in-doubt", word.inDoubt);
   writeIn(element.firstElementChild?.firstChild, typed);
   writeIn(element.lastElementChild, whole);
 }

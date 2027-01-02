@@ -15,6 +15,7 @@ from voicewell.session.messages import (
     LanguageChosen,
     TappedToRecord,
     ToPhone,
+    plain,
     sound_sent,
 )
 from voicewell.shared.desk_link import SessionKey
@@ -43,7 +44,7 @@ class Phone:
 
     @property
     def captions(self) -> tuple[str, ...]:
-        return tuple(bubble.caption for bubble in self.screen.bubbles)
+        return tuple(plain(bubble.caption) for bubble in self.screen.bubbles)
 
     async def says(self, message: FromPhone) -> None:
         await self._text.send(written(message))

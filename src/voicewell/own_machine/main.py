@@ -32,6 +32,7 @@ from voicewell.session.writer import Writer
 from voicewell.session.writer.adapter import PromptingWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.machines import gpu_made_by, this_machine
 from voicewell.shared.serving import port_of, serving
 from voicewell.shared.settings import log_to_output
 from voicewell.shared.speech_models import Precision, SpeechModels
@@ -162,10 +163,12 @@ async def _follow_the_network(machine: OwnMachine, clock: Clock) -> None:
 
 
 def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
+    maker = gpu_made_by(this_machine())
+    assert maker is not None, "scripts/run-at-home looked for a GPU first"
     named = f"CTC {speech_models.ctc} and LLM {speech_models.llm}"
     print(
         f"Loading the speech models, {named}. The first time, they are downloaded: about "
-        f"{speech_models.download_gb:.0f} GB, kept for next time.",
+        f"{speech_models.download_gb(maker):.0f} GB, kept for next time.",
         flush=True,
     )
     try:

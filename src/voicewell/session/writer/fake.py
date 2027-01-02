@@ -1,6 +1,8 @@
 import asyncio
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 
+from voicewell.session.messages import Words, joined, sure
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import NO_HAIKU
@@ -29,8 +31,10 @@ class FakeWriter:
         readings = self._suggests(request)
         return readings if await self._answers(request, self.delay) else None
 
-    async def translated(self, request: ToTranslate) -> str | None:
-        translated = f"[{request.into}] {request.said.words.upper()}"
+    async def translated(self, request: ToTranslate) -> Words | None:
+        translated = joined(
+            sure(f"[{request.into}]"), tuple(replace(part, says=part.says.upper()) for part in request.words)
+        )
         delay = self._delay_in.get(request.into, self.delay)
         return translated if await self._answers(request, delay) else None
 

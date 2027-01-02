@@ -19,7 +19,7 @@ rule:
 id: views.unfinished
 language: Tsx
 severity: error
-message: A view takes only finished answers from core/, whose names say Shown, and what it reports back. Add a function there that gives what this needs
+message: A view takes only finished answers from core/, whose names say Shown, and what it reports back. Add a function there that gives what this needs, and hand this its answer, not the whole page
 files:
   - phone_page/page/src/account/**
   - phone_page/page/src/parts/**
@@ -28,7 +28,7 @@ files:
 rule:
   any:
     - kind: import_specifier
-      not: { has: { field: name, regex: "Shown|_SHOWN|^(Happened|Happening|PageHeld)$" } }
+      not: { has: { field: name, regex: "Shown|_SHOWN|^(Happened|Happening)$" } }
     - kind: namespace_import
   inside:
     stopBy: end

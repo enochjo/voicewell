@@ -15,7 +15,7 @@ from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, Wo
 from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
 from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import LanguageCode, SpokenLanguage
 from voicewell.shared.speech_models import Precision
 
 CPU = torch.device("cpu")
@@ -34,6 +34,17 @@ def words_heard(models: FakeSpeechModels) -> WordsHeard:
     heard = settled(models)
     assert heard is not None
     return heard
+
+
+async def judged(models: FakeSpeechModels, said: Sequence[tuple[SpokenLanguage, str]]) -> Sequence[HeardAs]:
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does)
+    heard = await loaded.settled(models.sounds)
+    assert heard is not None
+    return await heard.judged(said)
+
+
+def doubted(heard: HeardAs) -> list[str]:
+    return [part.says for part in heard.says if part.in_doubt]
 
 
 def fittest(hearings: Sequence[HeardAs]) -> str:
@@ -98,6 +109,39 @@ class TestSettlingOnWords:
         )
 
         assert fit_of(said, sure.hearings) - fit_of(said, unsure.hearings) == pytest.approx(1.13, abs=0.01)
+
+    @pytest.mark.parametrize(
+        ("drafted", "said", "in_doubt"),
+        [
+            ("we will meet", "we will meet", []),
+            ("we will meat", "we will meet", ["meet"]),
+            ("don't eat it", "don't meet it", ["meet"]),
+            ("ខ្ញុំទៅសាលា", "ខ្ញុំមកសាលា", ["មក"]),
+        ],
+    )
+    def test_only_a_word_the_models_hear_apart_is_in_doubt(
+        self, drafted: str, said: str, in_doubt: Sequence[str]
+    ) -> None:
+        language: SpokenLanguage = "eng_Latn" if said.isascii() else "khm_Khmr"
+
+        heard = words_heard(FakeSpeechModels(Drafted(drafted), llm_hears={language: said}))
+
+        assert next(doubted(each) for each in heard.hearings if each.words == said) == in_doubt
+
+    def test_a_reading_with_a_letter_no_language_uses_fits_badly_and_the_others_are_still_judged(self) -> None:
+        models = FakeSpeechModels(
+            Drafted("i met soren today", {"ø": 25.0}), llm_hears={"eng_Latn": "i met soren today"}
+        )
+        readings: list[tuple[SpokenLanguage, str]] = [
+            ("eng_Latn", "I met Soren today."),
+            ("eng_Latn", "I met Søren today."),
+        ]
+
+        good, odd = asyncio.run(judged(models, readings))
+
+        assert good.fit > odd.fit
+        assert doubted(good) == []
+        assert doubted(odd) == ["Søren"]
 
     def test_live_words_dont_wait_until_a_line_is_settled(self) -> None:
         models = FakeSpeechModels(Drafted("we wil eet"), llm_hears={"eng_Latn": "we will meet"})

@@ -14,7 +14,7 @@ from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.session import Outside, Session
 from voicewell.session.ids import TurnId
 from voicewell.session.listener import Listener
-from voicewell.session.messages import EndSession
+from voicewell.session.messages import EndSession, plain
 from voicewell.session.writer import Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKeys
@@ -74,10 +74,10 @@ async def _read_to_the_end(phone: Phone, clock: Clock) -> Sequence[_Shown]:
     screen = phone.screen
     while not screen.ended:
         await phone.is_told()
-        before, captions = captions, {bubble.id: bubble.caption for bubble in screen.bubbles}
+        before, captions = captions, {bubble.id: plain(bubble.caption) for bubble in screen.bubbles}
         written_at |= {bubble: clock.now() for bubble, _ in captions.items() - before.items()}
     return tuple(
-        _Shown(bubble.id, voice, bubble.caption, written_at[bubble.id])
+        _Shown(bubble.id, voice, plain(bubble.caption), written_at[bubble.id])
         for bubble in screen.bubbles
         if bubble.progress == "written" and (voice := screen.said_by[bubble.id]) is not None
     )

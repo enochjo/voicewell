@@ -14,7 +14,7 @@ import torch
 from voicewell.session.listener import ModelsDontFit
 from voicewell.session.listener.diarizer import AS_MADE, FOR_A_CPU, DiarizerSettings
 from voicewell.session.listener.speech_models import Encoder, Llm
-from voicewell.shared.machines import NEEDS, gpu_made_by, this_machine
+from voicewell.shared.machines import NEEDS, GpuMaker, gpu_made_by, this_machine
 from voicewell.shared.speech_models import Precision
 
 _SAID_WITHOUT_A_TYPE = ("out of memory", "malloc", "Insufficient Memory")
@@ -24,6 +24,7 @@ _CGROUPS = Path("/sys/fs/cgroup")
 
 @dataclass(frozen=True)
 class Gpu:
+    maker: GpuMaker
     encoder: Callable[[str], Encoder]
     llm: Callable[[str], Llm]
     voices_on: torch.device
@@ -45,6 +46,7 @@ def gpu_here(precision: Precision) -> Gpu:
 
             card = torch.device("cuda")
             return Gpu(
+                maker="NVIDIA",
                 encoder=partial(NvidiaEncoder, precision=precision, device=card),
                 llm=partial(NvidiaLlm, precision=precision, device=card),
                 voices_on=card,
@@ -56,6 +58,7 @@ def gpu_here(precision: Precision) -> Gpu:
             from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 
             return Gpu(
+                maker="Apple",
                 encoder=partial(AppleEncoder, precision=precision),
                 llm=partial(AppleLlm, precision=precision),
                 voices_on=torch.device("cpu"),

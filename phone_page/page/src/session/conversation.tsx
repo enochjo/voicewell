@@ -1,5 +1,6 @@
 import { type ReactNode, useRef } from "react";
 import { type BubbleShown, CORRECTED_SHOWN_FOR_SECONDS, type ConversationShown } from "../core/conversation";
+import type { WordsShown } from "../core/words";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { FADES_IN, GIVES_WAY, timed, timedAfter } from "../look/motion";
@@ -12,7 +13,7 @@ import { useTapped } from "./hooks/tapped";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message } from "./message";
 import { markedAs } from "./session_parts";
-import { Words } from "./words";
+import { Parts, Words } from "./words";
 import "./conversation.css";
 
 export function Conversation({
@@ -97,12 +98,12 @@ function Said({
 
 const COMES_ONCE_OPEN = timedAfter({ waits: "--motion-original-waits", lasts: "--motion-take-over" }, "--ease-gently");
 
-function Original({ shown, children }: { readonly shown: boolean; readonly children: string }) {
+function Original({ shown, children }: { readonly shown: boolean; readonly children: WordsShown }) {
   const original = useRef<HTMLDivElement>(null);
   useChanged(original, { look: "opacity", ...(shown ? COMES_ONCE_OPEN : GIVES_WAY), there: null }, shown);
   return (
     <div className={shown ? "original" : "original away"} ref={original}>
-      {children}
+      <Parts of={children} />
     </div>
   );
 }

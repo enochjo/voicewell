@@ -118,7 +118,7 @@ class Rentals:
 
 
 def _needs(speech_models: SpeechModels) -> GpuNeeds:
-    return GpuNeeds(speech_models.memory_gb, speech_models.disk_gb)
+    return GpuNeeds(speech_models.memory_gb, speech_models.rented_disk_gb)
 
 
 class Alarms:

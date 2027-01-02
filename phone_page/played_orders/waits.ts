@@ -2,7 +2,6 @@ import { accountShown } from "../page/src/core/account";
 import { endedShown } from "../page/src/core/ending";
 import type { PageHeld } from "../page/src/core/held";
 import { pageShown } from "../page/src/core/joining";
-import { sessionShown } from "../page/src/core/session";
 import { speechModelsShown } from "../page/src/core/speech_models";
 import { newGroupShown, openShown, startShown } from "../page/src/core/start";
 import { startUpShown } from "../page/src/core/start_up";
@@ -46,9 +45,9 @@ function sessionWaitsFor(page: PageHeld): string | null {
   if (startUpShown(page, 0)?.kind === "filling") {
     return "the session to start";
   }
-  const { ended } = sessionShown(page);
-  if (ended) {
-    const receipt = endedShown(page, true, inSeoul).receipt;
+  const ending = endedShown(page, inSeoul);
+  if (ending !== null) {
+    const { receipt } = ending.told;
     return receipt === null || receipt.stage === "come" ? null : "a Receipt";
   }
   const button = memberOn(page)?.button ?? null;

@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 SAID = (
     ("Ann", "Good morning everyone, shall we start?"),
     ("Bob", "Yes, I think we are all here."),
@@ -58,3 +60,8 @@ THEN_SAID = (
     ("Bob", "It is my turn, I believe."),
     ("Ann", "Then surprise us again."),
 )
+MISHEARD_AS: Mapping[str, str] = {
+    "Yes, I think we are all here.": "Yes, I think we are all near.",
+    "Let us compare them next week.": "Let us compare them next weekend.",
+    "I can bring both.": "I can bring boats.",
+}

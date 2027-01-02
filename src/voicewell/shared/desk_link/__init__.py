@@ -1,7 +1,8 @@
 import asyncio
 import logging
+import uuid
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import NewType, Protocol, overload
 
@@ -18,6 +19,7 @@ __all__ = [
     "HAIKU",
     "NO_HAIKU",
     "SESSION_PORT",
+    "ChangeMark",
     "DeskEnd",
     "EnrolledVoice",
     "ForgetVoice",
@@ -55,6 +57,7 @@ GuestKey = NewType("GuestKey", str)
 SessionSecret = NewType("SessionSecret", str)
 type SessionKey = HostKey | GuestKey
 VoiceId = NewType("VoiceId", str)
+ChangeMark = NewType("ChangeMark", str)
 
 
 @dataclass(frozen=True)
@@ -156,7 +159,7 @@ class ReadVoices:
 @dataclass(frozen=True)
 class KeptVoice:
     voice: EnrolledVoice
-    version: int
+    mark: ChangeMark
 
 
 @dataclass(frozen=True)
@@ -164,10 +167,15 @@ class VoicesKept:
     voices: tuple[KeptVoice, ...]
 
 
+def _a_new_mark() -> ChangeMark:
+    return ChangeMark(uuid.uuid4().hex)
+
+
 @dataclass(frozen=True)
 class KeepVoice:
     voice: EnrolledVoice
-    version: int | None
+    based_on: ChangeMark | None
+    mark: ChangeMark = field(default_factory=_a_new_mark)
 
     @property
     def voice_id(self) -> VoiceId:
@@ -177,29 +185,25 @@ class KeepVoice:
 @dataclass(frozen=True)
 class ForgetVoice:
     voice_id: VoiceId
-    version: int | None
+    based_on: ChangeMark | None
 
 
 type VoiceChange = KeepVoice | ForgetVoice
 
 
 def what_stands(kept: KeptVoice | VoiceForgotten | None, change: VoiceChange) -> KeptVoice | VoiceForgotten:
-    if isinstance(kept, VoiceForgotten):
+    if isinstance(kept, VoiceForgotten) or (kept is not None and kept.mark != change.based_on):
         return kept
     match change:
-        case KeepVoice(voice, version):
-            if kept is not None and version != kept.version:
-                return kept
-            return KeptVoice(voice, (version or 0) + 1)
-        case ForgetVoice(_, version):
-            if kept is not None and version not in (None, kept.version):
-                return kept
+        case KeepVoice(voice, _, mark):
+            return KeptVoice(voice, mark)
+        case ForgetVoice():
             return VoiceForgotten()
 
 
 class VoicesAsRead:
     def __init__(self) -> None:
-        self._versions: dict[VoiceId, int] = {}
+        self._marks: dict[VoiceId, ChangeMark] = {}
 
     @overload
     def reads(self, voice_id: VoiceId, stands: KeptVoice) -> EnrolledVoice: ...
@@ -209,16 +213,16 @@ class VoicesAsRead:
 
     def reads(self, voice_id: VoiceId, stands: KeptVoice | VoiceForgotten) -> EnrolledVoice | VoiceForgotten:
         if isinstance(stands, VoiceForgotten):
-            self._versions.pop(voice_id, None)
+            self._marks.pop(voice_id, None)
             return stands
-        self._versions[voice_id] = stands.version
+        self._marks[voice_id] = stands.mark
         return stands.voice
 
     def keeps(self, voice: EnrolledVoice) -> KeepVoice:
-        return KeepVoice(voice, self._versions.get(voice.id))
+        return KeepVoice(voice, self._marks.get(voice.id))
 
     def forgets(self, voice_id: VoiceId) -> ForgetVoice:
-        return ForgetVoice(voice_id, self._versions.get(voice_id))
+        return ForgetVoice(voice_id, self._marks.get(voice_id))
 
 
 type FromSession = SessionNow | ReadVoices | VoiceChange

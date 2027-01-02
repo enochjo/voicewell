@@ -52,9 +52,17 @@ export interface LetIn {
 export interface Bubble {
   readonly kind: "bubble";
   readonly id: TurnId;
-  readonly caption: string;
-  readonly heard: string | null;
+  readonly caption: Words;
+  readonly heard: Words | null;
   readonly progress: Progress;
+}
+
+export type Words = readonly Part[];
+
+export interface Part {
+  readonly kind: "part";
+  readonly says: string;
+  readonly in_doubt: boolean;
 }
 
 export type Progress = "on_its_way" | "written" | "not_captioned";
@@ -102,7 +110,8 @@ export interface SessionEnded {
 
 const records: Records = {
   let_in: {"audio_key": "text"},
-  bubble: {"id": "whole number", "caption": "text", "heard": {"orNone": "text"}, "progress": {"words": ["on_its_way", "written", "not_captioned"]}},
+  bubble: {"id": "whole number", "caption": {"list": {"records": ["part"]}}, "heard": {"orNone": {"list": {"records": ["part"]}}}, "progress": {"words": ["on_its_way", "written", "not_captioned"]}},
+  part: {"says": "text", "in_doubt": "yes or no"},
   bubble_gone: {"id": "whole number"},
   said_by: {"voice": {"orNone": "whole number"}, "bubbles": {"list": "whole number"}},
   voice_named: {"voice": "whole number", "name": "text"},

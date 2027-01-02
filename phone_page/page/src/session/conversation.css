@@ -65,7 +65,6 @@
 .original {
   padding-top: var(--space-s);
   font-size: var(--text-subheadline);
-  color: var(--dim);
 }
 .original::before {
   content: "";

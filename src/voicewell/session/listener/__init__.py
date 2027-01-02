@@ -1,16 +1,19 @@
+import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol, Self
 
 import torch
 
 from voicewell.session.ids import AudioKey, PhraseId
+from voicewell.session.messages import Part, Words, marked, plain
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
 from voicewell.shared.voiceprints import RATE
 
 __all__ = [
     "HOPELESSLY_WORSE",
+    "MAY_END_A_WORD",
     "RATE",
     "DiarizerStep",
     "Heard",
@@ -24,10 +27,16 @@ __all__ = [
     "Streaming",
     "Stretch",
     "as_heard",
+    "letters",
+    "spelled_as",
 ]
 
 HOPELESSLY_WORSE = 100.0
 _TELLS_A_VOICE_SECONDS = 0.4
+_KHMER_LETTER = r"\u1780-\u17b3"
+MAY_END_A_WORD = re.compile(
+    rf"[{_KHMER_LETTER}](?:\u17d2[{_KHMER_LETTER}]|[^\s{_KHMER_LETTER}])*|[^\s{_KHMER_LETTER}]+"
+)
 
 
 @dataclass(frozen=True)
@@ -114,8 +123,12 @@ class HeardLive:
 @dataclass(frozen=True)
 class HeardAs:
     language: SpokenLanguage
-    words: str
+    says: Words
     fit: float
+
+    @property
+    def words(self) -> str:
+        return plain(self.says)
 
 
 class Heard(Protocol):
@@ -149,6 +162,21 @@ def as_heard(words: str) -> str:
     return " ".join(
         "".join(letter if may_be_heard(letter, languages=SPEAKABLE) else _unaccented(letter) for letter in kept).split()
     )
+
+
+def letters(words: str) -> str:
+    return as_heard(words).replace(" ", "").replace("'", "")
+
+
+def spelled_as(words: str, heard: Iterable[Part]) -> Words:
+    in_doubt = [part.in_doubt for part in heard for _ in letters(part.says)]
+    doubted, place = list[bool](), 0
+    for letter in words:
+        spells = len(letters(letter))
+        is_inside_a_word = spells > 0 or (place > 0 and in_doubt[place - 1] and not letter.isspace())
+        doubted.append(is_inside_a_word and place < len(in_doubt) and in_doubt[place])
+        place += spells
+    return marked(words, doubted)
 
 
 def _unaccented(letter: str) -> str:

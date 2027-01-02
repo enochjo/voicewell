@@ -29,6 +29,13 @@ def rules_of(said: Iterable[str]) -> list[str]:
     return [line.split(": ")[1] for line in said]
 
 
+def broken_in(file: Path, body: str, *, by: str) -> list[str]:
+    file.write_text(body, encoding="utf-8")
+    ran = subprocess.run(["node", by, file], cwd=ROOT, capture_output=True, text=True, check=False)
+    assert not ran.stderr
+    return rules_of(ran.stdout.splitlines())
+
+
 def placed(files: Mapping[str, str]) -> dict[PurePath, str]:
     return {PurePath(path): body for path, body in files.items()}
 
@@ -389,6 +396,16 @@ def test_a_class_that_waits_keeps_no_changing_fact(rules: Sequence[str], begun: 
     assert rules_of(decides_and_waits(placed({"src/voicewell/desk/a.py": desk}))) == rules
 
 
+@pytest.mark.parametrize(("rules", "kept_by"), [(["waiting"], "VoiceId"), ([], "str")])
+def test_an_adapter_keeps_nothing_about_ours_while_it_waits(rules: Sequence[str], kept_by: str) -> None:
+    adapter = (
+        f"class Web:\n    def __init__(self) -> None:\n        self._kept: dict[{kept_by}, int] = {{}}\n"
+        "    async def keep(self, voice) -> None:\n        self._kept[voice] = await ask()\n"
+    )
+    files = {"src/voicewell/ids.py": 'VoiceId = NewType("VoiceId", str)', "src/voicewell/desk/adapter.py": adapter}
+    assert rules_of(decides_and_waits(placed(files))) == rules
+
+
 def _raises(text: str) -> str:
     if not text:
         raise SystemExit(text)
@@ -502,24 +519,6 @@ def test_a_record_shares_its_number_with_no_other_and_names_only_what_is_there(
 ) -> None:
     documents = placed({"docs/adr/0001-a.md": f"# 1. A\n\n{said}", f"docs/adr/{other}": f"# {int(other[:4])}. B"})
     assert rules_of(misdirections(documents, [*documents, PurePath("src/a.py")])) == rules
-
-
-@pytest.mark.parametrize(
-    ("refused", "view"),
-    [
-        (True, "const a = one(place) && two(place);"),
-        (True, "const a = one(place) ?? two(place);"),
-        (True, "const a = waits ? null : one(place);"),
-        (False, "const a = one(place);"),
-        (False, "const a = one(place) ?? 0;"),
-        (False, "const a = waits ? null : <One />;"),
-    ],
-)
-def test_a_view_only_draws_what_the_core_answers(tmp_path: Path, view: str, *, refused: bool) -> None:
-    file = tmp_path / "view.tsx"
-    file.write_text(f'import {{ one, two }} from "../core/place";\n{view}\n')
-    ran = subprocess.run(["node", "lint/views.mjs", file], cwd=ROOT, capture_output=True, text=True, check=False)
-    assert (": views: " in ran.stdout, ran.stderr) == (refused, "")
 
 
 def test_each_pattern_has_examples_that_it_refuses_and_lets_be() -> None:

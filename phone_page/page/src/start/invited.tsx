@@ -1,5 +1,5 @@
 import type { InvitedShown } from "../core/joining";
-import { languageShown } from "../core/languages";
+import { languageShown, languagesShown } from "../core/languages";
 import { useFolding } from "../look/motion";
 import { MainButton } from "../parts/parts";
 import { Rows } from "../parts/rows";
@@ -34,7 +34,15 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
             <Rows
               open={open}
               folds={folding.folds}
-              cards={[[languageRow({ page, speaks, tapped: { kind: "invited_languages_tapped" } })]]}
+              cards={[
+                [
+                  languageRow({
+                    languages: languagesShown(page),
+                    speaks,
+                    tapped: { kind: "invited_languages_tapped" },
+                  }),
+                ],
+              ]}
             />
           ),
         }}

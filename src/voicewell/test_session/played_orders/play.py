@@ -11,7 +11,7 @@ from voicewell.session.conversation import Conversation
 from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SaidPhrase, SettledPhrase
 from voicewell.session.ids import AudioKey, PhraseId
 from voicewell.session.listener import HeardAs, HeardLive
-from voicewell.session.messages import CaughtUp, EndSession, FromPhoneLetIn, LanguageChosen, NameVoice, ToPhone
+from voicewell.session.messages import CaughtUp, EndSession, FromPhoneLetIn, LanguageChosen, NameVoice, ToPhone, sure
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.languages import LanguageCode, SpokenLanguage
 from voicewell.shared.wire import written
@@ -224,10 +224,10 @@ class Play:
         self._carries_on[phrase] = settling.carries_on
         self._gone.discard(phrase)
         self._live.discard(phrase)
-        hearings = [HeardAs(settling.language, settling.words, -1.0)]
+        hearings = [HeardAs(settling.language, sure(settling.words), -1.0)]
         if settling.or_else is not None:
             hearings.append(
-                HeardAs(settling.or_else, _said_in(settling.or_else, self._words(phrase)), -1.0 - _LESS_FIT)
+                HeardAs(settling.or_else, sure(_said_in(settling.or_else, self._words(phrase))), -1.0 - _LESS_FIT)
             )
         heard = _MadeUpHeard(tuple(hearings), self._sound(phrase))
         start = _WHEN + timedelta(seconds=phrase * seconds)

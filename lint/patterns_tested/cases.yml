@@ -10,6 +10,15 @@ invalid:
   - "match told:\n    case Bubble() as bubble:\n        show(bubble)\n    case _:\n        pass"
   - "match told:\n    case Bubble() | Corrected():\n        show(told)\n    case BubbleGone(id):\n        drop(id)\n    case _:\n        return None"
 ---
+id: cases.left-out-of-a-test
+valid:
+  - "def test_a(why):\n    match why:\n        case 'refused':\n            refuse()\n        case 'none free':\n            fill()"
+  - "def test_a(why):\n    match why:\n        case 'refused':\n            refuse()\n        case _:\n            raise ValueError(why)"
+  - "def _answers(path):\n    match path:\n        case '/keys':\n            return keys()\n        case _:\n            return None"
+invalid:
+  - "def test_a(why):\n    match why:\n        case 'refused':\n            refuse()\n        case _:\n            fill()"
+  - "async def test_a(why):\n    match why:\n        case 'refused' | 'out of reach':\n            refuse()\n        case _:\n            fill()"
+---
 id: cases.rest
 valid:
   - "switch (told.kind) { case 'bubble': return show(told); case 'gone': return null; }"

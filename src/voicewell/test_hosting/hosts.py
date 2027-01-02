@@ -28,8 +28,8 @@ class Host:
 
 
 def _with_their_voices(groups: Groups, *, trial: Group, book_club: Group) -> Mapping[str, object]:
-    groups.change_voice(trial.id, KeepVoice(BOB, version=None))
-    groups.change_voice(book_club.id, KeepVoice(ANN, version=None))
+    groups.change_voice(trial.id, KeepVoice(BOB, based_on=None))
+    groups.change_voice(book_club.id, KeepVoice(ANN, based_on=None))
     return {"<Trial>": trial.id, "<Book club>": book_club.id, "<Bob>": BOB.id, "<Ann>": ANN.id}
 
 

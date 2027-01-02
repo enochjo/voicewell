@@ -171,7 +171,7 @@ async def test_a_voice_renamed_meanwhile_keeps_that_name_as_a_session_hears_more
         started = await host.starts(family)
         async with host.joins(started.host_key, language=_HOSTS_LANGUAGE) as phone:
             (ann,) = groups.voices(family.id)
-            groups.change_voice(family.id, KeepVoice(replace(ann.voice, name="Anna"), ann.version))
+            groups.change_voice(family.id, KeepVoice(replace(ann.voice, name="Anna"), ann.mark))
             await voicewell.says_at_once(_MORNING, phone)
             await _ends(phone)
 

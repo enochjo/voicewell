@@ -13,11 +13,11 @@ gil follows fay
 gil taps Language English
 gil taps 한국어
 gil taps Join session
-gil sees [kor_Hang] YES, I THINK WE ARE ALL HERE.
+gil sees [kor_Hang] YES, I THINK WE ARE ALL NEAR.
 gil pictures 1-caption
 gil taps Words as heard
 gil pictures 2-as-heard
-fay sees Yes, I think we are all here.
+fay sees Yes, I think we are all near.
 fay pictures 3-unnamed
 fay taps Name Voice 2
 fay sees Who is this?

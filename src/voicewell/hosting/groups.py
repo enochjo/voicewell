@@ -1,11 +1,12 @@
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, NewType
 
 from voicewell.hosting.database import Database
 from voicewell.shared.desk_link import (
+    ChangeMark,
     EnrolledVoice,
-    ForgetVoice,
     KeptVoice,
     VoiceChange,
     VoiceForgotten,
@@ -14,7 +15,9 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.wire import read_any_version, written
 
-__all__ = ["AccountId", "Group", "GroupId", "Groups", "VoiceInGroup"]
+__all__ = ["AccountId", "ForgetWhateverIsKept", "Group", "GroupId", "Groups", "VoiceInGroup"]
+
+log = logging.getLogger(__name__)
 
 AccountId = NewType("AccountId", int)
 GroupId = NewType("GroupId", int)
@@ -38,9 +41,14 @@ class VoiceInGroup:
 
 
 @dataclass(frozen=True)
+class ForgetWhateverIsKept:
+    voice_id: VoiceId
+
+
+@dataclass(frozen=True)
 class _VoiceRow:
     voice: str
-    version: int
+    mark: ChangeMark
 
 
 @dataclass(frozen=True)
@@ -54,6 +62,7 @@ class Groups:
     def __init__(self, database: Database) -> None:
         self._database = database
         with database.changing() as tables:
+            self._erase_voices_kept_before_changes_had_marks()
             tables.execute(
                 "CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)"
             )
@@ -63,7 +72,7 @@ class Groups:
             )
             tables.execute(
                 "CREATE TABLE IF NOT EXISTS voices (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, "
-                "id TEXT NOT NULL, version INTEGER NOT NULL, voice TEXT NOT NULL, PRIMARY KEY (group_id, id))"
+                "id TEXT NOT NULL, mark TEXT NOT NULL, voice TEXT NOT NULL, PRIMARY KEY (group_id, id))"
             )
             tables.execute(
                 "CREATE TABLE IF NOT EXISTS own_voices (group_id INTEGER NOT NULL, id TEXT NOT NULL, "
@@ -74,6 +83,14 @@ class Groups:
                 "CREATE TABLE IF NOT EXISTS forgotten_voices (group_id INTEGER NOT NULL REFERENCES groups "
                 "ON DELETE CASCADE, id TEXT NOT NULL, PRIMARY KEY (group_id, id))"
             )
+
+    def _erase_voices_kept_before_changes_had_marks(self) -> None:
+        with self._database.changing() as tables:
+            older = "SELECT 1 FROM sqlite_master WHERE name = 'voices' AND sql LIKE '%version INTEGER%'"
+            if not self._database.read(older, int):
+                return
+            tables.execute("DROP TABLE voices")
+        log.warning("Every Enrolled voice saved by an older Voicewell is erased")
 
     def of(self, account: AccountId) -> tuple[Group, ...]:
         return tuple(
@@ -128,7 +145,7 @@ class Groups:
 
     def voices(self, group: GroupId) -> tuple[KeptVoice, ...]:
         return _as_kept_voices(
-            self._database.read("SELECT voice, version FROM voices WHERE group_id = ? ORDER BY id", _VoiceRow, group)
+            self._database.read("SELECT voice, mark FROM voices WHERE group_id = ? ORDER BY id", _VoiceRow, group)
         )
 
     def voices_known_to(self, account: AccountId) -> tuple[VoiceInGroup, ...]:
@@ -167,23 +184,23 @@ class Groups:
     def delete_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
         with self._database.changing():
             if by in self.members(group):
-                self.change_voice(group, ForgetVoice(voice_id, version=None))
+                self.change_voice(group, ForgetWhateverIsKept(voice_id))
 
-    def change_voice(self, group: GroupId, change: VoiceChange) -> KeptVoice | VoiceForgotten:
+    def change_voice(self, group: GroupId, change: VoiceChange | ForgetWhateverIsKept) -> KeptVoice | VoiceForgotten:
         with self._database.changing() as tables:
             if self._numbered(group) is None:
                 return VoiceForgotten()
             kept = self._kept(group, change.voice_id)
-            now = what_stands(kept, change)
+            now = VoiceForgotten() if isinstance(change, ForgetWhateverIsKept) else what_stands(kept, change)
             if now == kept:
                 return now
             if isinstance(now, KeptVoice):
                 tables.execute(
-                    "INSERT INTO voices VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET version = excluded.version, "
+                    "INSERT INTO voices VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET mark = excluded.mark, "
                     "voice = excluded.voice",
                     group,
                     change.voice_id,
-                    now.version,
+                    now.mark,
                     written(now.voice),
                 )
             else:
@@ -193,7 +210,7 @@ class Groups:
 
     def _kept(self, group: GroupId, voice_id: VoiceId) -> KeptVoice | VoiceForgotten | None:
         rows = self._database.read(
-            "SELECT voice, version FROM voices WHERE group_id = ? AND id = ?", _VoiceRow, group, voice_id
+            "SELECT voice, mark FROM voices WHERE group_id = ? AND id = ?", _VoiceRow, group, voice_id
         )
         forgotten = "SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?"
         if not rows:
@@ -206,4 +223,4 @@ class Groups:
 
 
 def _as_kept_voices(rows: Sequence[_VoiceRow]) -> tuple[KeptVoice, ...]:
-    return tuple(KeptVoice(read_any_version(row.voice, EnrolledVoice), row.version) for row in rows)
+    return tuple(KeptVoice(read_any_version(row.voice, EnrolledVoice), row.mark) for row in rows)

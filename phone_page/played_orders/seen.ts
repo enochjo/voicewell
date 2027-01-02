@@ -39,7 +39,7 @@ export function seenOn(page: PageHeld): string {
         menuShown(page),
         inviteShown(page).copyLabel,
         accountShown(page),
-        sessionShown(page).ended ? endedShown(page, true, inSeoul) : null,
+        endedShown(page, inSeoul),
       ]);
   }
 }

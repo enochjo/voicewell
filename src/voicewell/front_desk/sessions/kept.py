@@ -225,4 +225,4 @@ class KeptSessions:
 
 
 def _first_start_seconds(speech_models: SpeechModels) -> float:
-    return FIRST_START_SECONDS * max(1, speech_models.download_gb / SpeechModels().download_gb)
+    return FIRST_START_SECONDS * max(1, speech_models.rented_download_gb / SpeechModels().rented_download_gb)

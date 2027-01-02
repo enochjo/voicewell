@@ -5,6 +5,7 @@ import subprocess
 import tarfile
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -72,7 +73,7 @@ async def test_the_sizes_a_host_chose_are_loaded_on_a_card_with_room_for_them_an
     await v.until(3)
 
     (gpu,) = v.runpod.gpus
-    assert gpu.card == a40.with_disk(86)
+    assert gpu.card == a40.with_disk(57)
     assert read_settings(gpu.settings, SpeechModels) == BIGGEST
     v.sessions[0].ends()
     await v.until(4)
@@ -89,7 +90,7 @@ async def test_each_pair_of_sizes_is_offered_with_the_cards_that_can_run_it_chea
         CardWithoutDisk("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"),
         CardWithoutDisk("NVIDIA GeForce RTX 3090", Decimal("0.50"), 24, "NVIDIA"),
         CardWithoutDisk("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
-        CardWithoutDisk("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.9901"), 48, "NVIDIA"),
+        CardWithoutDisk("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.9951"), 48, "NVIDIA"),
         CardWithoutDisk("NVIDIA RTX A2000", Decimal("0.12"), 6, "NVIDIA"),
         CardWithoutDisk("AMD Radeon PRO W7800", Decimal("0.20"), 32, "AMD"),
     )
@@ -104,7 +105,7 @@ async def test_each_pair_of_sizes_is_offered_with_the_cards_that_can_run_it_chea
     assert len(cards) == 4 * 4
     assert cards["3B", "1B"] == (ada, rtx_3090, a40)
     assert cards["3B", "3B"] == (rtx_3090, a40)
-    assert cards["7B", "7B"] == (CardOffered("A40", 48, "$0.72"),)
+    assert cards["7B", "7B"] == (CardOffered("A40", 48, "$0.71"),)
 
 
 @on_an_evening
@@ -148,12 +149,12 @@ async def test_bigger_models_have_longer_to_download_before_a_start_fails(v: Voi
     host = await v.host()
     v.ready_in = NEVER
     await host.starts(FIRST, BIGGEST)
-    await v.until(21, seconds=59)
+    await v.until(15, seconds=59)
     assert isinstance(await host.follows(FIRST), OnItsWay)
-    await v.until(22, seconds=15)
+    await v.until(16, seconds=15)
     failed = await host.follows(FIRST)
     assert isinstance(failed, StartFailed)
-    assert "22 minutes" in failed.why
+    assert "16 minutes" in failed.why
     assert v.runpod.still_rented == []
 
 
@@ -268,8 +269,10 @@ async def test_a_session_that_ends_before_its_gpu_is_listed_costs_nothing_past_i
 
 @pytest.mark.parametrize("why", ["none free", "refused", "RunPod out of reach", "no tunnel"])
 @on_an_evening
-async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v: Voicewell, why: str) -> None:
-    too_dear = CardWithoutDisk("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.9901"), 48, "NVIDIA")
+async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(
+    v: Voicewell, why: Literal["none free", "refused", "RunPod out of reach", "no tunnel"]
+) -> None:
+    too_dear = CardWithoutDisk("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.9951"), 48, "NVIDIA")
     v.runpod.offers(too_dear, A5000)
     host = await v.host()
     match why:
@@ -279,7 +282,7 @@ async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v
             v.runpod.meets(lambda ask: Trouble.REFUSED if ask == "rent" else None)
         case "RunPod out of reach":
             v.runpod.meets(lambda _ask: Trouble.NOT_REACHED)
-        case _:
+        case "no tunnel":
             v.cloudflare.fails(lambda: True)
     hosts = await host.starts(FIRST)
     await v.until(3)
@@ -347,7 +350,7 @@ async def test_a_start_needs_credits_for_10_minutes_on_the_cheapest_card_with_a_
 @on_an_evening
 async def test_a_start_of_bigger_models_needs_credits_for_all_the_minutes_it_may_take(v: Voicewell) -> None:
     v.runpod.offers(CardWithoutDisk("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
-    host, broke = await v.host(gift="0.36"), await v.host("Sam", gift="0.10")
+    host, broke = await v.host(gift="0.28"), await v.host("Sam", gift="0.10")
     await host.starts(FIRST, BIGGEST)
     await broke.starts(a_key("third"), BIGGEST)
     await v.passes(seconds=1)
@@ -355,15 +358,15 @@ async def test_a_start_of_bigger_models_needs_credits_for_all_the_minutes_it_may
     refused, unaffordable = await host.follows(FIRST), await broke.follows(a_key("third"))
     assert isinstance(refused, StartFailed)
     assert isinstance(unaffordable, StartFailed)
-    assert amounts(refused.why) == ["$0.37", "$0.36"]
-    assert "22 minutes" in refused.why
-    assert "22 minutes" in unaffordable.why
+    assert amounts(refused.why) == ["$0.29", "$0.28"]
+    assert "16 minutes" in refused.why
+    assert "16 minutes" in unaffordable.why
     assert v.runpod.gpus == []
 
     v.owner_runs("gift", "enoch@voicewell.test", "0.01", "the cent short")
     v.ready_in = NEVER
     await host.starts(SECOND, BIGGEST)
-    await v.passes(minutes=23)
+    await v.passes(minutes=17)
     failed = await host.follows(SECOND)
     assert isinstance(failed, StartFailed)
     assert "Credits" not in failed.why

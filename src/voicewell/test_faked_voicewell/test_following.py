@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 from voicewell.faked_voicewell.held_phone import CLOCK_HIGH, HIGH
+from voicewell.session.messages import plain, sure
 from voicewell.test_faked_voicewell.conversing import (
     LAST,
     NEXT,
@@ -45,7 +46,7 @@ def test_new_words_glide_into_view_and_never_jump(followed: Followed) -> None:
         "it loses them": says(NEXT, more=0),
         "a long Bubble after that": says(21, more=3),
     }
-    corrected = replace(says(21, more=3), caption=says(21, more=3).caption.replace("little", "lot"))
+    corrected = replace(says(21, more=3), caption=sure(plain(says(21, more=3).caption).replace("little", "lot")))
 
     async def talk(conversation: Conversation) -> dict[str, Watched]:
         watched = await conversation.watched_in_turn({**said, "one word of it is corrected": corrected})

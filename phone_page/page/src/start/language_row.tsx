@@ -1,16 +1,15 @@
 import type { Happening } from "../core/happening";
-import type { PageHeld } from "../core/held";
-import { languagesShown } from "../core/languages";
+import type { LanguageShown } from "../core/languages";
 import { LanguageIcon } from "../parts/icons";
 import { LanguageChoices } from "../parts/parts";
 import { type TappableRow, UnderWords } from "../parts/rows";
 
 export function languageRow({
-  page,
+  languages,
   speaks,
   tapped,
 }: {
-  readonly page: PageHeld;
+  readonly languages: readonly LanguageShown[];
   readonly speaks: string;
   readonly tapped: Happening;
 }): TappableRow<"languages"> {
@@ -22,7 +21,7 @@ export function languageRow({
     end: speaks,
     opens: (
       <UnderWords>
-        <LanguageChoices languages={languagesShown(page)} />
+        <LanguageChoices languages={languages} />
       </UnderWords>
     ),
     tapped,
