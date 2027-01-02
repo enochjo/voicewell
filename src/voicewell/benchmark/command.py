@@ -132,9 +132,9 @@ async def _read(files: Sequence[Path], outside: Outside) -> None:
 
 
 def _on_the_gpu() -> Listener:
-    from voicewell.session.listener.adapter import GpuListener
+    from voicewell.session.listener.adapter import load_listener
 
-    return GpuListener(SpeechModels(), "half", SystemClock())
+    return load_listener(SpeechModels(), "half", SystemClock())
 
 
 def _haiku_writer() -> Writer:

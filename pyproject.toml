@@ -149,7 +149,6 @@ interfaces = [
     "voicewell.session.ids",
     "voicewell.session.messages",
     "voicewell.session.listener.apple",
-    "voicewell.session.listener.gpu",
     "voicewell.session.listener.nvidia",
     "voicewell.**.adapter",
     "voicewell.**.fake",

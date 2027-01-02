@@ -21,8 +21,6 @@ from voicewell.session.listener.model_files import model_folder
 _MODEL = "nvidia/Nemotron-3-Diarization"
 _MODEL_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
 _MODE = "very_low_latency"
-AS_MADE = Nemotron3DiarizationStreamingConfig()
-LESS_OF_THE_LAST_MOMENTS = Nemotron3DiarizationStreamingConfig(fifo_length=40, speaker_cache_update_period=40)
 _LOG_GUARD = 2**-24
 
 

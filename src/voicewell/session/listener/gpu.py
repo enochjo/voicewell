@@ -15,7 +15,7 @@ from transformers.models.nemotron3_diarization.configuration_nemotron3_diarizati
 )
 
 from voicewell.session.listener import ModelsDontFit
-from voicewell.session.listener.diarizer import AS_MADE, LESS_OF_THE_LAST_MOMENTS, DiarizerNetwork
+from voicewell.session.listener.diarizer import DiarizerNetwork
 from voicewell.session.listener.speech_models import Encoder, Llm
 from voicewell.shared.machines import NEEDS, GpuMaker, gpu_made_by, this_machine
 from voicewell.shared.speech_models import Precision
@@ -23,38 +23,8 @@ from voicewell.shared.voiceprints import VoiceprintModel
 
 _SAID_WITHOUT_A_TYPE = ("out of memory", "malloc", "Insufficient Memory")
 _CORES_LEAVING_SOME_FOR_OTHERS = 2
+_LESS_OF_THE_LAST_MOMENTS = Nemotron3DiarizationStreamingConfig(fifo_length=40, speaker_cache_update_period=40)
 _CGROUPS = Path("/sys/fs/cgroup")
-
-
-class Turns:
-    def __init__(self, threads: Executor | None) -> None:
-        self._threads = threads
-        self.unfinished = _Unfinished()
-
-    async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
-        return await asyncio.get_running_loop().run_in_executor(self._threads, torch.inference_mode()(work), on)
-
-    async def lets_others_finish(self) -> None:
-        while self._threads is not None and not self.unfinished.none.is_set():
-            await self.unfinished.none.wait()
-
-
-class _Unfinished:
-    def __init__(self) -> None:
-        self.none = asyncio.Event()
-        self.none.set()
-        self._count = 0
-
-    @contextmanager
-    def one_more(self) -> Generator[None]:
-        self._count += 1
-        self.none.clear()
-        try:
-            yield
-        finally:
-            self._count -= 1
-            if not self._count:
-                self.none.set()
 
 
 @dataclass(frozen=True)
@@ -66,7 +36,14 @@ class Gpu:
     remembering: Nemotron3DiarizationStreamingConfig
     voiceprint: Callable[[str], Callable[[torch.Tensor], torch.Tensor]]
     cores: int
-    turns: Turns
+    threads: Executor | None
+
+    @property
+    def does_one_thing_at_a_time(self) -> bool:
+        return self.threads is not None
+
+    async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
+        return await asyncio.get_running_loop().run_in_executor(self.threads, torch.inference_mode()(work), on)
 
 
 def gpu_here(precision: Precision) -> Gpu:
@@ -83,10 +60,10 @@ def gpu_here(precision: Precision) -> Gpu:
                 encoder=partial(NvidiaEncoder, precision=precision, device=card),
                 llm=partial(NvidiaLlm, precision=precision, device=card),
                 diarizer=partial(NvidiaDiarizer, device=card),
-                remembering=AS_MADE,
+                remembering=Nemotron3DiarizationStreamingConfig(),
                 voiceprint=partial(VoiceprintModel, device=card),
                 cores=_cores_offered(),
-                turns=Turns(None),
+                threads=None,
             )
         case "Apple":
             from voicewell.session.listener.apple import AppleDiarizer, AppleEncoder, AppleLlm, AppleVoiceprint
@@ -96,10 +73,10 @@ def gpu_here(precision: Precision) -> Gpu:
                 encoder=partial(AppleEncoder, precision=precision),
                 llm=partial(AppleLlm, precision=precision),
                 diarizer=AppleDiarizer,
-                remembering=LESS_OF_THE_LAST_MOMENTS,
+                remembering=_LESS_OF_THE_LAST_MOMENTS,
                 voiceprint=AppleVoiceprint,
                 cores=_CORES_LEAVING_SOME_FOR_OTHERS,
-                turns=Turns(ThreadPoolExecutor(max_workers=1)),
+                threads=ThreadPoolExecutor(max_workers=1),
             )
         case None:
             sys.exit(f"{NEEDS}.")

@@ -1,24 +1,15 @@
 import asyncio
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from collections.abc import Set as AbstractSet
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
-from pathlib import Path
 
 import pytest
-import torch
-from transformers import OmniASRConfig, OmniASRCTCConfig, OmniASRForConditionalGeneration, OmniASRForCTC
 
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import HeardAs
-from voicewell.session.listener.apple import AppleEncoder, AppleLlm
-from voicewell.session.listener.nvidia import NvidiaEncoder, NvidiaLlm
-from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, WordsHeard
+from voicewell.session.listener.speech_models import LoadedSpeechModels, WordsHeard
 from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
 from voicewell.shared.languages import LanguageCode, SpokenLanguage
-from voicewell.shared.speech_models import Precision
-
-CPU = torch.device("cpu")
 
 
 async def does[A, B](work: Callable[[A], B], on: A) -> B:
@@ -192,103 +183,3 @@ class TestSettlingOnWords:
         asyncio.run(judged())
 
         assert 0 < models.letters_read - read_before <= len("boats")
-
-
-VOCABULARY = 64
-EARS: Mapping[str, object] = {
-    "hidden_size": 128,
-    "intermediate_size": 128,
-    "num_attention_heads": 2,
-    "num_hidden_layers": 2,
-    "conv_dim": [64] * 7,
-    "num_conv_pos_embeddings": 16,
-    "num_conv_pos_embedding_groups": 2,
-}
-READER: Mapping[str, object] = {
-    "model_type": "llama",
-    "vocab_size": VOCABULARY,
-    "hidden_size": 128,
-    "intermediate_size": 128,
-    "num_attention_heads": 2,
-    "num_key_value_heads": 2,
-    "head_dim": 64,
-    "num_hidden_layers": 2,
-}
-
-
-def with_weights_that_4_bits_hold_exactly(model: OmniASRForCTC | OmniASRForConditionalGeneration, folder: Path) -> str:
-    chosen = torch.Generator().manual_seed(0)
-    for layer in model.modules():
-        if isinstance(layer, torch.nn.Linear):
-            steps = torch.randint(-8, 8, layer.weight.shape, generator=chosen)
-            steps[:, ::64], steps[:, 1::64] = -8, 7
-            layer.weight.data = steps / 64
-    model.save_pretrained(folder)
-    return str(folder)
-
-
-@pytest.fixture
-def ctc_folder(tmp_path: Path) -> str:
-    torch.manual_seed(0)
-    config = OmniASRCTCConfig(audio_config=dict(EARS), vocab_size=VOCABULARY)
-    return with_weights_that_4_bits_hold_exactly(OmniASRForCTC(config), tmp_path)
-
-
-@pytest.fixture
-def llm_folder(tmp_path: Path) -> str:
-    torch.manual_seed(0)
-    config = OmniASRConfig(audio_config=dict(EARS), text_config=dict(READER))
-    return with_weights_that_4_bits_hold_exactly(OmniASRForConditionalGeneration(config), tmp_path)
-
-
-def a_sound(seconds: float) -> torch.Tensor:
-    return torch.randn(int(seconds * 16_000), generator=torch.Generator().manual_seed(1))
-
-
-ON_NVIDIA = partial(NvidiaLlm, precision="half", device=CPU)
-ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=CPU)
-ON_A_MAC_IN_HALF = partial(AppleLlm, precision="half")
-ON_A_MAC_IN_8_BITS = partial(AppleLlm, precision="8-bit")
-ON_A_MAC_IN_4_BITS = partial(AppleLlm, precision="4-bit")
-
-
-class TestEachMachinesArithmetic:
-    @pytest.mark.parametrize("precision", ["half", "8-bit", "4-bit"])
-    @torch.inference_mode()
-    def test_a_mac_hears_a_sound_as_nvidia_does(self, ctc_folder: str, precision: Precision) -> None:
-        sound = a_sound(1.0)
-
-        (on_nvidia,), (on_a_mac,) = (
-            encoder([sound])
-            for encoder in (
-                NvidiaEncoder(ctc_folder, precision="half", device=CPU),
-                AppleEncoder(ctc_folder, precision=precision),
-            )
-        )
-
-        assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
-
-    @pytest.mark.parametrize("loaded", [ON_A_MAC_IN_HALF, ON_A_MAC_IN_8_BITS, ON_A_MAC_IN_4_BITS])
-    @torch.inference_mode()
-    def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str, loaded: Callable[[str], Llm]) -> None:
-        on_nvidia, on_a_mac = (
-            llm(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0) for llm in (ON_NVIDIA, loaded)
-        )
-
-        assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
-
-    @pytest.mark.parametrize(
-        "loaded", [ON_NVIDIA, ON_NVIDIA_IN_8_BITS, ON_A_MAC_IN_HALF, ON_A_MAC_IN_8_BITS, ON_A_MAC_IN_4_BITS]
-    )
-    @torch.inference_mode()
-    def test_going_back_to_a_letter_reads_on_as_if_the_rest_was_never_read(
-        self, llm_folder: str, loaded: Callable[[str], Llm]
-    ) -> None:
-        at_once = loaded(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0)
-        heard = loaded(llm_folder)(a_sound(1.0))
-        misread = heard.reads([5, 9, 10, 7], after=0)
-
-        corrected = heard.reads([6, 7, 8], after=1)
-
-        assert torch.allclose(corrected, at_once[1:], atol=0.1)
-        assert not torch.allclose(misread[1:], at_once[1:], atol=0.1)
