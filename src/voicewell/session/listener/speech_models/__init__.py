@@ -12,10 +12,10 @@ from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedToke
 
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import HOPELESSLY_WORSE, MAY_END_A_WORD, RATE, HeardAs, as_heard, spelled_as
-from voicewell.session.listener.model_files import model_folder
+from voicewell.session.listener.model_files import speech_model_folder
 from voicewell.session.messages import Part
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
-from voicewell.shared.speech_models import Download, Downloads
+from voicewell.shared.speech_models import Downloads
 
 __all__ = [
     "Does",
@@ -64,11 +64,13 @@ def load_speech_models(
     llm: Callable[[str], Llm],
     at_once: int,
 ) -> "LoadedSpeechModels":
-    ctc_folder, llm_folder = _folder(files.ctc), _folder(files.llm)
+    ctc_folder = speech_model_folder(files.ctc)
+    hears = encoder(ctc_folder)
+    llm_folder = speech_model_folder(files.llm)
     letters = _letters_in(
         llm_folder, blank=AutoConfig.from_pretrained(ctc_folder, local_files_only=True).blank_token_id
     )
-    return LoadedSpeechModels(encoder(ctc_folder), llm(llm_folder), letters, does=does, at_once=at_once)
+    return LoadedSpeechModels(hears, llm(llm_folder), letters, does=does, at_once=at_once)
 
 
 class Letters:
@@ -337,10 +339,6 @@ class _WordsProcessor(Protocol):
     def apply_transcription_request(
         self, sound: npt.NDArray[np.float32], *, language: SpokenLanguage
     ) -> BatchFeature: ...
-
-
-def _folder(model: Download) -> str:
-    return model_folder(model.name, revision=model.revision)
 
 
 def _letters_in(folder: str, *, blank: int) -> Letters:
