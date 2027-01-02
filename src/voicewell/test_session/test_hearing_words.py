@@ -25,19 +25,19 @@ async def does[A, B](work: Callable[[A], B], on: A) -> B:
     return await asyncio.to_thread(work, on)
 
 
-def settled(models: FakeSpeechModels) -> WordsHeard | None:
-    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does)
+def settled(models: FakeSpeechModels, *, at_once: int) -> WordsHeard | None:
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does, at_once=at_once)
     return asyncio.run(loaded.settled(models.sounds))
 
 
-def words_heard(models: FakeSpeechModels) -> WordsHeard:
-    heard = settled(models)
+def words_heard(models: FakeSpeechModels, *, at_once: int = 1) -> WordsHeard:
+    heard = settled(models, at_once=at_once)
     assert heard is not None
     return heard
 
 
 async def judged(models: FakeSpeechModels, said: Sequence[tuple[SpokenLanguage, str]]) -> Sequence[HeardAs]:
-    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does)
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does, at_once=1)
     heard = await loaded.settled(models.sounds)
     assert heard is not None
     return await heard.judged(said)
@@ -89,7 +89,7 @@ class TestSettlingOnWords:
     def test_nothing_is_made_up_where_the_first_model_hears_nothing(self) -> None:
         models = FakeSpeechModels(Drafted(""), llm_hears={"eng_Latn": "thank you"})
 
-        assert settled(models) is None
+        assert settled(models, at_once=1) is None
 
     def test_putting_letters_right_in_a_long_line_reads_little_of_it_again(self) -> None:
         said = "we will meet in the hall tomorrow and then we will eat before the train leaves for the coast"
@@ -153,7 +153,7 @@ class TestSettlingOnWords:
             async def in_turn[A, B](work: Callable[[A], B], on: A) -> B:
                 return await asyncio.get_running_loop().run_in_executor(one_at_a_time, work, on)
 
-            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=in_turn)
+            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=in_turn, at_once=1)
 
             async def settles() -> None:
                 await loaded.settled(models.sounds)
@@ -168,6 +168,19 @@ class TestSettlingOnWords:
         asyncio.run(both())
 
         assert done == ["live", "settled"]
+
+    def test_readings_taken_side_by_side_settle_as_they_do_one_by_one(self) -> None:
+        drafted = Drafted("i an sorri", less_sure_of={"아이 앰 쏘리요": 0.5})
+        said: Mapping[SpokenLanguage, str] = {"eng_Latn": "i am sorry", "kor_Hang": "아이 앰 쏘리"}
+
+        short, long = (
+            words_heard(FakeSpeechModels(drafted, Drafted("i am"), llm_hears=said), at_once=at_once).hearings
+            for at_once in (1, 3)
+        )
+
+        assert {"i am sorry", "아이 앰 쏘리", "i am"} <= {hearing.words for hearing in long}
+        assert [hearing.words for hearing in long] == [hearing.words for hearing in short]
+        assert [hearing.fit for hearing in long] == pytest.approx([hearing.fit for hearing in short])
 
     def test_a_suggested_reading_is_judged_by_how_well_it_fits_the_sound(self) -> None:
         heard = words_heard(FakeSpeechModels(Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"}))
@@ -268,11 +281,22 @@ class TestEachMachinesArithmetic:
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
 
+    @torch.inference_mode()
+    def test_a_sound_heard_beside_a_longer_one_is_heard_as_if_alone(self, ctc_folder: str) -> None:
+        encoder = NvidiaEncoder(ctc_folder, precision="half", device=CPU)
+        short, long = a_sound(0.7), a_sound(1.0)
+
+        beside, _ = encoder([short, long])
+
+        (alone,) = encoder([short])
+        assert beside.shape == alone.shape
+        assert torch.allclose(beside, alone, atol=0.1)
+
     @pytest.mark.parametrize("loaded", [ON_A_MAC_IN_HALF, ON_A_MAC_IN_8_BITS, ON_A_MAC_IN_4_BITS])
     @torch.inference_mode()
     def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str, loaded: Callable[[str], Llm]) -> None:
-        on_nvidia, on_a_mac = (
-            llm(llm_folder)(a_sound(1.3)).reads([5, 6, 7, 8], after=0) for llm in (ON_NVIDIA, loaded)
+        (on_nvidia,), (on_a_mac,) = (
+            llm(llm_folder)(a_sound(1.3)).reads([[5, 6, 7, 8]], after=0) for llm in (ON_NVIDIA, loaded)
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
@@ -284,11 +308,11 @@ class TestEachMachinesArithmetic:
     def test_going_back_to_a_letter_reads_on_as_if_the_rest_was_never_read(
         self, llm_folder: str, loaded: Callable[[str], Llm]
     ) -> None:
-        at_once = loaded(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0)
+        (at_once,) = loaded(llm_folder)(a_sound(1.0)).reads([[5, 6, 7, 8]], after=0)
         heard = loaded(llm_folder)(a_sound(1.0))
-        misread = heard.reads([5, 9, 10, 7], after=0)
+        (misread,) = heard.reads([[5, 9, 10, 7]], after=0)
 
-        corrected = heard.reads([6, 7, 8], after=1)
+        (corrected,) = heard.reads([[6, 7, 8]], after=1)
 
         assert torch.allclose(corrected, at_once[1:], atol=0.1)
         assert not torch.allclose(misread[1:], at_once[1:], atol=0.1)
@@ -299,10 +323,26 @@ class TestEachMachinesArithmetic:
         text, llm = [5 + place % 7 for place in range(letters)], ON_NVIDIA(llm_folder)
         in_bits, other = llm(a_sound(1.3)), llm(a_sound(2.0))
 
-        at_once = llm(a_sound(1.3)).reads(text, after=0)
-        bits = []
+        (at_once,) = llm(a_sound(1.3)).reads([text], after=0)
+        bits = list[torch.Tensor]()
         for start in range(0, letters, 100):
-            other.reads([5, 6], after=0)
-            bits.append(in_bits.reads(text[start : start + 100], after=start))
+            other.reads([[5, 6], [7]], after=0)
+            bits += in_bits.reads([text[start : start + 100]], after=start)
 
         assert torch.allclose(torch.cat(bits), at_once, atol=0.1)
+
+    @pytest.mark.parametrize("loaded", [ON_NVIDIA, ON_A_MAC_IN_HALF])
+    @torch.inference_mode()
+    def test_what_is_read_beside_something_longer_is_read_as_if_alone(
+        self, llm_folder: str, loaded: Callable[[str], Llm]
+    ) -> None:
+        (first,), (second,) = (
+            loaded(llm_folder)(a_sound(1.0)).reads([row], after=0) for row in ([5, 6, 7], [5, 9, 10, 11, 12])
+        )
+        heard = loaded(llm_folder)(a_sound(1.0))
+        heard.reads([[5, 6], [5, 9, 9, 9]], after=0)
+
+        beside = heard.reads([[6, 7], [9, 10, 11, 12]], after=1)
+
+        assert torch.allclose(beside[0], first[1:], atol=0.1)
+        assert torch.allclose(beside[1], second[1:], atol=0.1)

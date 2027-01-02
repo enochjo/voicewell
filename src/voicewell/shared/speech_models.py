@@ -1,7 +1,7 @@
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, get_args
+from typing import Literal, NamedTuple, get_args
 
 from voicewell.shared.machines import GpuMaker
 
@@ -10,6 +10,7 @@ __all__ = [
     "LLM",
     "PRECISIONS",
     "Download",
+    "Downloads",
     "ModelSize",
     "NvidiaPrecision",
     "Precision",
@@ -49,6 +50,11 @@ class Download:
     name: str
     revision: str
     gb: float
+
+
+class Downloads(NamedTuple):
+    ctc: Download
+    llm: Download
 
 
 def half_size_name(original: str) -> str:
@@ -124,8 +130,11 @@ class SpeechModels:
     ctc: ModelSize = "3B"
     llm: ModelSize = "1B"
 
+    def downloads_for(self, maker: GpuMaker) -> Downloads:
+        return Downloads(CTC[self.ctc].download_for(maker), LLM[self.llm].download_for(maker))
+
     def download_gb(self, maker: GpuMaker) -> float:
-        return CTC[self.ctc].download_for(maker).gb + LLM[self.llm].download_for(maker).gb
+        return sum(each.gb for each in self.downloads_for(maker))
 
     @property
     def memory_gb(self) -> int:

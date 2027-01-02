@@ -17,6 +17,7 @@ from voicewell.shared.speech_models import Precision
 _SAID_WITHOUT_A_TYPE = ("out of memory", "malloc", "Insufficient Memory")
 _CORES_LEAVING_SOME_FOR_OTHERS = 2
 _THREADS_THAT_ONLY_LAUNCH = 1
+_ONE_SO_THAT_LIVE_WORDS_GET_IN_BETWEEN = 1
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Gpu:
     voices_on: torch.device
     diarizer: DiarizerSettings
     cpu_threads: int
+    at_once: int
     threads: Executor | None
 
     async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
@@ -39,7 +41,7 @@ def gpu_here(precision: Precision) -> Gpu:
             if not torch.cuda.is_available():
                 sys.exit(f"{NEEDS}. PyTorch finds no NVIDIA card here, and the models never run on a CPU.")
             assert precision != "4-bit", "an NVIDIA card is offered only its own Precisions"
-            from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
+            from voicewell.session.listener.speech_models.nvidia import SIDE_BY_SIDE, NvidiaEncoder, NvidiaLlm
 
             card = torch.device("cuda")
             return Gpu(
@@ -49,6 +51,7 @@ def gpu_here(precision: Precision) -> Gpu:
                 voices_on=card,
                 diarizer=AS_MADE,
                 cpu_threads=_THREADS_THAT_ONLY_LAUNCH,
+                at_once=SIDE_BY_SIDE,
                 threads=None,
             )
         case "Apple":
@@ -61,6 +64,7 @@ def gpu_here(precision: Precision) -> Gpu:
                 voices_on=torch.device("cpu"),
                 diarizer=FOR_A_CPU,
                 cpu_threads=_CORES_LEAVING_SOME_FOR_OTHERS,
+                at_once=_ONE_SO_THAT_LIVE_WORDS_GET_IN_BETWEEN,
                 threads=ThreadPoolExecutor(max_workers=1),
             )
         case None:

@@ -23,7 +23,11 @@ class GpuListener:
         torch.set_num_threads(self._gpu.cpu_threads)
         with has_to_fit():
             self._words = load_speech_models(
-                speech_models, self._gpu.does, maker=self._gpu.maker, encoder=self._gpu.encoder, llm=self._gpu.llm
+                speech_models.downloads_for(self._gpu.maker),
+                self._gpu.does,
+                encoder=self._gpu.encoder,
+                llm=self._gpu.llm,
+                at_once=self._gpu.at_once,
             )
             self._diarizer = Diarizer(self._gpu.diarizer, self._gpu.voices_on)
             self._voiceprint = VoiceprintModel(self._gpu.voices_on)

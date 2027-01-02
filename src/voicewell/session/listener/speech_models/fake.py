@@ -67,11 +67,13 @@ class FakeSpeechModels:
 class _MadeUpMemory:
     def __init__(self, models: FakeSpeechModels) -> None:
         self._models = models
-        self._read: tuple[int, ...] = ()
+        self._read: Sequence[tuple[int, ...]] = ()
 
-    def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor:
-        self._models.letters_read += len(tokens)
-        self._read = (*self._read[:after], *tokens)
-        return torch.stack(
-            [self._models.comes_after(self._read[: until + 1]) for until in range(after, len(self._read))]
-        )
+    def reads(self, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]:
+        self._models.letters_read += sum(map(len, rows))
+        before = [read[:after] for read in self._read] if after else [()] * len(rows)
+        self._read = [(*read, *row) for read, row in zip(before, rows, strict=True)]
+        return [
+            torch.stack([self._models.comes_after(read[: until + 1]) for until in range(after, len(read))])
+            for read in self._read
+        ]
