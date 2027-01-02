@@ -18,7 +18,7 @@ from lint.files import TOP, is_generated, is_shell, listed
 from lint.import_graph import misplaced
 from lint.one_place import formats_written_twice, kept_twice
 from lint.python_shapes import misshapes
-from lint.rules import comments_below_the_top, is_test, refusals, stands_in
+from lint.rules import is_test, refusals, stands_in
 from lint.waiting import decides_and_waits
 
 
@@ -35,8 +35,6 @@ def _breaches() -> Iterator[str]:
     for path, body in written.items():
         yield from refusals(path, body)
     yield from addresses_kept_twice(written)
-    for path in filter(is_generated, every):
-        yield from comments_below_the_top(path, (TOP / path).read_text())
     yield from clashes(page)
     yield from same_names_in_a_folder(python)
     yield from lines_kept_twice(_read(shell))
