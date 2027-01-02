@@ -40,6 +40,10 @@ def fittest(hearings: Sequence[HeardAs]) -> str:
     return max(hearings, key=lambda heard: heard.fit).words
 
 
+def fit_of(words: str, hearings: Sequence[HeardAs]) -> float:
+    return next(heard.fit for heard in hearings if heard.words == words)
+
+
 class TestSettlingOnWords:
     @pytest.mark.parametrize(
         ("drafted", "said"),
@@ -83,6 +87,17 @@ class TestSettlingOnWords:
 
         assert fittest(words_heard(models).hearings) == said
         assert models.letters_read < 3 * len(said)
+
+    @pytest.mark.parametrize("drafted", ["we will meet in the hall", "we wil eet in the hal"])
+    def test_the_second_models_doubt_counts_for_every_letter_though_some_were_put_right(self, drafted: str) -> None:
+        said = "we will meet in the hall"
+
+        sure, unsure = (
+            words_heard(FakeSpeechModels(Drafted(drafted), llm_hears={"eng_Latn": said}, llm_is_sure=sureness))
+            for sureness in (20.0, 5.0)
+        )
+
+        assert fit_of(said, sure.hearings) - fit_of(said, unsure.hearings) == pytest.approx(1.13, abs=0.01)
 
     def test_live_words_dont_wait_until_a_line_is_settled(self) -> None:
         models = FakeSpeechModels(Drafted("we wil eet"), llm_hears={"eng_Latn": "we will meet"})

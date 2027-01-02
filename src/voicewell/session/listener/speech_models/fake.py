@@ -20,11 +20,12 @@ class Drafted:
 
 
 class FakeSpeechModels:
-    def __init__(self, *drafted: Drafted, llm_hears: Mapping[SpokenLanguage, str]) -> None:
+    def __init__(self, *drafted: Drafted, llm_hears: Mapping[SpokenLanguage, str], llm_is_sure: float = _SURE) -> None:
         said = "".join([*(each.words + "".join(each.less_sure_of) for each in drafted), *llm_hears.values(), " "])
         self._tokens = ["<s>", "</s>", *(f"<{language}>" for language in SPEAKABLE), *sorted(set(said))]
         self._drafted = drafted
         self._llm_hears = llm_hears
+        self._llm_is_sure = llm_is_sure
         self.letters = Letters(
             self._tokens,
             silent=[_SILENCE, _ENDS, *_ASKS.values()],
@@ -45,7 +46,7 @@ class FakeSpeechModels:
         asked, *letters = read
         language = next(language for language, token in _ASKS.items() if token == asked)
         said = [*map(self._tokens.index, self._llm_hears.get(language, "")), _ENDS]
-        return self._surest({said[min(len(letters), len(said) - 1)]: _SURE})
+        return self._surest({said[min(len(letters), len(said) - 1)]: self._llm_is_sure})
 
     def _chances(self, drafted: Drafted) -> torch.Tensor:
         frames = [self._surest({_SILENCE: _SURE})]

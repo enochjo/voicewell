@@ -234,10 +234,11 @@ class _Corrector:
     def reads_on(self, so_far: _Reading) -> "_Reading | str":
         expected, ends = so_far.expected[: so_far.ahead], self._letters.ends
         told = [*so_far.expected, ends][: so_far.ahead + 1]
-        asked = [*self._letters.asks[so_far.language], *so_far.agreed]
+        asks = self._letters.asks[so_far.language]
+        asked = [*asks, *so_far.agreed]
         chances = so_far.heard.after([*asked, *expected])[len(asked) - 1 :]
         if told[-1] == ends:
-            so_far.heard.fit(asked, letters=expected, ends=ends)
+            so_far.heard.fit(asks, letters=[*so_far.agreed, *expected], ends=ends)
         likeliest: list[int] = _without(self._letters.never_in[so_far.language], chances).argmax(dim=-1).tolist()
         differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), len(expected))
         agreed, letter = [*so_far.agreed, *expected[:differs]], likeliest[differs]
