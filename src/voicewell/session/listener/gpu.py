@@ -1,13 +1,10 @@
 import asyncio
-import math
-import os
 import sys
 from collections.abc import Callable, Generator
 from concurrent.futures import Executor, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
 
 import torch
 
@@ -19,7 +16,7 @@ from voicewell.shared.speech_models import Precision
 
 _SAID_WITHOUT_A_TYPE = ("out of memory", "malloc", "Insufficient Memory")
 _CORES_LEAVING_SOME_FOR_OTHERS = 2
-_CGROUPS = Path("/sys/fs/cgroup")
+_THREADS_THAT_ONLY_LAUNCH = 1
 
 
 @dataclass(frozen=True)
@@ -29,7 +26,7 @@ class Gpu:
     llm: Callable[[str], Llm]
     voices_on: torch.device
     diarizer: DiarizerSettings
-    cores: int
+    cpu_threads: int
     threads: Executor | None
 
     async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
@@ -51,7 +48,7 @@ def gpu_here(precision: Precision) -> Gpu:
                 llm=partial(NvidiaLlm, precision=precision, device=card),
                 voices_on=card,
                 diarizer=AS_MADE,
-                cores=_cores_offered(),
+                cpu_threads=_THREADS_THAT_ONLY_LAUNCH,
                 threads=None,
             )
         case "Apple":
@@ -63,7 +60,7 @@ def gpu_here(precision: Precision) -> Gpu:
                 llm=partial(AppleLlm, precision=precision),
                 voices_on=torch.device("cpu"),
                 diarizer=FOR_A_CPU,
-                cores=_CORES_LEAVING_SOME_FOR_OTHERS,
+                cpu_threads=_CORES_LEAVING_SOME_FOR_OTHERS,
                 threads=ThreadPoolExecutor(max_workers=1),
             )
         case None:
@@ -78,16 +75,3 @@ def has_to_fit() -> Generator[None]:
         if isinstance(failed, torch.OutOfMemoryError) or any(said in str(failed) for said in _SAID_WITHOUT_A_TYPE):
             raise ModelsDontFit from failed
         raise
-
-
-def _cores_offered() -> int:
-    limits = [len(os.sched_getaffinity(0))]
-    for v2 in _CGROUPS.glob("cpu.max"):
-        quota, period = v2.read_text().split()
-        if quota != "max":
-            limits.append(math.floor(int(quota) / int(period)))
-    for v1 in _CGROUPS.glob("*/cpu.cfs_quota_us"):
-        microseconds = int(v1.read_text())
-        if microseconds > 0:
-            limits.append(math.floor(microseconds / int((v1.parent / "cpu.cfs_period_us").read_text())))
-    return min(limits)

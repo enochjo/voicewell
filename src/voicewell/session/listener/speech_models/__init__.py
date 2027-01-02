@@ -188,7 +188,7 @@ class _Ctc:
     def fits(self, chances: torch.Tensor, said: Sequence[str]) -> list[float]:
         spelled = [torch.tensor(self._letters.spelled(words)) for words in said]
         losses = torch.nn.functional.ctc_loss(
-            _without(self._letters.never_heard, chances).log_softmax(dim=-1)[:, None].expand(-1, len(said), -1),
+            _without(self._letters.never_heard, chances=chances).log_softmax(dim=-1)[:, None].expand(-1, len(said), -1),
             torch.nn.utils.rnn.pad_sequence(spelled, batch_first=True).to(chances.device),
             torch.full((len(said),), len(chances)),
             torch.tensor([len(each) for each in spelled]),
@@ -199,7 +199,7 @@ class _Ctc:
         return fits
 
     def letter_fits(self, chances: torch.Tensor, said: Sequence[str]) -> Sequence[Sequence[float]]:
-        allowed = _without(self._letters.never_heard, chances).log_softmax(dim=-1).clamp(min=-_NO_FIT).cpu()
+        allowed = _without(self._letters.never_heard, chances=chances).log_softmax(dim=-1).clamp(min=-_NO_FIT).cpu()
         return [self._lined_up(allowed, self._letters.spelled(words)) for words in said]
 
     def _lined_up(self, chances: torch.Tensor, spelled: Sequence[int]) -> Sequence[float]:
@@ -215,8 +215,8 @@ class _Ctc:
             if letter != self._letters.blank
         ]
 
-    def _likeliest(self, chances: torch.Tensor, *, never: Sequence[int]) -> str:
-        frames = _without(never, chances).argmax(dim=-1)
+    def _likeliest(self, chances: torch.Tensor, *, never: torch.Tensor) -> str:
+        frames = _without(never, chances=chances).argmax(dim=-1)
         return self._letters.written(torch.unique_consecutive(frames).tolist())
 
 
@@ -281,7 +281,9 @@ class _Corrector:
         chances = so_far.heard.after(so_far.language, written)[len(so_far.agreed) :]
         if told[-1] == ends:
             so_far.heard.keeps_fits(so_far.language, written)
-        likeliest: list[int] = _without(self._letters.never_in[so_far.language], chances).argmax(dim=-1).tolist()
+        likeliest: list[int] = (
+            _without(self._letters.never_in[so_far.language], chances=chances).argmax(dim=-1).tolist()
+        )
         differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), len(expected))
         agreed, letter = [*so_far.agreed, *expected[:differs]], likeliest[differs]
         if letter == ends:
@@ -333,22 +335,23 @@ def _letters_in(folder: str, *, blank: int) -> Letters:
     return Letters(tokens, silent=tokenizer.all_special_ids, blank=blank, ends=ends, asks=asks)
 
 
-def _never_heard(tokens: Sequence[str], *, languages: Sequence[SpokenLanguage]) -> list[int]:
-    return [
-        place
-        for place, letter in enumerate(tokens)
-        if len(letter) == 1 and not may_be_heard(letter, languages=languages)
-    ]
+def _never_heard(tokens: Sequence[str], *, languages: Sequence[SpokenLanguage]) -> torch.Tensor:
+    return torch.tensor(
+        [
+            place
+            for place, letter in enumerate(tokens)
+            if len(letter) == 1 and not may_be_heard(letter, languages=languages)
+        ],
+        dtype=torch.long,
+    )
 
 
 def _even(sound: torch.Tensor) -> torch.Tensor:
     return (sound - sound.mean()) / (sound.var(correction=0) + _LEVEL_GUARD).sqrt()
 
 
-def _without(never: Sequence[int], chances: torch.Tensor) -> torch.Tensor:
-    allowed = chances.clone()
-    allowed[:, never] = -torch.inf
-    return allowed
+def _without(never: torch.Tensor, *, chances: torch.Tensor) -> torch.Tensor:
+    return chances.index_fill(-1, never.to(chances.device), -torch.inf)
 
 
 def _what_follows(so_far: Sequence[int], *, draft: Sequence[int]) -> Sequence[int]:

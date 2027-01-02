@@ -256,7 +256,7 @@ class TestEachMachinesArithmetic:
     @pytest.mark.parametrize("precision", ["half", "8-bit", "4-bit"])
     @torch.inference_mode()
     def test_a_mac_hears_a_sound_as_nvidia_does(self, ctc_folder: str, precision: Precision) -> None:
-        sound = a_sound(1.0)
+        sound = a_sound(1.3)
 
         (on_nvidia,), (on_a_mac,) = (
             encoder([sound])
@@ -272,7 +272,7 @@ class TestEachMachinesArithmetic:
     @torch.inference_mode()
     def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str, loaded: Callable[[str], Llm]) -> None:
         on_nvidia, on_a_mac = (
-            llm(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0) for llm in (ON_NVIDIA, loaded)
+            llm(llm_folder)(a_sound(1.3)).reads([5, 6, 7, 8], after=0) for llm in (ON_NVIDIA, loaded)
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
@@ -292,3 +292,17 @@ class TestEachMachinesArithmetic:
 
         assert torch.allclose(corrected, at_once[1:], atol=0.1)
         assert not torch.allclose(misread[1:], at_once[1:], atol=0.1)
+
+    @pytest.mark.parametrize("letters", [300, 1100])
+    @torch.inference_mode()
+    def test_a_long_text_is_read_at_once_as_it_is_bit_by_bit(self, llm_folder: str, letters: int) -> None:
+        text, llm = [5 + place % 7 for place in range(letters)], ON_NVIDIA(llm_folder)
+        in_bits, other = llm(a_sound(1.3)), llm(a_sound(2.0))
+
+        at_once = llm(a_sound(1.3)).reads(text, after=0)
+        bits = []
+        for start in range(0, letters, 100):
+            other.reads([5, 6], after=0)
+            bits.append(in_bits.reads(text[start : start + 100], after=start))
+
+        assert torch.allclose(torch.cat(bits), at_once, atol=0.1)

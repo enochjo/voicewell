@@ -1,3 +1,4 @@
+import math
 import os
 import subprocess
 from collections.abc import Callable, Generator, MutableSequence, Sequence
@@ -5,6 +6,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, fields
 from functools import partial
+from pathlib import Path
 from typing import Protocol, Self, override
 
 import torch
@@ -18,6 +20,7 @@ from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.speech_models import CTC, LLM, SpeechModels
 
 _LOOKED_AT_EVERY_MS = 100
+_CGROUPS = Path("/sys/fs/cgroup")
 
 _CLOCK = SystemClock()
 
@@ -35,7 +38,7 @@ class CudaTimed:
             speech_models, _Stepped(**{each.name: getattr(gpu, each.name) for each in fields(gpu)})
         )
         print(f"The models are loaded in {_CLOCK.machine_seconds() - began:.1f} s", flush=True)
-        self.machine = f"{torch.cuda.get_device_name()}, {gpu.cores} cores"
+        self.machine = f"{torch.cuda.get_device_name()}, {_cores_offered()} cores"
 
     @contextmanager
     def steps(self) -> Generator[Callable[[], Sequence[Step]]]:
@@ -150,3 +153,16 @@ def _kernels(profiled: profile) -> Kernels:
         microseconds += max(0.0, end - max(start, over))
         over = max(over, end)
     return Kernels(len(ran), microseconds / 1_000_000)
+
+
+def _cores_offered() -> int:
+    limits = [len(os.sched_getaffinity(0))]
+    for v2 in _CGROUPS.glob("cpu.max"):
+        quota, period = v2.read_text().split()
+        if quota != "max":
+            limits.append(math.floor(int(quota) / int(period)))
+    for v1 in _CGROUPS.glob("*/cpu.cfs_quota_us"):
+        microseconds = int(v1.read_text())
+        if microseconds > 0:
+            limits.append(math.floor(microseconds / int((v1.parent / "cpu.cfs_period_us").read_text())))
+    return min(limits)

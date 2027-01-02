@@ -20,7 +20,7 @@ _GUESSES_WHO_BY_SECONDS = 4
 class GpuListener:
     def __init__(self, speech_models: SpeechModels, gpu: Gpu) -> None:
         self._gpu = gpu
-        torch.set_num_threads(self._gpu.cores)
+        torch.set_num_threads(self._gpu.cpu_threads)
         with has_to_fit():
             self._words = load_speech_models(
                 speech_models, self._gpu.does, maker=self._gpu.maker, encoder=self._gpu.encoder, llm=self._gpu.llm
