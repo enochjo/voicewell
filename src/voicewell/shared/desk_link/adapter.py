@@ -1,11 +1,14 @@
 import logging
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+from typing import override
 
 import httpx2
 from typing_extensions import TypeForm
 
 from voicewell.shared.desk_link import (
     SESSION_PATH,
+    ChangeMark,
     EnrolledVoice,
     ForgetVoice,
     FromSession,
@@ -20,7 +23,6 @@ from voicewell.shared.desk_link import (
     VoiceId,
     VoicesAsRead,
     VoicesKept,
-    based_on,
     secret_header,
 )
 from voicewell.shared.wire import kind_of, read_any_version, written
@@ -33,29 +35,40 @@ _ANSWER_SECONDS = 10
 class _VoicesAsked(VoicesAsRead):
     def __init__(self) -> None:
         super().__init__()
-        self._unanswered: dict[VoiceId, set[KeepVoice]] = {}
+        self._unanswered: dict[VoiceId, list[VoiceChange]] = {}
 
     def read(self, kept: Sequence[KeptVoice]) -> tuple[EnrolledVoice, ...]:
         return tuple(self.reads(each.voice.id, each) for each in kept)
+
+    @override
+    def keeps(self, voice: EnrolledVoice) -> KeepVoice:
+        newest = next(reversed(self._unanswered.get(voice.id, [])), None)
+        return newest if isinstance(newest, KeepVoice) and newest.voice == voice else super().keeps(voice)
+
+    @override
+    def forgets(self, voice_id: VoiceId) -> ForgetVoice:
+        forgets, unanswered = super().forgets(voice_id), self._unanswered_marks(voice_id)
+        return replace(forgets, based_on=unanswered[-1]) if forgets.based_on is None and unanswered else forgets
 
     def answered(
         self, change: VoiceChange, answer: KeptVoice | VoiceForgotten | None
     ) -> VoiceChange | EnrolledVoice | VoiceForgotten | None:
         if answer is None:
-            if isinstance(change, KeepVoice):
-                self._unanswered.setdefault(change.voice_id, set()).add(change)
+            unanswered = self._unanswered.setdefault(change.voice_id, [])
+            if change not in unanswered:
+                unanswered.append(change)
             return None
-        if isinstance(answer, KeptVoice) and self._may_be_undone(answer, change):
-            return based_on(answer, change)
+        if isinstance(answer, KeptVoice) and self._is_an_older_change(answer, change):
+            return replace(change, based_on=answer.mark)
         self._unanswered.pop(change.voice_id, None)
         return self.reads(change.voice_id, answer)
 
-    def _may_be_undone(self, kept: KeptVoice, change: VoiceChange) -> bool:
-        is_as_asked = isinstance(change, KeepVoice) and kept.voice == change.voice
-        return any(
-            unanswered.version == kept.version or (unanswered.once_kept == kept and not is_as_asked)
-            for unanswered in self._unanswered.get(change.voice_id, ())
-        )
+    def _is_an_older_change(self, kept: KeptVoice, change: VoiceChange) -> bool:
+        is_this_change = isinstance(change, KeepVoice) and kept.mark == change.mark
+        return not is_this_change and kept.mark in self._unanswered_marks(change.voice_id)
+
+    def _unanswered_marks(self, voice_id: VoiceId) -> Sequence[ChangeMark]:
+        return [each.mark for each in self._unanswered.get(voice_id, ()) if isinstance(each, KeepVoice)]
 
 
 class FrontDeskOverTheWeb:

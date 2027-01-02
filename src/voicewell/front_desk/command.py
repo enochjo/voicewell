@@ -178,7 +178,7 @@ def _forget(desk: FrontDesk, words: _AVoice) -> str:
     if not going:
         sys.exit(f"Group {group} remembers no voice named {name}. scripts/desk voices lists every one.")
     for voice in going:
-        desk.groups.change_voice(group, ForgetVoice(voice, version=None))
+        desk.groups.change_voice(group, ForgetVoice(voice, based_on=None))
     return f"Group {group} has forgotten {name}.\n"
 
 
