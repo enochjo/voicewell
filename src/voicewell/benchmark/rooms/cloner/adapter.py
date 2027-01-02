@@ -15,8 +15,9 @@ from omnivoice import OmniVoice
 
 from voicewell.benchmark import RATE, Stopped
 from voicewell.shared.languages import LANGUAGES, SpokenLanguage
+from voicewell.shared.voiceprint_file import voiceprint_file
 from voicewell.shared.voiceprints import RATE as HEARD_RATE
-from voicewell.shared.voiceprints import VoiceprintModel, voiceprint_file
+from voicewell.shared.voiceprints import VoiceprintModel
 
 _MODEL = "k2-fsa/OmniVoice"
 _MODEL_REVISION = "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"

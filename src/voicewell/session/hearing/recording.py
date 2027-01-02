@@ -9,11 +9,10 @@ import torch
 from voicewell.session.hearing.clearness import Clearness
 from voicewell.session.hearing.lining_up import seconds_late
 from voicewell.session.hearing.sound import Sound
-from voicewell.session.hearing.talk import OVER_WITHIN_SECONDS, PhrasesInARecording, Talk
+from voicewell.session.hearing.talk import AROUND_A_PHRASE_SECONDS, OVER_WITHIN_SECONDS, PhrasesInARecording, Talk
 from voicewell.session.listener import DiarizerStep, Piece, RecordingId, RememberedWhileHeld, Streaming, Stretch
 
 PHONES_APART_SECONDS = 0.6
-_AROUND_A_PHRASE_SECONDS = 0.2
 _A_CUT_IS_AS_QUIET_WITHIN_SECONDS = 0.2
 _A_WORD_CUT_SHORT_SECONDS = 0.4
 _KEEPS_UP_WITHIN_SECONDS = 1.5
@@ -145,8 +144,8 @@ class Recording:
         return self.stretch(here) if self.sound.holds(here.since, to=here.to) else None
 
     def _around(self, said: Speech) -> Piece:
-        before = 0.0 if said.starts_at_a_cut else _AROUND_A_PHRASE_SECONDS
-        after = 0.0 if said.ends_at_a_cut else _AROUND_A_PHRASE_SECONDS
+        before = 0.0 if said.starts_at_a_cut else AROUND_A_PHRASE_SECONDS
+        after = 0.0 if said.ends_at_a_cut else AROUND_A_PHRASE_SECONDS
         return self.sound.heard(said.since - before, to=said.to + after)
 
     @property
@@ -155,7 +154,7 @@ class Recording:
 
     def forget_before(self, since: float, *, still_needed: float) -> None:
         needed = min(self.past, still_needed, self._time(self._next_frame) - _KEPT_SECONDS)
-        self.sound.forget_before(needed - _AROUND_A_PHRASE_SECONDS, loudness_before=since - PHONES_APART_SECONDS)
+        self.sound.forget_before(needed - AROUND_A_PHRASE_SECONDS, loudness_before=since - PHONES_APART_SECONDS)
 
     @property
     def _heard_until(self) -> float:

@@ -122,13 +122,15 @@ class _ModelsFailed(Exception):
 
 
 class FakeListener:
-    def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf) -> None:
+    def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf, hears_live_once: bool = False) -> None:
         torch.set_num_threads(1)
         self.streaming = Streaming(
             frame_samples=160, frames_per_step=48, first_chunk=10_280, chunk=10_640, reach_back=256
         )
         self._script = script
         self._fails_from = fails_from
+        self._hears_live_once = hears_live_once
+        self._heard_live = set[tuple[RecordingId, float, float]]()
         self._phones: dict[str, str] = {}
         self.answers = True
         self.has_time_to_hear = self.has_time_for_live = self.has_time_to_settle = _ALL_THE_TIME
@@ -159,11 +161,16 @@ class FakeListener:
 
     async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
         await self.has_time_for_live.acquire()
-        return {
+        stretches = {
+            phrase: (each.recording, each.whole.starts_at, each.whole.seconds) for phrase, each in talking.items()
+        }
+        heard = {
             phrase: HeardLive(words, self._voiceprint(stretch))
             for phrase, stretch in talking.items()
-            if (words := self._words(stretch))
+            if not (self._hears_live_once and stretches[phrase] in self._heard_live) and (words := self._words(stretch))
         }
+        self._heard_live.update(stretches.values())
+        return heard
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardInTheScript | None":
         await self.has_time_to_settle.acquire()

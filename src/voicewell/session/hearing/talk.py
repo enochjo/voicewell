@@ -5,13 +5,13 @@ from typing import Protocol
 
 import torch
 
-from voicewell.session.listener import Streaming
+from voicewell.session.listener import LONGEST_STRETCH_SECONDS, SOMEONE_TALKS, Streaming
 
-_TALKING = 0.5
 _WHO_TALKS_ALREADY_GAINS = 1.5
 SHORTEST_SECONDS = 0.15
 _PAUSE_SECONDS = 0.3
-_LONGEST_SECONDS = 7.0
+AROUND_A_PHRASE_SECONDS = 0.2
+_LONGEST_SECONDS = LONGEST_STRETCH_SECONDS - _PAUSE_SECONDS - AROUND_A_PHRASE_SECONDS
 _CUT_WITHIN_THE_LAST_SECONDS = 4.0
 _CARRIES_ON_WITHIN_SECONDS = 1.5
 
@@ -140,8 +140,8 @@ class PhrasesInARecording:
 
 
 def _talks(chances: torch.Tensor, *, already: Collection[int]) -> torch.Tensor:
-    talks = chances > _TALKING
-    somebody = (1 - (1 - chances).prod(dim=1)) > _TALKING
+    talks = chances > SOMEONE_TALKS
+    somebody = (1 - (1 - chances).prod(dim=1)) > SOMEONE_TALKS
     unsure_who = (somebody & ~talks.any(dim=1)).tolist()
     for unsure, frames in itertools.groupby(range(len(chances)), key=unsure_who.__getitem__):
         if unsure:

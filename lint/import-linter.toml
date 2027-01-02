@@ -111,14 +111,14 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["translator", "desk_link | home_shelf", "gpu_steps | machine_memory | serving | settings | speech_models | wire", "clock | languages | locks | machines | tasks | voiceprints"]
+layers = ["translator", "desk_link | home_shelf", "gpu_steps | machine_memory | serving | settings | speech_models | wire", "clock | languages | locks | machines | tasks | voiceprints", "voiceprint_file"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
 type = "layers"
 containers = ["voicewell.benchmark"]
 exhaustive = true
-layers = ["command", "playing | reading | renting | report", "rooms"]
+layers = ["command", "playing | reading | renting | report | timing", "rooms"]
 
 [[tool.importlinter.contracts]]
 name = "Only what starts a program, the fake beyond an adapter, or the writer of what is said builds one"
@@ -127,6 +127,7 @@ protected_modules = ["voicewell.**.adapter"]
 allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
+    "voicewell.benchmark.timing.adapter",
     "voicewell.faked_voicewell.served",
     "voicewell.faked_voicewell.served_at_home",
     "voicewell.front_desk.trials",

@@ -7,4 +7,5 @@ curl -fsSL --retry 5 -o /usr/local/bin/cloudflared \
 chmod +x /usr/local/bin/cloudflared
 echo "Opening the tunnel and starting the session, after $SECONDS s."
 cloudflared tunnel --no-autoupdate run &
+HF_HUB_DISABLE_PROGRESS_BARS=1 python3 -P src/voicewell/session/listener/model_files.py &
 python3 -c 'from voicewell.session.main import main; main()'

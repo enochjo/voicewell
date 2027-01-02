@@ -1,55 +1,256 @@
-from collections.abc import Sequence
+import copy
+import functools
+import threading
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 
 import torch
-from transformers import AutoModelForCTC, AutoModelForMultimodalLM, Cache, OmniASRForConditionalGeneration
+from transformers import (
+    AutoModelForCTC,
+    AutoModelForMultimodalLM,
+    Cache,
+    DynamicCache,
+    OmniASRAudioModel,
+    OmniASRForConditionalGeneration,
+    StaticCache,
+)
+from transformers.cache_utils import CacheLayerMixin, StaticLayer
 
+from voicewell.session.listener import LONGEST_STRETCH_SECONDS, RATE
+from voicewell.session.listener.nvidia.capture import Captures, Size
 from voicewell.session.listener.nvidia.eight_bits import put_in_eight_bits
 from voicewell.shared.speech_models import NvidiaPrecision
 
-__all__ = ["NUMBERS", "NvidiaEncoder", "NvidiaLlm"]
+__all__ = ["NUMBERS", "SIDE_BY_SIDE", "NvidiaEncoder", "NvidiaLlm"]
 
 NUMBERS = torch.bfloat16
+SIDE_BY_SIDE = 3
+_ROWS_CAPTURED = (1, SIDE_BY_SIDE)
+_HEARS_BY_SECONDS = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, LONGEST_STRETCH_SECONDS)
+_READS_BY_TOKENS = (16, 32, 64, 128)
+_ONE_AT_A_TIME = threading.Lock()
+
+
+@dataclass(frozen=True)
+class _Padded:
+    sounds: torch.Tensor
+    heard: torch.Tensor
+
+    def holds(self, sounds: Sequence[torch.Tensor], *, frames: Sequence[int]) -> None:
+        self.heard[:] = False
+        for row, (sound, until) in enumerate(zip(sounds, frames, strict=True)):
+            self.sounds[row, 0, : len(sound)] = sound
+            self.heard[row, :until] = True
 
 
 class NvidiaEncoder:
-    def __init__(self, folder: str, *, precision: NvidiaPrecision, device: torch.device) -> None:
-        self._model = AutoModelForCTC.from_pretrained(folder, local_files_only=True, dtype=NUMBERS)
-        _put_on(device, self._model, precision)
+    def __init__(self, folder: str, *, precision: NvidiaPrecision, device: torch.device, captures: Captures) -> None:
+        model = AutoModelForCTC.from_pretrained(folder, local_files_only=True, dtype=NUMBERS)
+        _put_on(device, model, precision)
+        self._hearing = _CapturedHearing(
+            model.model.audio_tower, then=model.ctc_head, rows=_ROWS_CAPTURED, captures=captures
+        )
 
     def __call__(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
-        padded = torch.nn.utils.rnn.pad_sequence([*sounds], batch_first=True)
-        is_sound = torch.arange(padded.shape[1])[None] < torch.tensor([len(sound) for sound in sounds])[:, None]
-        device = self._model.device
-        chances: torch.Tensor = self._model(
-            input_values=padded[:, None].to(device, NUMBERS), padding_mask=is_sound.long().to(device)
-        ).logits
-        return [*chances.float()]
+        return [chances.float() for chances in self._hearing(sounds)]
 
 
 class NvidiaLlm:
-    def __init__(self, folder: str, *, precision: NvidiaPrecision, device: torch.device) -> None:
+    def __init__(self, folder: str, *, precision: NvidiaPrecision, device: torch.device, captures: Captures) -> None:
         self._model = AutoModelForMultimodalLM.from_pretrained(folder, local_files_only=True, dtype=NUMBERS)
         _put_on(device, self._model, precision)
+        self._hearing = _CapturedHearing(
+            self._model.model.audio_tower, then=self._remembered, rows=(1,), captures=captures
+        )
+        self._reader = _Reader(self._model, captures=captures)
 
-    def __call__(self, sound: torch.Tensor) -> "_Cached":
-        spoken = self._model.get_audio_features(sound[None, None].to(self._model.device, NUMBERS)).pooler_output
-        return _Cached(self._model, self._model(inputs_embeds=spoken[None], use_cache=True, logits_to_keep=1).cache)
+    def __call__(self, sound: torch.Tensor) -> "_HeardSound":
+        (remembered,) = self._hearing([sound])
+        return _HeardSound(self._reader, remembered)
+
+    def _remembered(self, heard: torch.Tensor) -> torch.Tensor:
+        cache = DynamicCache(config=self._model.config.text_config)
+        self._model.model.language_model(
+            inputs_embeds=self._model.model.multi_modal_projector(heard), cache=cache, use_cache=True
+        )
+        return torch.stack(_kept_in(cache), dim=1)
 
 
-class _Cached:
-    def __init__(self, model: OmniASRForConditionalGeneration, cache: Cache) -> None:
+class _CapturedHearing:
+    def __init__(
+        self,
+        ears: OmniASRAudioModel,
+        *,
+        then: Callable[[torch.Tensor], torch.Tensor],
+        rows: Sequence[int],
+        captures: Captures,
+    ) -> None:
+        self._ears, self._then = ears, then
+        self._padded = self._room_for(Size(max(rows), _samples(max(_HEARS_BY_SECONDS))))
+        self._passes = captures(
+            {
+                Size(count, samples): functools.partial(
+                    self._hears,
+                    _Padded(
+                        self._padded.sounds[:count, :, :samples], self._padded.heard[:count, : _frames(ears, samples)]
+                    ),
+                )
+                for count in rows
+                for samples in map(_samples, _HEARS_BY_SECONDS)
+            }
+        )
+
+    def __call__(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
+        size = _room_enough(Size(len(sounds), max(map(len, sounds))), self._passes)
+        assert size is not None, "no Stretch is longer than what is captured, and no more are heard at once"
+        frames = [_frames(self._ears, len(sound)) for sound in sounds]
+        with _ONE_AT_A_TIME:
+            self._padded.holds(sounds, frames=frames)
+            heard = self._passes[size]()
+            return [heard[row][..., :until, :].clone() for row, until in enumerate(frames)]
+
+    def _room_for(self, size: Size) -> _Padded:
+        return _Padded(
+            torch.zeros(size.rows, 1, size.length, dtype=NUMBERS, device=self._ears.device),
+            torch.zeros(size.rows, _frames(self._ears, size.length), dtype=torch.bool, device=self._ears.device),
+        )
+
+    def _hears(self, padded: _Padded) -> torch.Tensor:
+        heard = padded.heard
+        frames = self._ears.subsampling(padded.sounds).masked_fill(~heard[..., None], 0.0)
+        frames = self._ears.encode_positions(frames)
+        for layer in self._ears.layers:
+            frames = layer(frames, attention_mask=heard[:, None, None].expand(-1, -1, frames.shape[1], -1))
+        return self._then(self._ears.layer_norm(frames))
+
+
+@dataclass(frozen=True)
+class _HeardSound:
+    reader: "_Reader"
+    sound: torch.Tensor
+
+    def reads(self, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]:
+        return self.reader.reads(self.sound, rows, after=after)
+
+
+class _Reader:
+    def __init__(self, model: OmniASRForConditionalGeneration, *, captures: Captures) -> None:
         self._model = model
-        self._cache = cache
-        self._sound = cache.get_seq_length()
+        longest_sound = _frames(model.model.audio_tower, _samples(max(_HEARS_BY_SECONDS)))
+        self._memory = _SetPlaces(model, Size(SIDE_BY_SIDE, longest_sound + max(_READS_BY_TOKENS)))
+        self._of: torch.Tensor | None = None
+        self._tokens = torch.zeros(SIDE_BY_SIDE, max(_READS_BY_TOKENS), dtype=torch.long, device=model.device)
+        self._passes = captures(
+            {
+                Size(rows, length): functools.partial(
+                    self._pass, self._tokens[:rows, :length], memory=self._memory.first(rows)
+                )
+                for rows in _ROWS_CAPTURED
+                for length in _READS_BY_TOKENS
+            }
+        )
 
-    def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor:
-        self._cache.crop(self._sound + after - self._cache.get_seq_length())
-        written = self._model(input_ids=torch.tensor([[*tokens]], device=self._model.device), cache=self._cache)
-        comes_next: torch.Tensor = written.logits[0].float()
-        return comes_next
+    def reads(self, sound: torch.Tensor, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]:
+        frames = sound.shape[-2]
+        with _ONE_AT_A_TIME:
+            of, self._of = self._of, None
+            known = after if of is sound else 0
+            new = _side_by_side([row[known:] for row in rows])
+            size = _room_enough(Size(len(rows), new.shape[1]), self._passes)
+            if size is not None and frames + known + size.length <= len(self._memory.places):
+                if of is not sound:
+                    self._memory.holds(sound)
+                self._tokens[: len(rows), : new.shape[1]] = new
+                self._memory.goes_to(frames + known)
+                comes_next = self._passes[size]()
+                self._of = sound
+                return [
+                    each[after - known : len(row) - known].clone() for row, each in zip(rows, comes_next, strict=False)
+                ]
+        comes_next = self._reads_alone(sound, tokens=_side_by_side(rows))
+        return [each[after : len(row)] for row, each in zip(rows, comes_next, strict=True)]
+
+    def _reads_alone(self, sound: torch.Tensor, *, tokens: torch.Tensor) -> torch.Tensor:
+        rows, length = tokens.shape
+        frames = sound.shape[-2]
+        memory = _SetPlaces(self._model, Size(rows, frames + length))
+        memory.holds(sound)
+        memory.goes_to(frames)
+        return self._pass(tokens.to(self._model.device), memory=memory)
+
+    def _pass(self, tokens: torch.Tensor, *, memory: "_SetPlaces") -> torch.Tensor:
+        places = memory.next_places(tokens.shape[1])
+        comes_next: torch.Tensor = self._model(
+            input_ids=tokens,
+            position_ids=places[None],
+            attention_mask=(memory.places <= places[:, None])[None, None],
+            cache=memory.cache,
+        ).logits
+        return comes_next.float()
+
+
+class _SetPlaces:
+    def __init__(self, model: OmniASRForConditionalGeneration, size: Size) -> None:
+        shape = model.model.language_model.config
+        self.places = torch.arange(size.length, device=model.device)
+        self.cache = StaticCache(config=shape, max_cache_len=size.length)
+        self.cache.early_initialization(size.rows, shape.num_key_value_heads, shape.head_dim, NUMBERS, model.device)
+
+    def first(self, rows: int) -> "_SetPlaces":
+        some = copy.copy(self)
+        some.cache = copy.copy(self.cache)
+        some.cache.layers = [_first(layer, rows) for layer in _layers(self.cache)]
+        return some
+
+    def holds(self, sound: torch.Tensor) -> None:
+        for kept, heard in zip(_kept_in(self.cache), sound, strict=True):
+            kept[..., : heard.shape[-2], :] = heard
+
+    def goes_to(self, place: int) -> None:
+        for layer in _layers(self.cache):
+            layer.cumulative_length.fill_(place)
+
+    def next_places(self, count: int) -> torch.Tensor:
+        return _layers(self.cache)[0].cumulative_length + self.places[:count]
+
+
+def _layers(cache: StaticCache) -> Sequence[StaticLayer]:
+    return [layer for layer in cache.layers if isinstance(layer, StaticLayer)]
+
+
+def _first(layer: StaticLayer, rows: int) -> StaticLayer:
+    assert layer.keys is not None, "the places were made before"
+    assert layer.values is not None, "the places were made before"
+    some = copy.copy(layer)
+    some.keys, some.values = layer.keys[:rows], layer.values[:rows]
+    return some
+
+
+def _frames(ears: OmniASRAudioModel, samples: int) -> int:
+    for width, step in zip(ears.config.conv_kernel, ears.config.conv_stride, strict=True):
+        samples = (samples - width) // step + 1
+    return samples
+
+
+def _samples(seconds: float) -> int:
+    return int(seconds * RATE)
+
+
+def _room_enough(needed: Size, captured: Iterable[Size]) -> Size | None:
+    enough = [size for size in captured if size.rows >= needed.rows and size.length >= needed.length]
+    return min(enough, key=lambda size: (size.rows, size.length), default=None)
+
+
+def _side_by_side(rows: Sequence[Sequence[int]]) -> torch.Tensor:
+    return torch.nn.utils.rnn.pad_sequence([torch.tensor(row, dtype=torch.long) for row in rows], batch_first=True)
+
+
+def _kept_in(cache: Cache) -> list[torch.Tensor]:
+    layers = [layer for layer in cache.layers if isinstance(layer, CacheLayerMixin)]
+    return [kept for layer in layers for kept in (layer.keys, layer.values) if kept is not None]
 
 
 def _put_on(device: torch.device, model: torch.nn.Module, precision: NvidiaPrecision) -> None:
     if precision == "8-bit":
         put_in_eight_bits(model)
-    model.to(device).eval()
+    model.requires_grad_(requires_grad=False).to(device).eval()

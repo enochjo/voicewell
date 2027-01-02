@@ -240,7 +240,7 @@ What decides on a session, tried by code in every short order of events and in m
 Short scripts of what the **Phone page** asks and how it is answered, each for voicewell.stream, a **Local session** or both. The real programs and the one played in the **Played orders** are all held to them, so the page is never tried against answers it can't get.
 
 **Benchmark**:
-The tool that plays recorded **Rooms** through a real session and has **Fresh readers** say what they understood.
+The tool that plays recorded **Rooms** through a real session and has **Fresh readers** say what they understood. It also times the **Speech models** as a **Room** plays.
 _Avoid_: Test suite
 
 **Room**:

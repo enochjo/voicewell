@@ -5,7 +5,6 @@ import numpy as np
 import numpy.typing as npt
 import torch
 import torchaudio.compliance.kaldi
-from huggingface_hub import hf_hub_download
 
 __all__ = [
     "ONE_PERSON",
@@ -15,14 +14,11 @@ __all__ = [
     "direction",
     "filter_banks",
     "likeness",
-    "voiceprint_file",
     "weights_in",
 ]
 
 RATE = 16_000
 ONE_PERSON = 0.5
-_MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
-_MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
 _ONLY_FOR_TRAINING = "projection.weight"
 _BANDS = 80
 _FRAME_MS = 25
@@ -42,10 +38,6 @@ def likeness(one: Sequence[float] | _Vector, other: Sequence[float] | _Vector) -
 def direction(vector: _Vector) -> _Vector:
     towards: _Vector = vector / max(float(np.linalg.norm(vector)), _NO_LENGTH)
     return towards
-
-
-def voiceprint_file() -> str:
-    return hf_hub_download(_MODEL, "avg_model", revision=_MODEL_REVISION)
 
 
 def weights_in(file: str) -> Mapping[str, torch.Tensor]:

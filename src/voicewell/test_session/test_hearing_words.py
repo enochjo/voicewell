@@ -1,9 +1,10 @@
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+import torch
 
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import HeardAs
@@ -16,19 +17,19 @@ async def does[A, B](work: Callable[[A], B], on: A) -> B:
     return await asyncio.to_thread(work, on)
 
 
-def settled(models: FakeSpeechModels) -> WordsHeard | None:
-    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does)
+def settled(models: FakeSpeechModels, *, at_once: int) -> WordsHeard | None:
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does, at_once=at_once)
     return asyncio.run(loaded.settled(models.sounds))
 
 
-def words_heard(models: FakeSpeechModels) -> WordsHeard:
-    heard = settled(models)
+def words_heard(models: FakeSpeechModels, *, at_once: int = 1) -> WordsHeard:
+    heard = settled(models, at_once=at_once)
     assert heard is not None
     return heard
 
 
 async def judged(models: FakeSpeechModels, said: Sequence[tuple[SpokenLanguage, str]]) -> Sequence[HeardAs]:
-    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does)
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does, at_once=1)
     heard = await loaded.settled(models.sounds)
     assert heard is not None
     return await heard.judged(said)
@@ -80,7 +81,7 @@ class TestSettlingOnWords:
     def test_nothing_is_made_up_where_the_first_model_hears_nothing(self) -> None:
         models = FakeSpeechModels(Drafted(""), llm_hears={"eng_Latn": "thank you"})
 
-        assert settled(models) is None
+        assert settled(models, at_once=1) is None
 
     def test_putting_letters_right_in_a_long_line_reads_little_of_it_again(self) -> None:
         said = "we will meet in the hall tomorrow and then we will eat before the train leaves for the coast"
@@ -144,14 +145,14 @@ class TestSettlingOnWords:
             async def in_turn[A, B](work: Callable[[A], B], on: A) -> B:
                 return await asyncio.get_running_loop().run_in_executor(one_at_a_time, work, on)
 
-            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=in_turn)
+            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=in_turn, at_once=1)
 
             async def settles() -> None:
                 await loaded.settled(models.sounds)
                 done.append("settled")
 
             async def shows_live() -> None:
-                await in_turn(loaded.live, {PhraseId(1): models.sounds[0]})
+                await loaded.live({PhraseId(1): models.sounds[0]})
                 done.append("live")
 
             await asyncio.gather(settles(), shows_live())
@@ -159,6 +160,19 @@ class TestSettlingOnWords:
         asyncio.run(both())
 
         assert done == ["live", "settled"]
+
+    def test_readings_taken_side_by_side_settle_as_they_do_one_by_one(self) -> None:
+        drafted = Drafted("i an sorri", less_sure_of={"아이 앰 쏘리요": 0.5})
+        said: Mapping[SpokenLanguage, str] = {"eng_Latn": "i am sorry", "kor_Hang": "아이 앰 쏘리"}
+
+        one_by_one, side_by_side = (
+            words_heard(FakeSpeechModels(drafted, Drafted("i am"), llm_hears=said), at_once=at_once).hearings
+            for at_once in (1, 3)
+        )
+
+        assert {"i am sorry", "아이 앰 쏘리", "i am"} <= {hearing.words for hearing in side_by_side}
+        assert [hearing.words for hearing in side_by_side] == [hearing.words for hearing in one_by_one]
+        assert [hearing.fit for hearing in side_by_side] == pytest.approx([hearing.fit for hearing in one_by_one])
 
     def test_a_suggested_reading_is_judged_by_how_well_it_fits_the_sound(self) -> None:
         heard = words_heard(FakeSpeechModels(Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"}))
@@ -170,6 +184,23 @@ class TestSettlingOnWords:
 
         assert meet.words == "We will meet."
         assert meet.fit > eat.fit + 10
+
+    def test_a_reading_that_fails_halfway_leaves_the_next_one_judged_as_ever(self) -> None:
+        said, misread, reread = "we will eat at the coast", "we will meet at the coast", "we will eat at the boats"
+        models = FakeSpeechModels(Drafted(said), llm_hears={"eng_Latn": said})
+        undisturbed = asyncio.run(judged(models, [("eng_Latn", reread)]))
+
+        async def judged_after_a_failure() -> Sequence[HeardAs]:
+            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does, at_once=1)
+            heard = await loaded.settled(models.sounds)
+            assert heard is not None
+            models.fails_once_read = True
+            with pytest.raises(torch.OutOfMemoryError):
+                await heard.judged([("eng_Latn", misread)])
+            models.fails_once_read = False
+            return await heard.judged([("eng_Latn", reread)])
+
+        assert asyncio.run(judged_after_a_failure()) == undisturbed
 
     def test_judging_a_reading_that_only_ends_differently_reads_only_its_end(self) -> None:
         said = "we will eat before the train leaves for the coast"

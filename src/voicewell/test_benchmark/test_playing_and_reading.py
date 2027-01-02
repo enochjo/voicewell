@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import io
+import json
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
@@ -11,6 +12,7 @@ import pytest
 
 from voicewell.benchmark import RATE, Caption, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, bench_command
+from voicewell.benchmark.timing.fake import FakeTimedGpu
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.adapter import SystemClock
@@ -192,8 +194,38 @@ class TestPlaying:
         ]
 
 
-def a_listener(script: Sequence[Said]) -> FakeListener:
-    return FakeListener([replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script])
+class TestTiming:
+    def test_each_ask_of_the_models_is_timed_and_asked_again_alone(self, tmp_path: Path) -> None:
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0, ())])
+
+        said = bench(["time", str(room)], a_listener(GREETINGS), a_haiku(reader={}, judge={}))
+
+        asks = json.loads(room.with_suffix(".timed").read_text())["asks"]
+        kinds = [ask["asked"] for ask in asks]
+        assert kinds.count("settled") == len(GREETINGS)
+        assert {*kinds} == {"who_talks", "live", "settled", "judged"}
+        assert {len(ask["replayed_seconds"]) for ask in asks} == {5}
+        assert {ask["replays_that_differ"] for ask in asks} == {0}
+        assert [step["does"] for ask in asks for step in ask["steps"]] == ["hears"] * len(asks)
+        waits = json.loads(room.with_suffix(".timed").read_text())["waits"]
+        assert len(waits) == len(GREETINGS)
+        assert 0.0 not in waits
+        assert "50%" in said
+        assert "1.50 cores" in said
+
+    def test_replays_that_hear_other_words_are_counted(self, tmp_path: Path) -> None:
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0, ())])
+
+        bench(["time", str(room)], a_listener(GREETINGS, hears_live_once=True), a_haiku(reader={}, judge={}))
+
+        asks = json.loads(room.with_suffix(".timed").read_text())["asks"]
+        assert any(ask["replays_that_differ"] == len(ask["replayed_seconds"]) for ask in asks if ask["asked"] == "live")
+        assert {ask["replays_that_differ"] for ask in asks if ask["asked"] == "settled"} == {0}
+
+
+def a_listener(script: Sequence[Said], *, hears_live_once: bool = False) -> FakeListener:
+    joined = [replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script]
+    return FakeListener(joined, hears_live_once=hears_live_once)
 
 
 def a_haiku(*, reader: Mapping[str, Items], judge: Mapping[str, Items]) -> FakeTranslator:
@@ -236,6 +268,7 @@ def runs_bench(arguments: Sequence[str], listener: FakeListener, haiku: FakeTran
 
     outside = Outside(
         lambda: listener,
+        lambda: FakeTimedGpu(listener),
         lambda: FakeWriter(clock, 0.1),
         lambda: haiku,
         never_asked,

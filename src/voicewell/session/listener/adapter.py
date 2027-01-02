@@ -8,25 +8,26 @@ import torch
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import RATE, DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
-from voicewell.session.listener.gpu import gpu_here, has_to_fit
+from voicewell.session.listener.gpu import Gpu, has_to_fit
 from voicewell.session.listener.speech_models import Does, LoadedSpeechModels, WordsHeard, load_speech_models
 from voicewell.shared.clock import Clock
 from voicewell.shared.gpu_steps import say_loaded
 from voicewell.shared.languages import SpokenLanguage
-from voicewell.shared.speech_models import Precision, SpeechModels
-from voicewell.shared.voiceprints import voiceprint_file
+from voicewell.shared.speech_models import SpeechModels
+from voicewell.shared.voiceprint_file import voiceprint_file
 
 _LOUDEST = 0.5
 _GUESSES_WHO_BY_SECONDS = 4
 
 
-def load_listener(speech_models: SpeechModels, precision: Precision, clock: Clock) -> "GpuListener":
-    gpu = gpu_here(precision)
-    torch.set_num_threads(gpu.cores)
+def load_listener(speech_models: SpeechModels, gpu: Gpu, clock: Clock) -> "GpuListener":
+    torch.set_num_threads(gpu.cpu_threads)
     with has_to_fit():
-        words = load_speech_models(speech_models, gpu.does, maker=gpu.maker, encoder=gpu.encoder, llm=gpu.llm)
         diarizer = Diarizer(gpu.diarizer, remembering=gpu.remembering)
         voiceprint = gpu.voiceprint(voiceprint_file())
+        words = load_speech_models(
+            speech_models.downloads_for(gpu.maker), gpu.does, encoder=gpu.encoder, llm=gpu.llm, at_once=gpu.at_once
+        )
     say_loaded(clock.now())
     models = LoadedModels(words, diarizer, diarizer.streaming, voiceprint)
     return GpuListener(models, gpu.does, does_one_thing_at_a_time=gpu.does_one_thing_at_a_time)
@@ -63,7 +64,7 @@ class GpuListener:
                 words,
                 await self._does(self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]),
             )
-            for phrase, words in (await self._does(self._models.words.live, sounds)).items()
+            for phrase, words in (await self._models.words.live(sounds)).items()
             if words
         }
 

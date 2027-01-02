@@ -84,8 +84,8 @@ class AppleLlm:
         mx.eval([[each.keys, each.values] for each in kept])
         return _Remembered(self, kept)
 
-    def reads(self, tokens: Sequence[int], before: "Sequence[_Kept]") -> "_Read":
-        passed = self._through(self._letters[mx.array([*tokens])][None], before)
+    def reads(self, rows: Sequence[Sequence[int]], before: "Sequence[_Kept]") -> "_Read":
+        passed = self._through(self._letters[mx.array([[*row] for row in rows])], before)
         states = mx.fast.rms_norm(passed.states, self._norm, self._shape.rms_norm_eps)
         return _Read(self._head(states), passed.kept)
 
@@ -99,15 +99,19 @@ class AppleLlm:
 
 
 class _Remembered:
-    def __init__(self, llm: AppleLlm, kept: "Sequence[_Kept]") -> None:
+    def __init__(self, llm: AppleLlm, sound: "Sequence[_Kept]") -> None:
         self._llm = llm
-        self._kept = kept
-        self._sound = kept[0].places
+        self._sound = sound
+        self._kept = sound
 
-    def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor:
-        read = self._llm.reads(tokens, [each.first(self._sound + after) for each in self._kept])
+    def reads(self, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]:
+        before = self._kept if after else [each.for_rows(len(rows)) for each in self._sound]
+        longest = max(map(len, rows))
+        padded = [[*row[after:], *[0] * (longest - len(row))] for row in rows]
+        read = self._llm.reads(padded, [each.first(self._sound[0].places + after) for each in before])
+        comes_next = [as_torch(each[: len(row) - after]) for row, each in zip(rows, read.comes_next, strict=True)]
         self._kept = read.kept
-        return as_torch(read.comes_next[0])
+        return comes_next
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,9 @@ class _Kept:
 
     def then(self, more: "_Kept") -> "_Kept":
         return _Kept(mx.concatenate([self.keys, more.keys], axis=2), mx.concatenate([self.values, more.values], axis=2))
+
+    def for_rows(self, rows: int) -> "_Kept":
+        return _Kept(*(mx.broadcast_to(each, (rows, *each.shape[1:])) for each in (self.keys, self.values)))
 
     def first(self, places: int) -> "_Kept":
         return _Kept(self.keys[:, :, :places], self.values[:, :, :places])

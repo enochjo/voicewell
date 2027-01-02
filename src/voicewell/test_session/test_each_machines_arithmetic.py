@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
@@ -13,9 +13,10 @@ from transformers import (
     OmniASRForCTC,
 )
 
+from voicewell.session.listener import LONGEST_STRETCH_SECONDS
 from voicewell.session.listener.apple import AppleDiarizer, AppleEncoder, AppleLlm, AppleVoiceprint
-from voicewell.session.listener.nvidia import NvidiaDiarizer, NvidiaEncoder, NvidiaLlm
-from voicewell.session.listener.speech_models import Llm
+from voicewell.session.listener.nvidia import NvidiaDiarizer, NvidiaEncoder, NvidiaLlm, Pass, Size
+from voicewell.session.listener.speech_models import Llm, Memory
 from voicewell.shared.speech_models import Precision
 from voicewell.shared.voiceprints import VoiceprintModel
 
@@ -71,8 +72,21 @@ def a_sound(seconds: float) -> torch.Tensor:
     return torch.randn(int(seconds * 16_000), generator=torch.Generator().manual_seed(1))
 
 
-ON_NVIDIA = partial(NvidiaLlm, precision="half", device=CPU)
-ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=CPU)
+def read_in_bits(heard: Memory, bits: Sequence[int], *, between: Callable[[], object] = lambda: None) -> torch.Tensor:
+    text, so_far, read = [5 + place % 7 for place in range(sum(bits))], 0, list[torch.Tensor]()
+    for letters in bits:
+        between()
+        read += heard.reads([text[: so_far + letters]], after=so_far)
+        so_far += letters
+    return torch.cat(read)
+
+
+def uncaptured(passes: Mapping[Size, Pass]) -> Mapping[Size, Pass]:
+    return passes
+
+
+ON_NVIDIA = partial(NvidiaLlm, precision="half", device=CPU, captures=uncaptured)
+ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=CPU, captures=uncaptured)
 ON_A_MAC_IN_HALF = partial(AppleLlm, precision="half")
 ON_A_MAC_IN_8_BITS = partial(AppleLlm, precision="8-bit")
 ON_A_MAC_IN_4_BITS = partial(AppleLlm, precision="4-bit")
@@ -82,23 +96,36 @@ class TestEachMachinesArithmetic:
     @pytest.mark.parametrize("precision", ["half", "8-bit", "4-bit"])
     @torch.inference_mode()
     def test_a_mac_hears_a_sound_as_nvidia_does(self, ctc_folder: str, precision: Precision) -> None:
-        sound = a_sound(1.0)
+        sound = a_sound(1.3)
 
         (on_nvidia,), (on_a_mac,) = (
             encoder([sound])
             for encoder in (
-                NvidiaEncoder(ctc_folder, precision="half", device=CPU),
+                NvidiaEncoder(ctc_folder, precision="half", device=CPU, captures=uncaptured),
                 AppleEncoder(ctc_folder, precision=precision),
             )
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
 
+    @pytest.mark.parametrize("seconds", [(0.7, 1.3), (0.7, LONGEST_STRETCH_SECONDS, 1.3)])
+    @torch.inference_mode()
+    def test_sounds_heard_together_are_heard_as_a_mac_hears_them_one_by_one(
+        self, ctc_folder: str, seconds: Sequence[float]
+    ) -> None:
+        sounds = [*map(a_sound, seconds)]
+
+        together = NvidiaEncoder(ctc_folder, precision="half", device=CPU, captures=uncaptured)(sounds)
+
+        one_by_one = AppleEncoder(ctc_folder, precision="half")(sounds)
+        assert [heard.shape for heard in together] == [heard.shape for heard in one_by_one]
+        assert all(torch.allclose(*heard, atol=0.1) for heard in zip(together, one_by_one, strict=True))
+
     @pytest.mark.parametrize("loaded", [ON_A_MAC_IN_HALF, ON_A_MAC_IN_8_BITS, ON_A_MAC_IN_4_BITS])
     @torch.inference_mode()
     def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str, loaded: Callable[[str], Llm]) -> None:
-        on_nvidia, on_a_mac = (
-            llm(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0) for llm in (ON_NVIDIA, loaded)
+        (on_nvidia,), (on_a_mac,) = (
+            llm(llm_folder)(a_sound(1.3)).reads([[5, 6, 7, 8]], after=0) for llm in (ON_NVIDIA, loaded)
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
@@ -110,14 +137,49 @@ class TestEachMachinesArithmetic:
     def test_going_back_to_a_letter_reads_on_as_if_the_rest_was_never_read(
         self, llm_folder: str, loaded: Callable[[str], Llm]
     ) -> None:
-        at_once = loaded(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8], after=0)
+        (at_once,) = loaded(llm_folder)(a_sound(1.0)).reads([[5, 6, 7, 8]], after=0)
         heard = loaded(llm_folder)(a_sound(1.0))
-        misread = heard.reads([5, 9, 10, 7], after=0)
+        (misread,) = heard.reads([[5, 9, 10, 7]], after=0)
 
-        corrected = heard.reads([6, 7, 8], after=1)
+        (corrected,) = heard.reads([[5, 6, 7, 8]], after=1)
 
         assert torch.allclose(corrected, at_once[1:], atol=0.1)
         assert not torch.allclose(misread[1:], at_once[1:], atol=0.1)
+
+    @pytest.mark.parametrize("bits", [(40, 40), (100,) * 11])
+    @torch.inference_mode()
+    def test_a_text_read_in_turns_with_another_sounds_is_read_as_if_at_once(
+        self, llm_folder: str, bits: Sequence[int]
+    ) -> None:
+        llm = ON_NVIDIA(llm_folder)
+        other = llm(a_sound(2.0))
+
+        in_turns = read_in_bits(llm(a_sound(1.3)), bits, between=lambda: other.reads([[5, 6], [7]], after=0))
+
+        at_once = read_in_bits(ON_NVIDIA(llm_folder)(a_sound(1.3)), [sum(bits)])
+        assert torch.allclose(in_turns, at_once, atol=0.1)
+
+    @torch.inference_mode()
+    def test_a_text_goes_on_after_a_bit_too_long_to_be_captured(self, llm_folder: str) -> None:
+        in_bits, at_once = (read_in_bits(ON_NVIDIA(llm_folder)(a_sound(1.3)), bits) for bits in ([40, 160, 40], [240]))
+
+        assert torch.allclose(in_bits, at_once, atol=0.1)
+
+    @pytest.mark.parametrize("loaded", [ON_NVIDIA, ON_A_MAC_IN_HALF])
+    @torch.inference_mode()
+    def test_what_is_read_beside_something_longer_is_read_as_if_alone(
+        self, llm_folder: str, loaded: Callable[[str], Llm]
+    ) -> None:
+        (first,), (second,) = (
+            loaded(llm_folder)(a_sound(1.0)).reads([row], after=0) for row in ([5, 6, 7], [5, 9, 10, 11, 12])
+        )
+        heard = loaded(llm_folder)(a_sound(1.0))
+        heard.reads([[5, 6], [5, 9, 9, 9]], after=0)
+
+        beside = heard.reads([[5, 6, 7], [5, 9, 10, 11, 12]], after=1)
+
+        assert torch.allclose(beside[0], first[1:], atol=0.1)
+        assert torch.allclose(beside[1], second[1:], atol=0.1)
 
 
 BANDS, STACKED, WIDTH, SPEAKERS = 16, 8, 128, 8

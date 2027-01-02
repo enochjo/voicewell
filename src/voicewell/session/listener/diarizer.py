@@ -16,10 +16,8 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
 )
 
 from voicewell.session.listener import DiarizerStep, RememberedWhileHeld, Streaming
-from voicewell.session.listener.model_files import model_folder
+from voicewell.session.listener.model_files import diarizer_folder
 
-_MODEL = "nvidia/Nemotron-3-Diarization"
-_MODEL_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
 _MODE = "very_low_latency"
 _LOG_GUARD = 2**-24
 
@@ -37,7 +35,7 @@ class Diarizer:
     def __init__(
         self, network: Callable[[str], DiarizerNetwork], *, remembering: Nemotron3DiarizationStreamingConfig
     ) -> None:
-        folder = model_folder(_MODEL, revision=_MODEL_REVISION)
+        folder = diarizer_folder()
         self._network = network(folder)
         self._remembering = remembering
         made: Callable[[str], Nemotron3DiarizationProcessor] = AutoProcessor.from_pretrained
