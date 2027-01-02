@@ -171,11 +171,10 @@ class Recordings:
         return asks
 
     def _next_to_hear_live(self) -> WhatIsBeingSaid:
-        talking = self._being_heard = self._talking
-        self._talking = {}
+        self._being_heard, self._talking = self._talking, {}
         return WhatIsBeingSaid(
-            {phrase: each.heard for phrase, each in talking.items()},
-            partial(self._told_what_is_being_said, talking),
+            {phrase: each.heard for phrase, each in self._being_heard.items()},
+            self._told_what_is_being_said,
         )
 
     def _next_to_settle(self) -> WhatWasSaid:
@@ -194,11 +193,10 @@ class Recordings:
         if ear is not None and ear.caught_up and any(step.recording == ear.id for step in steps):
             self._talking = self._to_show(ear)
 
-    def _told_what_is_being_said(
-        self, talking: Mapping[PhraseId, _Talking], heard: Mapping[PhraseId, HeardLive]
-    ) -> None:
-        self._being_heard = None
-        for phrase, each in talking.items():
+    def _told_what_is_being_said(self, heard: Mapping[PhraseId, HeardLive]) -> None:
+        assert self._being_heard is not None, "live words are told only once asked for"
+        still_talking, self._being_heard = self._being_heard, None
+        for phrase, each in still_talking.items():
             if phrase in heard:
                 self._take(LivePhrase(phrase, each.carries_on, each.heard.seconds_alone, heard[phrase]))
 

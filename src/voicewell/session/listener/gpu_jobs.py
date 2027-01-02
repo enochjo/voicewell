@@ -1,16 +1,14 @@
 import asyncio
-from collections.abc import AsyncGenerator, Callable, Generator
-from concurrent.futures import Executor, ThreadPoolExecutor
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import IntEnum, auto
-from typing import Self
-
-import torch
 
 from voicewell.session.listener.speech_models import Does
+from voicewell.shared.clock import Clock
 
-_WAITS_AT_MOST_SECONDS = 0.5
+_WAITS_AT_MOST = timedelta(seconds=0.5)
 
 
 class Job(IntEnum):
@@ -20,56 +18,82 @@ class Job(IntEnum):
 
 
 @dataclass(frozen=True)
-class GpuJobs:
+class GpuThreads:
+    count: int
     does: Does
-    unfinished: "_UnfinishedJobs"
-
-    @classmethod
-    def at_once(cls, most: int) -> Self:
-        return cls(_InThreads(ThreadPoolExecutor(max_workers=most)), _UnfinishedJobs(at_once=most))
-
-    @asynccontextmanager
-    async def in_turn(self, job: Job) -> AsyncGenerator[None]:
-        with self.unfinished.one_more(job) as may_begin:
-            await may_begin.wait()
-            yield
 
 
 @dataclass(frozen=True)
-class _InThreads:
-    threads: Executor
-
-    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
-        return await asyncio.get_running_loop().run_in_executor(self.threads, torch.inference_mode()(work), on)
+class _Asked:
+    job: Job
+    at: datetime
 
 
 @dataclass(frozen=True, eq=False)
-class _Unfinished:
-    job: Job
+class _Step:
+    of: _Asked
     may_begin: asyncio.Event
 
 
-class _UnfinishedJobs:
-    def __init__(self, *, at_once: int) -> None:
-        self._at_once = at_once
-        self._unfinished = list[_Unfinished]()
+class GpuJobs:
+    def __init__(self, threads: GpuThreads, clock: Clock) -> None:
+        self._does = threads.does
+        self._clock = clock
+        self._order = _Order(at_once=threads.count)
+
+    def one(self, job: Job) -> Does:
+        return _StepByStep(self, _Asked(job, self._clock.now()))
+
+    async def step[A, B](self, of: _Asked, work: Callable[[A], B], on: A) -> B:
+        with self._in_turn(_Step(of, asyncio.Event())) as may_begin:
+            await may_begin.wait()
+            return await self._does(work, on)
 
     @contextmanager
-    def one_more(self, job: Job) -> Generator[asyncio.Event]:
-        asked = _Unfinished(job, asyncio.Event())
-        self._unfinished.append(asked)
-        loop = asyncio.get_running_loop()
-        once_all_asked_for_now_are_known = loop.call_soon
-        once_all_asked_for_now_are_known(self._let_begin)
-        waited_enough = loop.call_later(_WAITS_AT_MOST_SECONDS, asked.may_begin.set)
+    def _in_turn(self, step: _Step) -> Generator[asyncio.Event]:
+        self._order.waits(step)
+        self._begin_once_all_have_asked()
         try:
-            yield asked.may_begin
+            yield step.may_begin
         finally:
-            waited_enough.cancel()
-            self._unfinished.remove(asked)
-            self._let_begin()
+            self._order.over(step)
+            self._begin_once_all_have_asked()
 
-    def _let_begin(self) -> None:
-        for each in self._unfinished:
-            if sum(other.job < each.job for other in self._unfinished) < self._at_once:
-                each.may_begin.set()
+    def _begin_once_all_have_asked(self) -> None:
+        asyncio.get_running_loop().call_soon(self._begin)
+
+    def _begin(self) -> None:
+        for step in self._order.to_begin(self._clock.now()):
+            step.may_begin.set()
+
+
+@dataclass(frozen=True)
+class _StepByStep:
+    jobs: GpuJobs
+    asked: _Asked
+
+    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
+        return await self.jobs.step(self.asked, work, on)
+
+
+class _Order:
+    def __init__(self, *, at_once: int) -> None:
+        self._at_once = at_once
+        self._waiting = list[_Step]()
+        self._under_way = list[_Step]()
+
+    def waits(self, step: _Step) -> None:
+        self._waiting.append(step)
+
+    def over(self, step: _Step) -> None:
+        (self._waiting if step in self._waiting else self._under_way).remove(step)
+
+    def to_begin(self, now: datetime) -> Sequence[_Step]:
+        def importance(step: _Step) -> Job:
+            return min(Job) if now - step.of.at >= _WAITS_AT_MOST else step.of.job
+
+        self._waiting.sort(key=importance)
+        free = self._at_once - len(self._under_way)
+        begun, self._waiting = self._waiting[:free], self._waiting[free:]
+        self._under_way += begun
+        return begun

@@ -25,11 +25,11 @@ def load_listener(speech_models: SpeechModels, gpu: Gpu, clock: Clock) -> "GpuLi
         diarizer = Diarizer(gpu.diarizer, remembering=gpu.remembering)
         voiceprint = gpu.voiceprint(voiceprint_file())
         words = load_speech_models(
-            speech_models.downloads_for(gpu.maker), gpu.jobs.does, encoder=gpu.encoder, llm=gpu.llm, at_once=gpu.at_once
+            speech_models.downloads_for(gpu.maker), encoder=gpu.encoder, llm=gpu.llm, at_once=gpu.side_by_side
         )
     say_loaded(clock.now())
     models = LoadedModels(words, diarizer, diarizer.streaming, voiceprint)
-    return GpuListener(models, gpu.jobs)
+    return GpuListener(models, GpuJobs(gpu.threads, clock))
 
 
 @dataclass(frozen=True)
@@ -50,30 +50,28 @@ class GpuListener:
         return self._models.streaming
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        async with self._jobs.in_turn(Job.TELL_WHO_TALKS):
-            return await self._jobs.does(self._models.diarizer, steps)
+        does = self._jobs.one(Job.TELL_WHO_TALKS)
+        return await does(self._models.diarizer, steps)
 
     async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
-        async with self._jobs.in_turn(Job.UPDATE_LIVE_WORDS):
-            sounds = {phrase: _as_loud(stretch.whole.samples) for phrase, stretch in talking.items()}
-            return {
-                phrase: HeardLive(
-                    words,
-                    await self._jobs.does(
-                        self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]
-                    ),
-                )
-                for phrase, words in (await self._models.words.live(sounds)).items()
-                if words
-            }
+        does = self._jobs.one(Job.UPDATE_LIVE_WORDS)
+        sounds = {phrase: _as_loud(stretch.whole.samples) for phrase, stretch in talking.items()}
+        return {
+            phrase: HeardLive(
+                words,
+                await does(self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]),
+            )
+            for phrase, words in (await self._models.words.live(sounds, does)).items()
+            if words
+        }
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardOnTheGpu | None":
-        async with self._jobs.in_turn(Job.FINISH_WHAT_WAS_SAID):
-            words = await self._models.words.settled([_as_loud(stretch.whole.samples) for stretch in clearest_first])
-            if words is None:
-                return None
-            voices = [stretch.voice for stretch in clearest_first]
-            return _HeardOnTheGpu(words, await self._jobs.does(self._how_it_sounds, voices), self._jobs)
+        does = self._jobs.one(Job.FINISH_WHAT_WAS_SAID)
+        words = await self._models.words.settled([_as_loud(stretch.whole.samples) for stretch in clearest_first], does)
+        if words is None:
+            return None
+        voices = [stretch.voice for stretch in clearest_first]
+        return _HeardOnTheGpu(words, await does(self._how_it_sounds, voices), self._jobs)
 
     def _how_it_sounds(self, through_each: Sequence[torch.Tensor]) -> tuple[float, ...]:
         voices = [self._models.voiceprint(_as_loud(voice)) for voice in through_each]
@@ -92,8 +90,8 @@ class _HeardOnTheGpu:
         return self.words.hearings
 
     async def judged(self, readings: Sequence[str], *, language: SpokenLanguage) -> Sequence[HeardAs]:
-        async with self.jobs.in_turn(Job.FINISH_WHAT_WAS_SAID):
-            return await self.words.judged([(language, words) for words in readings])
+        does = self.jobs.one(Job.FINISH_WHAT_WAS_SAID)
+        return await self.words.judged([(language, words) for words in readings], does)
 
 
 def _as_loud(samples: torch.Tensor) -> torch.Tensor:
