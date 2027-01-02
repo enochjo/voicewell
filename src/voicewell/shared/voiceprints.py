@@ -5,14 +5,13 @@ import numpy as np
 import numpy.typing as npt
 import torch
 import torchaudio.compliance.kaldi
-from huggingface_hub import hf_hub_download
+
+from voicewell.shared.voiceprint_file import voiceprint_file
 
 __all__ = ["ONE_PERSON", "RATE", "VoiceprintModel", "direction", "likeness"]
 
 RATE = 16_000
 ONE_PERSON = 0.5
-_MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
-_MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
 _BANDS = 80
 _FRAME_MS = 25
 _SHIFT_MS = 10
@@ -35,11 +34,7 @@ def direction(vector: _Vector) -> _Vector:
 
 class VoiceprintModel:
     def __init__(self, device: torch.device) -> None:
-        weights = torch.load(
-            hf_hub_download(_MODEL, "avg_model", revision=_MODEL_REVISION),
-            map_location="cpu",
-            weights_only=True,
-        )
+        weights = torch.load(voiceprint_file(), map_location="cpu", weights_only=True)
         del weights["projection.weight"]
         self._network = _ResNet34()
         self._network.load_state_dict(weights)

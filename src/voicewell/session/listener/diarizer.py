@@ -16,10 +16,8 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
 )
 
 from voicewell.session.listener import DiarizerStep, RememberedWhileHeld, Streaming
-from voicewell.session.listener.model_files import model_folder
+from voicewell.session.listener.model_files import diarizer_folder
 
-_MODEL = "nvidia/Nemotron-3-Diarization"
-_MODEL_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
 _LOG_GUARD = 2**-24
 
 
@@ -38,7 +36,7 @@ FOR_A_CPU = DiarizerSettings(
 
 class Diarizer:
     def __init__(self, settings: DiarizerSettings, device: torch.device) -> None:
-        folder = model_folder(_MODEL, revision=_MODEL_REVISION)
+        folder = diarizer_folder()
         diarizer = AutoModelForAudioFrameClassification.from_pretrained(
             folder, local_files_only=True, dtype=torch.float32
         )

@@ -540,12 +540,11 @@ async def test_our_code_goes_only_to_the_gpu_of_a_session_that_is_starting(v: Vo
 
 
 @pytest.mark.parametrize(
-    ("fetching", "session", "stays"),
-    [("true", "true", None), ("true", "false", 90), ("false", "true", 90)],
+    ("fails", "stays"), [(None, None), ("downloading early", None), ("fetching", 90), ("session", 90)]
 )
 @on_an_evening
 async def test_a_sessions_gpu_opens_its_tunnel_to_the_session_and_stays_only_after_failing(
-    v: Voicewell, tmp_path: Path, *, fetching: str, session: str, stays: int | None
+    v: Voicewell, tmp_path: Path, *, fails: str | None, stays: int | None
 ) -> None:
     await (await v.host()).starts(FIRST)
     await v.until(1)
@@ -553,10 +552,13 @@ async def test_a_sessions_gpu_opens_its_tunnel_to_the_session_and_stays_only_aft
     code = await v.fetches_the_code(SessionSecret(gpu.settings["SESSION_SECRET"]))
     (tmp_path / "code.tar.gz").write_bytes(code.content)
 
-    assert stay_after_the_start_script(gpu, tmp_path, fetching=fetching, session=session) == stays
+    assert stay_after_the_start_script(gpu, tmp_path, fails=fails) == stays
 
 
-def stay_after_the_start_script(gpu: FakeGpu, machine: Path, *, fetching: str, session: str) -> int | None:
+def stay_after_the_start_script(gpu: FakeGpu, machine: Path, *, fails: str | None) -> int | None:
+    fetching, downloading, session = (
+        "false" if step == fails else "true" for step in ("fetching", "downloading early", "session")
+    )
     for program, does in {
         "curl": f'[[ $* != *"$CODE_ADDRESS" ]] || {{ {fetching} && cat "$HOME/code.tar.gz"; }}',
         "uv": "",
@@ -564,6 +566,7 @@ def stay_after_the_start_script(gpu: FakeGpu, machine: Path, *, fetching: str, s
         "cloudflared": '[[ $* == tunnel*run ]] && touch "$HOME/tunnel"',
         "sleep": 'echo "$1" > "$HOME/stayed"',
         "python3": f"""case "$*" in
+          *model_files.py) {downloading} ;;
           *"session.main import main; main()")
             until [[ -e $HOME/tunnel ]]; do /bin/sleep 0.01; done
             [[ -e $PYTHONPATH/voicewell/session/main.py ]] && {session} ;;

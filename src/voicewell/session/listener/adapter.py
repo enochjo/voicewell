@@ -22,11 +22,11 @@ class GpuListener:
         self._gpu = gpu
         torch.set_num_threads(self._gpu.cores)
         with has_to_fit():
+            self._diarizer = Diarizer(self._gpu.diarizer, self._gpu.voices_on)
+            self._voiceprint = VoiceprintModel(self._gpu.voices_on)
             self._words = load_speech_models(
                 speech_models, self._gpu.does, maker=self._gpu.maker, encoder=self._gpu.encoder, llm=self._gpu.llm
             )
-            self._diarizer = Diarizer(self._gpu.diarizer, self._gpu.voices_on)
-            self._voiceprint = VoiceprintModel(self._gpu.voices_on)
 
     @property
     def streaming(self) -> Streaming:
