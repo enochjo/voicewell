@@ -151,14 +151,14 @@ class Turns:
         )
 
     def _settles(self, settled: SettledPhrase) -> None:
-        what = settled.said
-        self._follow(self._phrases.settles(what, may_change=self._asks.writer is not None))
-        said = self._phrases.settled(what.id)
-        assert said is not None, "it has just settled"
-        language, in_turn = said.chosen.language, self._phrases.settled_in(said.turn)
-        earlier = {each.heard.id: each.chosen.words for each in in_turn if each.heard.id < what.id}
-        hearings = heard_in(language, said.hearings)
-        self._ask_what_was_said(_Choice(what, settled.judge, language, hearings, earlier), turn=said.turn)
+        said = settled.said
+        self._follow(self._phrases.settles(said, may_change=self._asks.writer is not None))
+        phrase = self._phrases.settled(said.id)
+        assert phrase is not None, "it has just settled"
+        language, in_turn = phrase.chosen.language, self._phrases.settled_in(phrase.turn)
+        earlier = {each.heard.id: each.chosen.words for each in in_turn if each.heard.id < said.id}
+        hearings = heard_in(language, phrase.hearings)
+        self._ask_what_was_said(_Choice(said, settled.judge, language, hearings, earlier), turn=phrase.turn)
 
     def _ask_what_was_said(self, choice: _Choice, *, turn: TurnId) -> None:
         writer = self._asks.writer
