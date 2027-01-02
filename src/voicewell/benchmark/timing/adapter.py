@@ -108,10 +108,11 @@ def _stepped[A, B](work: Callable[[A], B], taken: MutableSequence[Callable[[], S
     end.record()
     seconds = _CLOCK.machine_seconds() - began
     named = work.func if isinstance(work, partial) else work
+    name: str = getattr(named, "__name__", str(named))
 
     def step() -> Step:
         end.synchronize()
-        return Step(getattr(named, "__name__", str(named)), seconds, start.elapsed_time(end) / 1000)
+        return Step(name, seconds, start.elapsed_time(end) / 1000)
 
     taken.append(step)
     return done
