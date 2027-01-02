@@ -183,13 +183,16 @@ class _Ctc:
 
 
 class _HeardByLlm:
-    def __init__(self, memory: Memory) -> None:
+    def __init__(self, memory: Memory, letters: Letters) -> None:
         self._memory = memory
+        self._letters = letters
         self._read: Sequence[int] = ()
         self._comes_next = torch.zeros(0)
-        self._fits = dict[tuple[int, ...], float]()
+        self._fits = dict[tuple[SpokenLanguage, tuple[int, ...]], float]()
 
-    def after(self, tokens: Sequence[int]) -> torch.Tensor:
+    def after(self, language: SpokenLanguage, written: Sequence[int]) -> torch.Tensor:
+        asks = self._letters.asks[language]
+        tokens = [*asks, *written]
         known = next(
             (place for place, pair in enumerate(zip(self._read, tokens, strict=False)) if pair[0] != pair[1]),
             min(len(self._read), len(tokens)),
@@ -197,15 +200,17 @@ class _HeardByLlm:
         if known < len(tokens):
             new = self._memory.reads(tokens[known:], after=known).log_softmax(dim=-1)
             self._read, self._comes_next = tokens, torch.cat([self._comes_next[:known].to(new), new])
-        return self._comes_next[: len(tokens)]
+        return self._comes_next[len(asks) - 1 : len(tokens)]
 
-    def fit(self, asked: Sequence[int], *, letters: Sequence[int], ends: int) -> float:
-        told = (*asked, *letters, ends)
-        if told not in self._fits:
-            chances = self.after(told[:-1])[len(asked) - 1 :]
-            written = torch.tensor(told[len(asked) :], device=chances.device)
-            self._fits[told] = float(chances.gather(-1, written[:, None]).sum())
-        return self._fits[told]
+    def fit(self, language: SpokenLanguage, written: Sequence[int]) -> float:
+        if (language, tuple(written)) not in self._fits:
+            self.keeps_fit(language, written)
+        return self._fits[language, tuple(written)]
+
+    def keeps_fit(self, language: SpokenLanguage, written: Sequence[int]) -> None:
+        chances = self.after(language, written)
+        told = torch.tensor([*written, self._letters.ends], device=chances.device)
+        self._fits[language, tuple(written)] = float(chances.gather(-1, told[:, None]).sum())
 
 
 @dataclass(frozen=True)
@@ -225,7 +230,7 @@ class _Corrector:
         self._letters = letters
 
     def hears(self, sound: torch.Tensor) -> _HeardByLlm:
-        return _HeardByLlm(self._llm(_even(sound)))
+        return _HeardByLlm(self._llm(_even(sound)), self._letters)
 
     def begins(self, heard: _HeardByLlm, draft: str, language: SpokenLanguage) -> "_Reading | str":
         first = self._letters.spelled(draft)
@@ -234,11 +239,10 @@ class _Corrector:
     def reads_on(self, so_far: _Reading) -> "_Reading | str":
         expected, ends = so_far.expected[: so_far.ahead], self._letters.ends
         told = [*so_far.expected, ends][: so_far.ahead + 1]
-        asks = self._letters.asks[so_far.language]
-        asked = [*asks, *so_far.agreed]
-        chances = so_far.heard.after([*asked, *expected])[len(asked) - 1 :]
+        written = [*so_far.agreed, *expected]
+        chances = so_far.heard.after(so_far.language, written)[len(so_far.agreed) :]
         if told[-1] == ends:
-            so_far.heard.fit(asks, letters=[*so_far.agreed, *expected], ends=ends)
+            so_far.heard.keeps_fit(so_far.language, written)
         likeliest: list[int] = _without(self._letters.never_in[so_far.language], chances).argmax(dim=-1).tolist()
         differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), len(expected))
         agreed, letter = [*so_far.agreed, *expected[:differs]], likeliest[differs]
@@ -255,8 +259,7 @@ class _Corrector:
 
     def fit(self, heard: _HeardByLlm, said: _WrittenIn) -> float:
         language, words = said
-        fit = heard.fit(self._letters.asks[language], letters=self._letters.spelled(words), ends=self._letters.ends)
-        return max(fit, -_NO_FIT)
+        return max(heard.fit(language, self._letters.spelled(words)), -_NO_FIT)
 
 
 class _WordsProcessor(Protocol):

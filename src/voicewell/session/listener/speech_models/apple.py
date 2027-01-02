@@ -83,10 +83,10 @@ class AppleLlm:
         mx.eval([[each.keys, each.values] for each in kept])
         return _Remembered(self, kept)
 
-    def reads(self, tokens: Sequence[int], before: "Sequence[_Kept]") -> "_Passed":
+    def reads(self, tokens: Sequence[int], before: "Sequence[_Kept]") -> "_Read":
         passed = self._through(self._letters[mx.array([*tokens])][None], before)
         states = mx.fast.rms_norm(passed.states, self._norm, self._shape.rms_norm_eps)
-        return _Passed(self._head(states), passed.kept)
+        return _Read(self._head(states), passed.kept)
 
     def _through(self, states: mx.array, before: "Sequence[_Kept]") -> "_Passed":
         kept = list[_Kept]()
@@ -106,7 +106,7 @@ class _Remembered:
     def reads(self, tokens: Sequence[int], *, after: int) -> torch.Tensor:
         read = self._llm.reads(tokens, [each.first(self._sound + after) for each in self._kept])
         self._kept = read.kept
-        return _as_torch(read.states[0])
+        return _as_torch(read.comes_next[0])
 
 
 @dataclass(frozen=True)
@@ -123,6 +123,12 @@ class _Kept:
 
     def first(self, places: int) -> "_Kept":
         return _Kept(self.keys[:, :, :places], self.values[:, :, :places])
+
+
+@dataclass(frozen=True)
+class _Read:
+    comes_next: mx.array
+    kept: Sequence[_Kept]
 
 
 @dataclass(frozen=True)
