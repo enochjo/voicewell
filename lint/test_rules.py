@@ -29,6 +29,13 @@ def rules_of(said: Iterable[str]) -> list[str]:
     return [line.split(": ")[1] for line in said]
 
 
+def broken_in(file: Path, body: str, *, by: str) -> list[str]:
+    file.write_text(body, encoding="utf-8")
+    ran = subprocess.run(["node", by, file], cwd=ROOT, capture_output=True, text=True, check=False)
+    assert not ran.stderr
+    return rules_of(ran.stdout.splitlines())
+
+
 def placed(files: Mapping[str, str]) -> dict[PurePath, str]:
     return {PurePath(path): body for path, body in files.items()}
 
@@ -516,10 +523,8 @@ def test_a_record_shares_its_number_with_no_other_and_names_only_what_is_there(
     ],
 )
 def test_a_view_only_draws_what_the_core_answers(tmp_path: Path, view: str, *, refused: bool) -> None:
-    file = tmp_path / "view.tsx"
-    file.write_text(f'import {{ one, two }} from "../core/place";\n{view}\n')
-    ran = subprocess.run(["node", "lint/views.mjs", file], cwd=ROOT, capture_output=True, text=True, check=False)
-    assert (": views: " in ran.stdout, ran.stderr) == (refused, "")
+    body = f'import {{ one, two }} from "../core/place";\n{view}\n'
+    assert (broken_in(tmp_path / "view.tsx", body, by="lint/views.mjs") == ["views"]) is refused
 
 
 def test_each_pattern_has_examples_that_it_refuses_and_lets_be() -> None:
