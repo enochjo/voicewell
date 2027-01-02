@@ -16,7 +16,7 @@ from voicewell.benchmark import MicOff, Room, RoomPhone, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, Renting, bench_command
 from voicewell.benchmark.rooms.cloner.fake import FakeCloner
 from voicewell.gpus import Gpus
-from voicewell.gpus.runpod import Machine
+from voicewell.gpus.runpod import CardAndDisk
 from voicewell.gpus.runpod.fake import A_CARD, CardWithoutDisk, FakeRunPod, Trouble
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.home_shelf.fake import FakeHomeShelf
@@ -327,7 +327,9 @@ class TestRentingAGpu:
         name = "voicewell-benchmark-2026-01-01-1"
         stop_at = bench.clock.now() + timedelta(hours=2)
         asyncio.run(
-            bench.runpod.rent(name, Machine(A_CARD.with_disk(50), 50), start_script="", settings={}, stop_at=stop_at)
+            bench.runpod.rent(
+                name, CardAndDisk(A_CARD.with_disk(50), 50), start_script="", settings={}, stop_at=stop_at
+            )
         )
 
         with pytest.raises(Stopped, match=name):

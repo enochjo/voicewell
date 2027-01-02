@@ -208,10 +208,6 @@ class Tabs:
         )
         return tuple(read_any_version(kept, ClosedTab).shown() for kept in closed)
 
-    def erase(self) -> None:
-        with self._database.changing() as tables:
-            tables.execute("DELETE FROM tabs")
-
     def any_open(self, host: AccountId) -> bool:
         return bool(self._database.read("SELECT 1 FROM tabs WHERE host = ? AND open", int, host))
 

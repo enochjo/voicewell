@@ -1,5 +1,5 @@
-import logging
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
@@ -28,8 +28,6 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionKeys, SessionSecret
 from voicewell.shared.speech_models import ModelSize, SpeechModels
 from voicewell.shared.wire import kind_of, read_any_version, written
-
-log = logging.getLogger(__name__)
 
 _LOG_KEPT = 100_000
 _RECENT_STARTS = 10
@@ -91,6 +89,12 @@ class _LogRow:
 
 
 @dataclass(frozen=True)
+class _StartOver:
+    name: str
+    live_at: datetime | None
+
+
+@dataclass(frozen=True)
 class _UsualStart:
     seconds: float | None
 
@@ -101,7 +105,6 @@ class KeptSessions:
         self._tabs = tabs
         self._clock = clock
         with database.changing() as tables:
-            self._erase_those_numbered_before_numbers_were_kept()
             tables.execute(
                 "CREATE TABLE IF NOT EXISTS sessions (number INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, "
                 "secret TEXT NOT NULL UNIQUE, host_key TEXT NOT NULL UNIQUE, guest_key TEXT NOT NULL UNIQUE, "
@@ -109,18 +112,6 @@ class KeptSessions:
                 "started_at TEXT NOT NULL, stage TEXT NOT NULL, ctc TEXT NOT NULL, llm TEXT NOT NULL)"
             )
             tables.execute("CREATE TABLE IF NOT EXISTS start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL)")
-
-    def _erase_those_numbered_before_numbers_were_kept(self) -> None:
-        with self._database.changing() as tables:
-            older = "SELECT 1 FROM sqlite_master WHERE name = 'sessions' AND sql NOT LIKE '%AUTOINCREMENT%'"
-            if not self._database.read(older, int):
-                return
-            (newest,) = self._database.read("SELECT COALESCE(MAX(number), 0) FROM sessions", int)
-            tables.execute("DROP TABLE sessions")
-            tables.execute("DELETE FROM start_logs")
-            tables.execute("INSERT INTO sqlite_sequence VALUES ('sessions', ?)", newest)
-            self._tabs.erase()
-        log.warning("Every session up to %s, saved by an older Front desk, is erased with its Receipt and log", newest)
 
     def add(self, host: AccountId, group: Group, host_key: HostKey, *, speech_models: SpeechModels) -> Session:
         keys = make_keys(host_key)
@@ -222,6 +213,16 @@ class KeptSessions:
         else:
             kept = self._database.read("SELECT session, log FROM start_logs WHERE session = ?", _LogRow, number)
         return StartLog(self.numbered(kept[0].session), kept[0].log) if kept else None
+
+
+def starts_came_to(database: Database) -> Mapping[str, datetime | Literal["cancelled"]]:
+    live_or_cancelled = database.read(
+        "SELECT name, stage ->> 'live_at' AS live_at FROM sessions WHERE live_at IS NOT NULL "
+        "OR (stage ->> 'kind' IN (?, ?) AND stage ->> 'why' IS NULL)",
+        _StartOver,
+        *map(kind_of, (Over, Gone)),
+    )
+    return {start.name: start.live_at or "cancelled" for start in live_or_cancelled}
 
 
 def _first_start_seconds(speech_models: SpeechModels) -> float:
