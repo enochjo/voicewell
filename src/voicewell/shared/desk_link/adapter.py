@@ -53,7 +53,7 @@ class _VoicesAsked(VoicesAsRead):
     def _may_be_undone(self, kept: KeptVoice, change: VoiceChange) -> bool:
         is_as_asked = isinstance(change, KeepVoice) and kept.voice == change.voice
         return any(
-            unanswered.version == kept.version or (unanswered.voice == kept.voice and not is_as_asked)
+            unanswered.version == kept.version or (unanswered.once_kept == kept and not is_as_asked)
             for unanswered in self._unanswered.get(change.voice_id, ())
         )
 

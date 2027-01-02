@@ -174,6 +174,10 @@ class KeepVoice:
     def voice_id(self) -> VoiceId:
         return self.voice.id
 
+    @property
+    def once_kept(self) -> KeptVoice:
+        return KeptVoice(self.voice, (self.version or 0) + 1)
+
 
 @dataclass(frozen=True)
 class ForgetVoice:
@@ -188,10 +192,10 @@ def what_stands(kept: KeptVoice | VoiceForgotten | None, change: VoiceChange) ->
     if isinstance(kept, VoiceForgotten):
         return kept
     match change:
-        case KeepVoice(voice, version):
+        case KeepVoice(_, version):
             if kept is not None and version != kept.version:
                 return kept
-            return KeptVoice(voice, (version or 0) + 1)
+            return change.once_kept
         case ForgetVoice(_, version):
             if kept is not None and version not in (None, kept.version):
                 return kept
