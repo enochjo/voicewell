@@ -10,9 +10,8 @@ from voicewell.front_desk.accounts import Account
 from voicewell.front_desk.credits import Cents, Statement
 from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.main import FrontDesk, assembled, real_outside
-from voicewell.hosting.groups import GroupId
+from voicewell.hosting.groups import ForgetWhateverIsKept, GroupId
 from voicewell.hosting.page_asks import Receipt
-from voicewell.shared.desk_link import ForgetVoice
 
 
 class _Asked(argparse.Namespace):
@@ -178,7 +177,7 @@ def _forget(desk: FrontDesk, words: _AVoice) -> str:
     if not going:
         sys.exit(f"Group {group} remembers no voice named {name}. scripts/desk voices lists every one.")
     for voice in going:
-        desk.groups.change_voice(group, ForgetVoice(voice, based_on=None))
+        desk.groups.change_voice(group, ForgetWhateverIsKept(voice))
     return f"Group {group} has forgotten {name}.\n"
 
 

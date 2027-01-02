@@ -8,7 +8,6 @@ from typing_extensions import TypeForm
 
 from voicewell.shared.desk_link import (
     SESSION_PATH,
-    ChangeMark,
     EnrolledVoice,
     ForgetVoice,
     FromSession,
@@ -45,18 +44,11 @@ class _VoicesAsked(VoicesAsRead):
         newest = next(reversed(self._unanswered.get(voice.id, [])), None)
         return newest if isinstance(newest, KeepVoice) and newest.voice == voice else super().keeps(voice)
 
-    @override
-    def forgets(self, voice_id: VoiceId) -> ForgetVoice:
-        forgets, unanswered = super().forgets(voice_id), self._unanswered_marks(voice_id)
-        return replace(forgets, based_on=unanswered[-1]) if forgets.based_on is None and unanswered else forgets
-
     def answered(
         self, change: VoiceChange, answer: KeptVoice | VoiceForgotten | None
     ) -> VoiceChange | EnrolledVoice | VoiceForgotten | None:
         if answer is None:
-            unanswered = self._unanswered.setdefault(change.voice_id, [])
-            if change not in unanswered:
-                unanswered.append(change)
+            self._unanswered.setdefault(change.voice_id, []).append(change)
             return None
         if isinstance(answer, KeptVoice) and self._is_an_older_change(answer, change):
             return replace(change, based_on=answer.mark)
@@ -65,10 +57,9 @@ class _VoicesAsked(VoicesAsRead):
 
     def _is_an_older_change(self, kept: KeptVoice, change: VoiceChange) -> bool:
         is_this_change = isinstance(change, KeepVoice) and kept.mark == change.mark
-        return not is_this_change and kept.mark in self._unanswered_marks(change.voice_id)
-
-    def _unanswered_marks(self, voice_id: VoiceId) -> Sequence[ChangeMark]:
-        return [each.mark for each in self._unanswered.get(voice_id, ()) if isinstance(each, KeepVoice)]
+        return not is_this_change and any(
+            isinstance(each, KeepVoice) and each.mark == kept.mark for each in self._unanswered.get(change.voice_id, ())
+        )
 
 
 class FrontDeskOverTheWeb:

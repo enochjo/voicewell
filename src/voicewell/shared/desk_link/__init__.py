@@ -192,16 +192,12 @@ type VoiceChange = KeepVoice | ForgetVoice
 
 
 def what_stands(kept: KeptVoice | VoiceForgotten | None, change: VoiceChange) -> KeptVoice | VoiceForgotten:
-    if isinstance(kept, VoiceForgotten):
+    if isinstance(kept, VoiceForgotten) or (kept is not None and kept.mark != change.based_on):
         return kept
     match change:
-        case KeepVoice(voice, based_on, mark):
-            if kept is not None and based_on != kept.mark:
-                return kept
+        case KeepVoice(voice, _, mark):
             return KeptVoice(voice, mark)
-        case ForgetVoice(_, based_on):
-            if kept is not None and based_on not in (None, kept.mark):
-                return kept
+        case ForgetVoice():
             return VoiceForgotten()
 
 

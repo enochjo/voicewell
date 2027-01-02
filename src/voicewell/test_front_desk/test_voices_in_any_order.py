@@ -88,17 +88,17 @@ async def _changes_a_voice_over_a_bad_network(v: Voicewell, seed: int, met: Muta
     network = _BadNetwork(Line(v), random)
     session, elsewhere = FrontDeskOverTheWeb(order, lambda: network), _Elsewhere(order, Line(v), random)
 
-    renamed_or_forgotten = random.choice((_SELDOM, _OFTEN))
+    chance_of_each = random.choice((_SELDOM, _OFTEN))
     believed: EnrolledVoice | VoiceForgotten | None = None
     for _ in range(random.integers(_MOST_CHANGES)):
         asked: EnrolledVoice | VoiceForgotten | None = None
         answer: EnrolledVoice | VoiceForgotten | None = None
         while answer is None:
             network.carries_well = random.random() < _CARRIES_WELL
-            if await elsewhere.may_rename(renamed_or_forgotten):
+            if await elsewhere.may_rename(chance_of_each):
                 network.met.append("renamed elsewhere")
             if not isinstance(asked, VoiceForgotten):
-                asked = _a_change(random, forgets=renamed_or_forgotten)
+                asked = _a_change(random, chance_of_forgetting=chance_of_each)
             answer = await _asks(session, asked)
         assert answer == (elsewhere.takes_unread() or asked), network.met
         believed = answer
@@ -120,8 +120,8 @@ async def _asks(
     return await session.keep_voice(asked)
 
 
-def _a_change(random: np.random.Generator, *, forgets: float) -> EnrolledVoice | VoiceForgotten:
-    return VoiceForgotten() if random.random() < forgets else replace(ANN, name=random.choice(_NAMES))
+def _a_change(random: np.random.Generator, *, chance_of_forgetting: float) -> EnrolledVoice | VoiceForgotten:
+    return VoiceForgotten() if random.random() < chance_of_forgetting else replace(ANN, name=random.choice(_NAMES))
 
 
 def test_what_a_session_was_last_told_of_a_voice_stands_whatever_is_lost_or_comes_late(tmp_path: Path) -> None:

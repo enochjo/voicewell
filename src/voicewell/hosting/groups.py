@@ -7,7 +7,6 @@ from voicewell.hosting.database import Database
 from voicewell.shared.desk_link import (
     ChangeMark,
     EnrolledVoice,
-    ForgetVoice,
     KeptVoice,
     VoiceChange,
     VoiceForgotten,
@@ -16,7 +15,7 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.wire import read_any_version, written
 
-__all__ = ["AccountId", "Group", "GroupId", "Groups", "VoiceInGroup"]
+__all__ = ["AccountId", "ForgetWhateverIsKept", "Group", "GroupId", "Groups", "VoiceInGroup"]
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +38,11 @@ class VoiceInGroup:
     id: VoiceId
     name: str
     whose: Whose
+
+
+@dataclass(frozen=True)
+class ForgetWhateverIsKept:
+    voice_id: VoiceId
 
 
 @dataclass(frozen=True)
@@ -180,14 +184,14 @@ class Groups:
     def delete_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
         with self._database.changing():
             if by in self.members(group):
-                self.change_voice(group, ForgetVoice(voice_id, based_on=None))
+                self.change_voice(group, ForgetWhateverIsKept(voice_id))
 
-    def change_voice(self, group: GroupId, change: VoiceChange) -> KeptVoice | VoiceForgotten:
+    def change_voice(self, group: GroupId, change: VoiceChange | ForgetWhateverIsKept) -> KeptVoice | VoiceForgotten:
         with self._database.changing() as tables:
             if self._numbered(group) is None:
                 return VoiceForgotten()
             kept = self._kept(group, change.voice_id)
-            now = what_stands(kept, change)
+            now = VoiceForgotten() if isinstance(change, ForgetWhateverIsKept) else what_stands(kept, change)
             if now == kept:
                 return now
             if isinstance(now, KeptVoice):
