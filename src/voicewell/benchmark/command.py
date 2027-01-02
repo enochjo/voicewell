@@ -69,7 +69,10 @@ def main() -> None:
 
 
 async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
-    parser = argparse.ArgumentParser(prog="scripts/bench", description="Has fresh readers follow recorded rooms.")
+    parser = argparse.ArgumentParser(
+        prog="scripts/bench",
+        description="Has fresh readers follow recorded rooms, and times the speech models as rooms play.",
+    )
     jobs = parser.add_subparsers(required=True)
     scripts, rooms = "each room's script", "each room's files, without their endings"
     for name, job, does, given in (
