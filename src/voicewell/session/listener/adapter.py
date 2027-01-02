@@ -25,7 +25,7 @@ def load_listener(speech_models: SpeechModels, gpu: Gpu, clock: Clock) -> "GpuLi
         diarizer = Diarizer(gpu.diarizer, remembering=gpu.remembering)
         voiceprint = gpu.voiceprint(voiceprint_file())
         words = load_speech_models(
-            speech_models.downloads_for(gpu.maker), encoder=gpu.encoder, llm=gpu.llm, at_once=gpu.side_by_side
+            speech_models.downloads_for(gpu.maker), encoder=gpu.encoder, llm=gpu.llm, at_once=gpu.at_once
         )
     say_loaded(clock.now())
     models = LoadedModels(words, diarizer, diarizer.streaming, voiceprint)

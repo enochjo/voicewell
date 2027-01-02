@@ -46,14 +46,14 @@ class Memory(Protocol):
     def reads(self, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]: ...
 
 
-class Does(Protocol):
-    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B: ...
-
-
 @dataclass(frozen=True)
 class WordsHeard:
     hearings: Sequence[HeardAs]
-    judged: Callable[[Sequence[_WrittenIn], Does], Awaitable[Sequence[HeardAs]]]
+    judged: Callable[[Sequence[_WrittenIn], "Does"], Awaitable[Sequence[HeardAs]]]
+
+
+class Does(Protocol):
+    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B: ...
 
 
 def load_speech_models(

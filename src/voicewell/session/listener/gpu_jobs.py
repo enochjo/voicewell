@@ -41,12 +41,14 @@ class GpuJobs:
         self._order = _Order()
 
     def one(self, job: Job) -> Does:
-        return _StepByStep(self, _Asked(job, self._clock.now()))
+        asked = _Asked(job, self._clock.now())
 
-    async def step[A, B](self, of: _Asked, work: Callable[[A], B], on: A) -> B:
-        with self._in_turn(_Step(of, asyncio.Event())) as may_begin:
-            await may_begin.wait()
-            return await self._does(work, on)
+        async def does[A, B](work: Callable[[A], B], on: A) -> B:
+            with self._in_turn(_Step(asked, asyncio.Event())) as may_begin:
+                await may_begin.wait()
+                return await self._does(work, on)
+
+        return does
 
     @contextmanager
     def _in_turn(self, step: _Step) -> Generator[asyncio.Event]:
@@ -65,15 +67,6 @@ class GpuJobs:
         step = self._order.to_begin(self._clock.now())
         if step is not None:
             step.may_begin.set()
-
-
-@dataclass(frozen=True)
-class _StepByStep:
-    jobs: GpuJobs
-    asked: _Asked
-
-    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
-        return await self.jobs.step(self.asked, work, on)
 
 
 class _Order:

@@ -22,7 +22,6 @@ _SAID_WITHOUT_A_TYPE = ("out of memory", "malloc", "Insufficient Memory")
 _CORES_LEAVING_SOME_FOR_OTHERS = 2
 _THREADS_THAT_ONLY_LAUNCH = 1
 _ONE_AS_MORE_IS_UNTRIED_ON_A_MAC = 1
-_THREADS_THAT_USE_THE_GPU = 1
 _LESS_OF_THE_LAST_MOMENTS = Nemotron3DiarizationStreamingConfig(fifo_length=40, speaker_cache_update_period=40)
 
 
@@ -35,8 +34,16 @@ class Gpu:
     remembering: Nemotron3DiarizationStreamingConfig
     voiceprint: Callable[[str], Callable[[torch.Tensor], torch.Tensor]]
     cpu_threads: int
-    side_by_side: int
+    at_once: int
     does: Does
+
+
+@dataclass(frozen=True)
+class _InThreads:
+    threads: Executor
+
+    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
+        return await asyncio.get_running_loop().run_in_executor(self.threads, torch.inference_mode()(work), on)
 
 
 def gpu_here(precision: Precision) -> Gpu:
@@ -62,8 +69,8 @@ def gpu_here(precision: Precision) -> Gpu:
                 remembering=Nemotron3DiarizationStreamingConfig(),
                 voiceprint=partial(VoiceprintModel, device=card),
                 cpu_threads=_THREADS_THAT_ONLY_LAUNCH,
-                side_by_side=SIDE_BY_SIDE,
-                does=_InItsThread(ThreadPoolExecutor(_THREADS_THAT_USE_THE_GPU)),
+                at_once=SIDE_BY_SIDE,
+                does=_InThreads(ThreadPoolExecutor(max_workers=1)),
             )
         case "Apple":
             from voicewell.session.listener.apple import AppleDiarizer, AppleEncoder, AppleLlm, AppleVoiceprint
@@ -76,19 +83,11 @@ def gpu_here(precision: Precision) -> Gpu:
                 remembering=_LESS_OF_THE_LAST_MOMENTS,
                 voiceprint=AppleVoiceprint,
                 cpu_threads=_CORES_LEAVING_SOME_FOR_OTHERS,
-                side_by_side=_ONE_AS_MORE_IS_UNTRIED_ON_A_MAC,
-                does=_InItsThread(ThreadPoolExecutor(_THREADS_THAT_USE_THE_GPU)),
+                at_once=_ONE_AS_MORE_IS_UNTRIED_ON_A_MAC,
+                does=_InThreads(ThreadPoolExecutor(max_workers=1)),
             )
         case None:
             sys.exit(f"{NEEDS}.")
-
-
-@dataclass(frozen=True)
-class _InItsThread:
-    thread: Executor
-
-    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
-        return await asyncio.get_running_loop().run_in_executor(self.thread, torch.inference_mode()(work), on)
 
 
 @contextmanager
