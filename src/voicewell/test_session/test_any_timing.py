@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from typing import Literal, override
 
 import numpy as np
-import pytest
-from searched import seeds
+from searched import played_with, seeds
 
 from voicewell.session.listener.fake import Said, nth_recording, sound_at
 from voicewell.shared.clock.fake import SettlingLoop
@@ -26,9 +25,20 @@ _WHO_MAY_RECORD = ("host", "guest", "third")
 _TURNS = 5
 _LONG_TURNS = 4
 _SETTLES_WITHIN_SECONDS = 14.0
+_LONG_SECONDS = 8.0
+_AT_ONCE_SECONDS = 1.0
 
 
 type _What = Literal["taps to record", "stops recording", "loses its signal", "has a signal again"]
+
+type _Situation = Literal[
+    "one Phone alone hears a line",
+    "several Phones hear a whole line",
+    "a Phone starts to record during a line",
+    "a Phone loses its signal during a line",
+    "someone else replies at once",
+    "someone talks for long",
+]
 
 
 @dataclass(frozen=True)
@@ -54,6 +64,29 @@ class _Evening:
                 since - _CUT_WITHIN_SECONDS <= cut <= to + _CUT_WITHIN_SECONDS for each in recorded for cut in each
             )
         }
+
+    def situations(self) -> Iterator[_Situation]:
+        for before, line in itertools.pairwise([None, *self.script]):
+            assert line is not None, "only the first has no line before it"
+            during = {each.what for each in self.happens if line.at < each.at < line.end}
+            match sum(self._is_heard_whole(line, phone) for phone in _WHO_MAY_RECORD):
+                case 0:
+                    pass
+                case 1:
+                    yield "one Phone alone hears a line"
+                case _:
+                    yield "several Phones hear a whole line"
+            if "taps to record" in during:
+                yield "a Phone starts to record during a line"
+            if "loses its signal" in during:
+                yield "a Phone loses its signal during a line"
+            if before is not None and before.speaker != line.speaker and line.at - before.end < _AT_ONCE_SECONDS:
+                yield "someone else replies at once"
+            if line.end - line.at > _LONG_SECONDS:
+                yield "someone talks for long"
+
+    def _is_heard_whole(self, line: Said, phone: str) -> bool:
+        return any(first < line.at and line.end < last for first, last in self._recorded_by(phone))
 
     def _recorded_by(self, phone: str) -> Iterator[tuple[float, float]]:
         taps = [
@@ -164,23 +197,48 @@ async def _plays(evening: _Evening) -> HeldPhone:
         return phones["host"]
 
 
-@pytest.mark.parametrize("seed", seeds(8, nightly=100))
-def test_every_word_shows_once_under_who_said_it_however_phones_come_and_go(seed: int) -> None:
-    evening = _evening(seed)
+def test_every_word_shows_once_under_who_said_it_however_phones_come_and_go() -> None:
+    met = set[_Situation]()
 
+    for seed in seeds(8, nightly=100):
+        evening = _evening(seed)
+        met.update(evening.situations())
+        with played_with(seed):
+            _shows_each_word_once_under_its_speaker(evening)
+
+    assert met == {
+        "one Phone alone hears a line",
+        "several Phones hear a whole line",
+        "a Phone starts to record during a line",
+        "a Phone loses its signal during a line",
+        "someone else replies at once",
+    }
+
+
+def _shows_each_word_once_under_its_speaker(evening: _Evening) -> None:
     host = asyncio.run(_plays(evening), loop_factory=SettlingLoop)
-
     speaker_of = evening.speaker_of_each_word_not_cut_short()
     read = [(voice, word) for voice, words in who_said(host) for word in words.split() if word in speaker_of]
     assert [word for _, word in read] == [*speaker_of], f"\n{evening}"
     assert len({(voice, speaker_of[word]) for voice, word in read}) == len(set(speaker_of.values())), f"\n{evening}"
 
 
-@pytest.mark.parametrize("seed", seeds(4, nightly=50))
-def test_no_word_is_lost_or_doubled_between_phones_through_long_talk(seed: int) -> None:
-    evening = _evening_of_long_talk(seed)
+def test_no_word_is_lost_or_doubled_between_phones_through_long_talk() -> None:
+    met = set[_Situation]()
 
-    host = asyncio.run(_plays(evening), loop_factory=SettlingLoop)
+    for seed in seeds(4, nightly=50):
+        evening = _evening_of_long_talk(seed)
+        met.update(evening.situations())
+        with played_with(seed):
+            host = asyncio.run(_plays(evening), loop_factory=SettlingLoop)
+            words = evening.speaker_of_each_word_not_cut_short()
+            assert sorted(word for word in all_words(host).split() if word in words) == sorted(words), f"\n{evening}"
 
-    words = evening.speaker_of_each_word_not_cut_short()
-    assert sorted(word for word in all_words(host).split() if word in words) == sorted(words), f"\n{evening}"
+    assert met == {
+        "one Phone alone hears a line",
+        "several Phones hear a whole line",
+        "a Phone starts to record during a line",
+        "a Phone loses its signal during a line",
+        "someone else replies at once",
+        "someone talks for long",
+    }

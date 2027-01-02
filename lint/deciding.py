@@ -8,10 +8,11 @@ from pathlib import PurePath
 
 from lint.files import module_of
 from lint.one_place import its_own
-from lint.rules import stands_in
+from lint.rules import is_test, stands_in
 from lint.waiting import begun_as, changes_by_method, changes_in, decides, ever_waits, kinds_held, other_names
 
 _DRAWS_LOTS = "default_rng"
+_SEEDS = "seeds"
 _FEWEST_WITH_AN_ORDER = 2
 
 type _Spot = tuple[int, int]
@@ -109,6 +110,7 @@ def badly_decided(python: Mapping[PurePath, str]) -> Iterator[str]:
         yield from _told_in_parts(each, code.held_by(each))
         yield from _changes_only_if_read(each)
     yield from _never_played(code)
+    yield from _never_met({path: body for path, body in python.items() if is_test(path)})
 
 
 def _told_in_parts(holder: _Class, held: Mapping[str, _Class]) -> Iterator[str]:
@@ -196,6 +198,18 @@ def _never_played(code: _Code) -> Iterator[str]:
                 f"may come in any order while {its[0].node.name} waits, and no test tries them so. Build either one "
                 "where a test draws lots with default_rng"
             )
+
+
+def _never_met(tests: Mapping[PurePath, str]) -> Iterator[str]:
+    for path, body in tests.items():
+        for test in (node for node in ast.walk(ast.parse(body)) if isinstance(node, ast.FunctionDef)):
+            plays = _SEEDS in _called_in(test)
+            says = any(isinstance(each, ast.Assert) for each in test.body)
+            if plays and (not says or any(_SEEDS in _called_in(each) for each in test.decorator_list)):
+                yield (
+                    f"{path}:{test.lineno}: never-met: {test.name} passes even if its random orders never meet what it is "
+                    "about. Play every seed in one test, and assert at its end which situations they met together"
+                )
 
 
 def _steps(method: ast.AST) -> Iterator[ast.AST]:

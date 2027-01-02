@@ -156,3 +156,22 @@ def test_what_others_may_tell_in_any_order_is_played_in_random_orders(
 ) -> None:
     code = {"src/voicewell/desk/taps.py": _LETS_IN, "src/voicewell/desk/door.py": f"{_HOLDS}{_ANSWERS}"}
     assert rules_of(badly_decided(placed({**code, **files}))) == rules
+
+
+_EACH_ALONE = '@pytest.mark.parametrize("seed", seeds(8, nightly=100))\ndef test_a(seed):\n    assert play(seed)'
+_TOGETHER = "def test_a():\n    for seed in seeds(8, nightly=100):\n        met.add(play(seed))"
+
+
+@pytest.mark.parametrize(
+    ("rules", "test"),
+    [
+        (["never-met"], _EACH_ALONE),
+        (["never-met"], _TOGETHER),
+        (["never-met"], f"{_TOGETHER}\n        assert met"),
+        ([], f"{_TOGETHER}\n    assert met == EVERYTHING"),
+        ([], "def test_a():\n    tried = random_orders(seeds=seeds(8, nightly=100))\n    assert tried == EVERYTHING"),
+        ([], "def test_a():\n    play(1)"),
+    ],
+)
+def test_random_orders_say_what_they_met(rules: Sequence[str], test: str) -> None:
+    assert rules_of(badly_decided(placed({"src/voicewell/test_desk/test_a.py": test}))) == rules
