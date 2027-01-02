@@ -61,11 +61,13 @@ def load_speech_models(
     models: SpeechModels, does: Does, *, maker: GpuMaker, encoder: Callable[[str], Encoder], llm: Callable[[str], Llm]
 ) -> "LoadedSpeechModels":
     files = models.downloads_for(maker)
-    ctc_folder, llm_folder = speech_model_folder(files.ctc), speech_model_folder(files.llm)
+    ctc_folder = speech_model_folder(files.ctc)
+    hears = encoder(ctc_folder)
+    llm_folder = speech_model_folder(files.llm)
     letters = _letters_in(
         llm_folder, blank=AutoConfig.from_pretrained(ctc_folder, local_files_only=True).blank_token_id
     )
-    return LoadedSpeechModels(encoder(ctc_folder), llm(llm_folder), letters, does=does)
+    return LoadedSpeechModels(hears, llm(llm_folder), letters, does=does)
 
 
 class Letters:
