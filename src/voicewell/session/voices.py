@@ -1,9 +1,9 @@
 import itertools
 import math
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Literal, override
 
 import numpy as np
 import numpy.typing as npt
@@ -88,10 +88,45 @@ class _NamedForNow:
     people: tuple[VoiceId, ...]
 
 
+class _TurnsSaid(Mapping[TurnId, _Turn]):
+    def __init__(self) -> None:
+        self._turns: dict[TurnId, _Turn] = {}
+
+    @override
+    def __getitem__(self, turn: TurnId) -> _Turn:
+        return self._turns[turn]
+
+    @override
+    def __iter__(self) -> Iterator[TurnId]:
+        return iter(self._turns)
+
+    @override
+    def __len__(self) -> int:
+        return len(self._turns)
+
+    def heard(self, turn: TurnId, now: _Turn) -> None:
+        before = self._turns.get(turn)
+        if before is None or not before.counts:
+            self._turns[turn] = now
+        elif now.counts:
+            self._turns[turn] = replace(now, voice=before.voice, stands=before.stands)
+
+    def gone(self, turn: TurnId) -> bool:
+        if goes := (turn in self._turns and not self._turns[turn].named):
+            del self._turns[turn]
+        return goes
+
+    def said_by(self, voice: VoiceNumber | None, turn: TurnId) -> None:
+        self._turns[turn] = replace(self._turns[turn], voice=voice)
+
+    def named(self, turn: TurnId) -> None:
+        self._turns[turn] = replace(self._turns[turn], stands="named")
+
+
 class Voices:
     def __init__(self, enrolled: Sequence[EnrolledVoice], *, tell: Callable[[WhoIsWho], None]) -> None:
         self._tell = tell
-        self._turns: dict[TurnId, _Turn] = {}
+        self._turns = _TurnsSaid()
         self._names: dict[VoiceNumber, _Remembered | _NamedForNow] = {}
         self._people = {voice.id: _Person(voice, direction(np.array(voice.voiceprint))) for voice in enrolled}
         self._numbers = map(VoiceNumber, itertools.count(1))
@@ -103,33 +138,25 @@ class Voices:
         now = _Turn(
             direction(np.array(voiceprint)), max(seconds, _LEAST_SECONDS), "settled" if settled else "live", None
         )
-        before = self._turns.get(turn)
-        if before is None or not before.counts:
-            self._turns[turn] = now
-        elif settled:
-            self._turns[turn] = replace(now, voice=before.voice, stands=before.stands)
+        self._turns.heard(turn, now)
         if settled and not self._turns[turn].named:
             self._settle(turn)
         self._look_again()
 
     def gone(self, turn: TurnId) -> None:
-        if turn in self._turns and not self._turns[turn].named:
-            del self._turns[turn]
+        if self._turns.gone(turn):
             self._look_again()
 
     def _settle(self, turn: TurnId) -> None:
         was = self._turns[turn].voice
-        self._say(turn, voice=None)
+        self._turns.said_by(None, turn)
         said = self._turns[turn]
         likeliest = self._likeliest(said, lambda known_seconds: self._needed(said, known_seconds))
         if likeliest is not None:
-            self._say(turn, voice=self._here(likeliest))
+            self._turns.said_by(self._here(likeliest), turn)
         else:
             is_free = was is not None and was not in self._sounds() and was not in self._names
-            self._say(turn, voice=was if is_free else self._new())
-
-    def _say(self, turn: TurnId, *, voice: VoiceNumber | None) -> None:
-        self._turns[turn] = replace(self._turns[turn], voice=voice)
+            self._turns.said_by(was if is_free else self._new(), turn)
 
     def _look_again(self) -> None:
         while self._move_turns() or self._join_two():
@@ -137,7 +164,7 @@ class Voices:
         for turn, said in list(self._turns.items()):
             if not said.counts:
                 likeliest = self._likeliest(said, lambda _known_seconds: ONE_PERSON)
-                self._say(turn, voice=None if likeliest is None else self._here(likeliest))
+                self._turns.said_by(None if likeliest is None else self._here(likeliest), turn)
         self._tell_all()
 
     def _likeliest(self, said: _Turn, needed: Callable[[float], float]) -> VoiceNumber | VoiceId | None:
@@ -219,7 +246,7 @@ class Voices:
         for (number, _, voice), likenesses in zip(free, alike, strict=True):
             likeliest = int(likenesses.argmax())
             if likenesses[likeliest] > likenesses[voices[voice]] + _ANY_DIFFERENCE:
-                self._say(number, voice=list(sounds)[likeliest])
+                self._turns.said_by(list(sounds)[likeliest], number)
                 moved = True
         return moved
 
@@ -250,7 +277,7 @@ class Voices:
         joins, into = sorted((one, other), key=lambda voice: (voice in self._names, sounds[voice].seconds, -voice))
         for turn, said in list(self._turns.items()):
             if said.voice == joins:
-                self._say(turn, voice=into)
+                self._turns.said_by(into, turn)
         return into
 
     def name(self, turn: TurnId, name: str, *, remember: bool) -> None:
@@ -258,12 +285,10 @@ class Voices:
         if voice is None or not text:
             return
         as_heard = self._as_now_heard()
-        if not self._turns[turn].counts:
-            self._turns[turn] = replace(self._turns[turn], stands="settled")
         if not self._speaks_for_all(turn, voice=voice, text=text):
             voice = self._new()
-            self._say(turn, voice=voice)
-        self._turns[turn] = replace(self._turns[turn], stands="named")
+            self._turns.said_by(voice, turn)
+        self._turns.named(turn)
         people = self._still_them(voice, text=text)
         for other in [other for other in self._sounds() if other != voice and self._is_called(other, text)]:
             people = (*self._names[other].people, *people)

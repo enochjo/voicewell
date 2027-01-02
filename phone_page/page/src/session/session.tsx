@@ -1,4 +1,6 @@
 import { type ReactNode, useRef } from "react";
+import { timeShown } from "../account/receipt";
+import { endedShown } from "../core/ending";
 import { sessionShown } from "../core/session";
 import { useAtFirst } from "../look/hooks/at_first";
 import { useChanged } from "../look/hooks/changed";
@@ -19,14 +21,15 @@ import { useDimming, Veil } from "./veil";
 import "./session.css";
 
 export function Session() {
-  const { happened, page } = usePage();
-  const { naming, menuOut, covered, startWaits, conversation, voicesNameable, problems, ended } = sessionShown(page);
+  const { happened, page, world } = usePage();
+  const { naming, menuOut, covered, startWaits, conversation, voicesNameable, problems } = sessionShown(page);
+  const ended = endedShown(page, timeShown(world));
   const session = useRef<HTMLElement>(null);
   const dimming = useDimming(covered);
   const [card, cardGone] = useKeptUntilGone(naming);
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null);
   const under = card !== null || menuOver !== null;
-  const sawItEnd = useAtFirst(!ended);
+  const sawItEnd = useAtFirst(ended === null);
   const { isPaused, goesToLatest } = useFollowing(followingOf, session, under);
   return (
     <>
@@ -41,7 +44,7 @@ export function Session() {
             />
           )}
           {problems === null ? null : <Problems problems={problems} held={under} />}
-          {ended && menuOver === null ? <Ending comes={sawItEnd} /> : null}
+          {ended !== null && menuOver === null ? <Ending shown={ended} comes={sawItEnd} /> : null}
         </BelowInvitation>
       </main>
       <Latest

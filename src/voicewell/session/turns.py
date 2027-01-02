@@ -235,7 +235,7 @@ class Turns:
             may_change=False,
             read_with=read_with,
         )
-        del self._choosing[choice.phrase.id]
+        self._choose_no_more(choice.phrase.id)
         written = next((words for words in shared if words[-1] == best.words), ())
         earlier = dict(zip(choice.earlier, written, strict=False))
         self._follow(self._phrases.is_decided(choice.phrase.id, chosen, earlier=earlier))

@@ -1,4 +1,5 @@
 import { accountShown } from "../page/src/core/account";
+import { endedShown } from "../page/src/core/ending";
 import type { Answered } from "../page/src/core/front_desk";
 import type { Happening } from "../page/src/core/happening";
 import type { PageHeld } from "../page/src/core/held";
@@ -12,6 +13,7 @@ import { newGroupShown, openShown, otherGroupsShown, startShown } from "../page/
 import type { Effect } from "../page/src/core/step";
 import type { SignInMark } from "../page/src/wire/front_desk_asks";
 import type { TurnId } from "../page/src/wire/session_messages";
+import { inSeoul } from "../played_page";
 import { AccountTold, asksAnewOnce } from "./account_asks";
 import type { PlayedFrontDesk } from "./front_desk";
 import { answerTo, isAnswerTo, isTheirs, type OpensOrShuts, opensOrShuts } from "./happenings";
@@ -27,7 +29,7 @@ export interface Broken {
   readonly saw: string;
 }
 
-const isOver = (page: PageHeld) => pageShown(page).kind === "session" && sessionShown(page).ended;
+const isOver = (page: PageHeld) => endedShown(page, inSeoul) !== null;
 
 function deletionGoesOn({ before, happening, phone: { page } }: JustHappened): string | null {
   const [was, now] = [accountShown(before)?.deletion, accountShown(page)?.deletion];

@@ -20,22 +20,36 @@ _HANDLES = re.compile(
     r"[:=] (?:None \| )?(?:(?:set|list)\[)?asyncio\.(?:Condition|Event|Future|Lock|Queue|Semaphore|Task|TaskGroup)\b"
 )
 
+_REACHES_OUT = "adapter"
+_KEPT_BY = re.compile(r"\[(\w+)")
 _KIND = re.compile(r"= (\w+)\(|\w: '?(\w+)")
 
 
 def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
-    for path, body in python.items():
-        for keeper in ast.walk(ast.parse(body)) if decides(path) else ():
-            if isinstance(keeper, ast.ClassDef) and ever_waits(keeper):
-                for fact, line in _changing(keeper).items():
-                    yield (
-                        f"{path}:{line}: waiting: {keeper.name} waits, and changes {fact} meanwhile. Keep {fact} in a class "
-                        "that never waits, which is told what happened and hands back what to ask"
-                    )
+    trees = {path: ast.parse(body) for path, body in python.items() if decides(path)}
+    id_types = {id_type for tree in trees.values() for id_type in _id_types(tree)}
+    for path, tree in trees.items():
+        keepers = [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and ever_waits(node)]
+        for keeper, fact, line in ((each, *changed) for each in keepers for changed in _changing(each).items()):
+            kept_by = _KEPT_BY.findall(begun_as(keeper).get(fact, ""))
+            if path.stem != _REACHES_OUT or not id_types.isdisjoint(kept_by):
+                yield (
+                    f"{path}:{line}: waiting: {keeper.name} waits, and changes {fact} meanwhile. Keep {fact} in a class "
+                    "that never waits, which is told what happened and hands back what to ask"
+                )
 
 
 def decides(path: PurePath) -> bool:
-    return not stands_in(path) and path.stem not in {"adapter", "faked"}
+    return not stands_in(path) and path.stem != "faked"
+
+
+def _id_types(tree: ast.Module) -> Iterator[str]:
+    for node in tree.body:
+        match node:
+            case ast.Assign(value=ast.Call(func=ast.Name(id="NewType"), args=[ast.Constant(value=str(name)), _])):
+                yield name
+            case _:
+                pass
 
 
 def ever_waits(keeper: ast.ClassDef) -> bool:

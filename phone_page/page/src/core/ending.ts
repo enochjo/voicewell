@@ -2,7 +2,7 @@ import type { Receipt } from "../wire/front_desk_asks";
 import type { AnswerHandlers } from "./answers_wanted";
 import { asking, askingLater, askingToEnd } from "./front_desk";
 import type { EndingHappening } from "./happening";
-import { type PageHeld, placeIn } from "./held";
+import { type PageHeld, pageIn } from "./held";
 import { forgetting } from "./kept";
 import { micWanted } from "./mic";
 import type { Hosted, Place, PlaceOf } from "./place";
@@ -104,22 +104,36 @@ type HostsReceiptShown =
   | (ToldShown & { readonly stage: "preparing" | "slow" })
   | { readonly stage: "come"; readonly says: string | null; readonly came: ReceiptShown };
 
-interface EndedShown {
+interface EndingTold {
   readonly line: string;
   readonly receipt: HostsReceiptShown | null;
 }
 
-export function endedShown(page: PageHeld, read: boolean, time: TimeShown): EndedShown {
-  const { was } = placeIn(page, "session_ended");
+export interface EndedShown {
+  readonly told: EndingTold;
+  readonly untilRead: EndingTold;
+}
+
+export function endedShown(page: PageHeld, time: TimeShown): EndedShown | null {
+  const { place } = pageIn(page);
+  if (place.kind !== "session_ended") {
+    return null;
+  }
+  const { was } = place;
+  const isCome = was.kind === "hosted" && cameOf(was) !== null;
+  const told = endingTold(was, time);
+  return { told, untilRead: isCome ? endingTold({ ...was, receipt: "preparing" }, time) : told };
+}
+
+function endingTold(was: PlaceOf<"session_ended">["was"], time: TimeShown): EndingTold {
   switch (was.kind) {
     case "unseen":
       return { line: ENDED_LINES[was.notStarted ?? "started"], receipt: null };
     case "visited":
       return { line: ENDED_LINE, receipt: null };
     case "hosted": {
-      const told: Hosted = read || cameOf(was) === null ? was : { ...was, receipt: "preparing" };
-      const ending = told.endedHere && typeof told.receipt === "string";
-      return { line: ending ? "Ending session" : ENDED_LINE, receipt: receiptTold(told, time) };
+      const ending = was.endedHere && typeof was.receipt === "string";
+      return { line: ending ? "Ending session" : ENDED_LINE, receipt: receiptTold(was, time) };
     }
   }
 }
