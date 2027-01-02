@@ -265,8 +265,12 @@ export function statusOn(page: PageHeld, at = 0): string | null {
 
 export const inSeoul = { zone: "Asia/Seoul", momentWritten: clock.momentWritten };
 
-export function endOn(page: PageHeld, read = true): ReturnType<typeof endedShown> {
-  return endedShown(page, read, inSeoul);
+export function endOn(page: PageHeld, read = true): NonNullable<ReturnType<typeof endedShown>> {
+  const shown = endedShown(page, read, inSeoul);
+  if (shown === null) {
+    throw new Error("The session hasn't ended");
+  }
+  return shown;
 }
 
 function problemsOn(page: PageHeld): readonly ProblemShown[] {

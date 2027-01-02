@@ -2,7 +2,7 @@ import type { Receipt } from "../wire/front_desk_asks";
 import type { AnswerHandlers } from "./answers_wanted";
 import { asking, askingLater, askingToEnd } from "./front_desk";
 import type { EndingHappening } from "./happening";
-import { type PageHeld, placeIn } from "./held";
+import { type PageHeld, pageIn } from "./held";
 import { forgetting } from "./kept";
 import { micWanted } from "./mic";
 import type { Hosted, Place, PlaceOf } from "./place";
@@ -109,8 +109,12 @@ interface EndedShown {
   readonly receipt: HostsReceiptShown | null;
 }
 
-export function endedShown(page: PageHeld, read: boolean, time: TimeShown): EndedShown {
-  const { was } = placeIn(page, "session_ended");
+export function endedShown(page: PageHeld, read: boolean, time: TimeShown): EndedShown | null {
+  const { place } = pageIn(page);
+  if (place.kind !== "session_ended") {
+    return null;
+  }
+  const { was } = place;
   switch (was.kind) {
     case "unseen":
       return { line: ENDED_LINES[was.notStarted ?? "started"], receipt: null };

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { AccountCard } from "../account/card";
-import { languageShown } from "../core/languages";
+import { languageShown, languagesShown } from "../core/languages";
 import { speechModelsShown } from "../core/speech_models";
 import { newGroupShown, openShown, type StartShown, startShown } from "../core/start";
 import { useFolding } from "../look/motion";
@@ -64,7 +64,13 @@ export function Start() {
                 open={open}
                 folds={folding.folds}
                 cards={[
-                  [languageRow({ page, speaks, tapped: { kind: "panel_tapped", opens: "languages" } })],
+                  [
+                    languageRow({
+                      languages: languagesShown(page),
+                      speaks,
+                      tapped: { kind: "panel_tapped", opens: "languages" },
+                    }),
+                  ],
                   ...(models === null ? [] : [[modelsRow(models, cardsListed)]]),
                 ]}
               />

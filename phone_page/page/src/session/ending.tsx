@@ -20,7 +20,11 @@ const oncePreparingIsRead = (then: () => void) => clock.after(motionTime("--moti
 
 export function Ending({ comes }: { readonly comes: boolean }) {
   const { happened, page, world } = usePage();
-  const { line, receipt } = endedShown(page, true, timeShown(world));
+  const shown = endedShown(page, true, timeShown(world));
+  if (shown === null) {
+    return null;
+  }
+  const { line, receipt } = shown;
   if (receipt !== null) {
     return <HostsEnding comes={comes} />;
   }
@@ -39,7 +43,11 @@ export function Ending({ comes }: { readonly comes: boolean }) {
 function HostsEnding({ comes }: { readonly comes: boolean }) {
   const { happened, page, world } = usePage();
   const read = usePreparingRead(!comes, oncePreparingIsRead);
-  const { line, receipt } = endedShown(page, read, timeShown(world));
+  const shown = endedShown(page, read, timeShown(world));
+  if (shown === null) {
+    return null;
+  }
+  const { line, receipt } = shown;
   return (
     <div {...markedAs("ending")}>
       <Message circle={VOICEWELLS_CIRCLE} rises={comes} continues={false} whose="voicewell" bubble={null}>
