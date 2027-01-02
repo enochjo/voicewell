@@ -18,8 +18,8 @@ async def does[A, B](work: Callable[[A], B], on: A) -> B:
 
 
 def settled(models: FakeSpeechModels, *, at_once: int) -> WordsHeard | None:
-    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does, at_once=at_once)
-    return asyncio.run(loaded.settled(models.sounds))
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, at_once=at_once)
+    return asyncio.run(loaded.settled(models.sounds, does))
 
 
 def words_heard(models: FakeSpeechModels, *, at_once: int = 1) -> WordsHeard:
@@ -29,10 +29,10 @@ def words_heard(models: FakeSpeechModels, *, at_once: int = 1) -> WordsHeard:
 
 
 async def judged(models: FakeSpeechModels, said: Sequence[tuple[SpokenLanguage, str]]) -> Sequence[HeardAs]:
-    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does, at_once=1)
-    heard = await loaded.settled(models.sounds)
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, at_once=1)
+    heard = await loaded.settled(models.sounds, does)
     assert heard is not None
-    return await heard.judged(said)
+    return await heard.judged(said, does)
 
 
 def doubted(heard: HeardAs) -> list[str]:
@@ -145,14 +145,14 @@ class TestSettlingOnWords:
             async def in_turn[A, B](work: Callable[[A], B], on: A) -> B:
                 return await asyncio.get_running_loop().run_in_executor(one_at_a_time, work, on)
 
-            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=in_turn, at_once=1)
+            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, at_once=1)
 
             async def settles() -> None:
-                await loaded.settled(models.sounds)
+                await loaded.settled(models.sounds, in_turn)
                 done.append("settled")
 
             async def shows_live() -> None:
-                await loaded.live({PhraseId(1): models.sounds[0]})
+                await loaded.live({PhraseId(1): models.sounds[0]}, in_turn)
                 done.append("live")
 
             await asyncio.gather(settles(), shows_live())
@@ -178,7 +178,7 @@ class TestSettlingOnWords:
         heard = words_heard(FakeSpeechModels(Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"}))
 
         async def judged() -> Sequence[HeardAs]:
-            return await heard.judged([("eng_Latn", "We will meet."), ("eng_Latn", "We will eat.")])
+            return await heard.judged([("eng_Latn", "We will meet."), ("eng_Latn", "We will eat.")], does)
 
         meet, eat = asyncio.run(judged())
 
@@ -191,14 +191,14 @@ class TestSettlingOnWords:
         undisturbed = asyncio.run(judged(models, [("eng_Latn", reread)]))
 
         async def judged_after_a_failure() -> Sequence[HeardAs]:
-            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does, at_once=1)
-            heard = await loaded.settled(models.sounds)
+            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, at_once=1)
+            heard = await loaded.settled(models.sounds, does)
             assert heard is not None
             models.fails_once_read = True
             with pytest.raises(torch.OutOfMemoryError):
-                await heard.judged([("eng_Latn", misread)])
+                await heard.judged([("eng_Latn", misread)], does)
             models.fails_once_read = False
-            return await heard.judged([("eng_Latn", reread)])
+            return await heard.judged([("eng_Latn", reread)], does)
 
         assert asyncio.run(judged_after_a_failure()) == undisturbed
 
@@ -209,7 +209,7 @@ class TestSettlingOnWords:
         read_before = models.letters_read
 
         async def judged() -> Sequence[HeardAs]:
-            return await heard.judged([("eng_Latn", "We will eat before the train leaves for the boats.")])
+            return await heard.judged([("eng_Latn", "We will eat before the train leaves for the boats.")], does)
 
         asyncio.run(judged())
 

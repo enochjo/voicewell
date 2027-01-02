@@ -35,13 +35,12 @@ class Gpu:
     voiceprint: Callable[[str], Callable[[torch.Tensor], torch.Tensor]]
     cpu_threads: int
     at_once: int
-    does_one_thing_at_a_time: bool
     does: Does
 
 
 @dataclass(frozen=True)
 class _InThreads:
-    threads: Executor | None
+    threads: Executor
 
     async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B:
         return await asyncio.get_running_loop().run_in_executor(self.threads, torch.inference_mode()(work), on)
@@ -71,8 +70,7 @@ def gpu_here(precision: Precision) -> Gpu:
                 voiceprint=partial(VoiceprintModel, device=card),
                 cpu_threads=_THREADS_THAT_ONLY_LAUNCH,
                 at_once=SIDE_BY_SIDE,
-                does_one_thing_at_a_time=False,
-                does=_InThreads(None),
+                does=_InThreads(ThreadPoolExecutor(max_workers=1)),
             )
         case "Apple":
             from voicewell.session.listener.apple import AppleDiarizer, AppleEncoder, AppleLlm, AppleVoiceprint
@@ -86,7 +84,6 @@ def gpu_here(precision: Precision) -> Gpu:
                 voiceprint=AppleVoiceprint,
                 cpu_threads=_CORES_LEAVING_SOME_FOR_OTHERS,
                 at_once=_ONE_AS_MORE_IS_UNTRIED_ON_A_MAC,
-                does_one_thing_at_a_time=True,
                 does=_InThreads(ThreadPoolExecutor(max_workers=1)),
             )
         case None:

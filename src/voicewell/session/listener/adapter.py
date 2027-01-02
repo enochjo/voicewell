@@ -1,6 +1,4 @@
-import asyncio
-from collections.abc import Callable, Generator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import torch
@@ -9,7 +7,8 @@ from voicewell.session.ids import PhraseId
 from voicewell.session.listener import RATE, DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
 from voicewell.session.listener.gpu import Gpu, has_to_fit
-from voicewell.session.listener.speech_models import Does, LoadedSpeechModels, WordsHeard, load_speech_models
+from voicewell.session.listener.gpu_jobs import GpuJobs, Job
+from voicewell.session.listener.speech_models import LoadedSpeechModels, WordsHeard, load_speech_models
 from voicewell.shared.clock import Clock
 from voicewell.shared.gpu_steps import say_loaded
 from voicewell.shared.languages import SpokenLanguage
@@ -26,11 +25,11 @@ def load_listener(speech_models: SpeechModels, gpu: Gpu, clock: Clock) -> "GpuLi
         diarizer = Diarizer(gpu.diarizer, remembering=gpu.remembering)
         voiceprint = gpu.voiceprint(voiceprint_file())
         words = load_speech_models(
-            speech_models.downloads_for(gpu.maker), gpu.does, encoder=gpu.encoder, llm=gpu.llm, at_once=gpu.at_once
+            speech_models.downloads_for(gpu.maker), encoder=gpu.encoder, llm=gpu.llm, at_once=gpu.at_once
         )
     say_loaded(clock.now())
     models = LoadedModels(words, diarizer, diarizer.streaming, voiceprint)
-    return GpuListener(models, gpu.does, does_one_thing_at_a_time=gpu.does_one_thing_at_a_time)
+    return GpuListener(models, GpuJobs(gpu.does, clock))
 
 
 @dataclass(frozen=True)
@@ -42,39 +41,37 @@ class LoadedModels:
 
 
 class GpuListener:
-    def __init__(self, models: LoadedModels, does: Does, *, does_one_thing_at_a_time: bool) -> None:
+    def __init__(self, models: LoadedModels, jobs: GpuJobs) -> None:
         self._models = models
-        self._does = does
-        self._does_one_thing_at_a_time = does_one_thing_at_a_time
-        self._settling = _PhrasesBeingSettled()
+        self._jobs = jobs
 
     @property
     def streaming(self) -> Streaming:
         return self._models.streaming
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        return await self._does(self._models.diarizer, steps)
+        does = self._jobs.one(Job.TELL_WHO_TALKS)
+        return await does(self._models.diarizer, steps)
 
     async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
-        if self._does_one_thing_at_a_time:
-            await self._settling.none_left.wait()
+        does = self._jobs.one(Job.UPDATE_LIVE_WORDS)
         sounds = {phrase: _as_loud(stretch.whole.samples) for phrase, stretch in talking.items()}
         return {
             phrase: HeardLive(
                 words,
-                await self._does(self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]),
+                await does(self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]),
             )
-            for phrase, words in (await self._models.words.live(sounds)).items()
+            for phrase, words in (await self._models.words.live(sounds, does)).items()
             if words
         }
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardOnTheGpu | None":
-        with self._settling.one_more():
-            words = await self._models.words.settled([_as_loud(stretch.whole.samples) for stretch in clearest_first])
-            if words is None:
-                return None
-            voices = [stretch.voice for stretch in clearest_first]
-            return _HeardOnTheGpu(words, await self._does(self._how_it_sounds, voices))
+        does = self._jobs.one(Job.FINISH_WHAT_WAS_SAID)
+        words = await self._models.words.settled([_as_loud(stretch.whole.samples) for stretch in clearest_first], does)
+        if words is None:
+            return None
+        voices = [stretch.voice for stretch in clearest_first]
+        return _HeardOnTheGpu(words, await does(self._how_it_sounds, voices), self._jobs)
 
     def _how_it_sounds(self, through_each: Sequence[torch.Tensor]) -> tuple[float, ...]:
         voices = [self._models.voiceprint(_as_loud(voice)) for voice in through_each]
@@ -82,35 +79,19 @@ class GpuListener:
         return tuple(voice.tolist())
 
 
-class _PhrasesBeingSettled:
-    def __init__(self) -> None:
-        self.none_left = asyncio.Event()
-        self.none_left.set()
-        self._count = 0
-
-    @contextmanager
-    def one_more(self) -> Generator[None]:
-        self._count += 1
-        self.none_left.clear()
-        try:
-            yield
-        finally:
-            self._count -= 1
-            if not self._count:
-                self.none_left.set()
-
-
 @dataclass(frozen=True)
 class _HeardOnTheGpu:
     words: WordsHeard
     voiceprint: tuple[float, ...]
+    jobs: GpuJobs
 
     @property
     def hearings(self) -> Sequence[HeardAs]:
         return self.words.hearings
 
     async def judged(self, readings: Sequence[str], *, language: SpokenLanguage) -> Sequence[HeardAs]:
-        return await self.words.judged([(language, words) for words in readings])
+        does = self.jobs.one(Job.FINISH_WHAT_WAS_SAID)
+        return await self.words.judged([(language, words) for words in readings], does)
 
 
 def _as_loud(samples: torch.Tensor) -> torch.Tensor:

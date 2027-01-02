@@ -49,7 +49,7 @@ class Memory(Protocol):
 @dataclass(frozen=True)
 class WordsHeard:
     hearings: Sequence[HeardAs]
-    judged: Callable[[Sequence[_WrittenIn]], Awaitable[Sequence[HeardAs]]]
+    judged: Callable[[Sequence[_WrittenIn], "Does"], Awaitable[Sequence[HeardAs]]]
 
 
 class Does(Protocol):
@@ -58,7 +58,6 @@ class Does(Protocol):
 
 def load_speech_models(
     files: Downloads,
-    does: Does,
     *,
     encoder: Callable[[str], Encoder],
     llm: Callable[[str], Llm],
@@ -70,7 +69,7 @@ def load_speech_models(
     letters = _letters_in(
         llm_folder, blank=AutoConfig.from_pretrained(ctc_folder, local_files_only=True).blank_token_id
     )
-    return LoadedSpeechModels(hears, llm(llm_folder), letters, does=does, at_once=at_once)
+    return LoadedSpeechModels(hears, llm(llm_folder), letters, at_once=at_once)
 
 
 class Letters:
@@ -106,27 +105,28 @@ class Letters:
 
 
 class LoadedSpeechModels:
-    def __init__(self, encoder: Encoder, llm: Llm, letters: Letters, *, does: Does, at_once: int) -> None:
-        self._does = does
+    def __init__(self, encoder: Encoder, llm: Llm, letters: Letters, *, at_once: int) -> None:
         self._at_once = at_once
         self._letters = letters
         self._ctc = _Ctc(encoder, letters)
         self._llm = _Corrector(llm, letters)
 
-    async def live(self, phrases: Mapping[PhraseId, torch.Tensor]) -> Mapping[PhraseId, str]:
-        return dict(zip(phrases, await self._in_steps(self._ctc.written_live, [*phrases.values()]), strict=True))
+    async def live(self, phrases: Mapping[PhraseId, torch.Tensor], does: Does) -> Mapping[PhraseId, str]:
+        return dict(zip(phrases, await self._in_steps(self._ctc.written_live, [*phrases.values()], does), strict=True))
 
-    async def settled(self, clearest_first: Sequence[torch.Tensor]) -> WordsHeard | None:
-        clearest, *others = await self._in_steps(self._ctc.drafted, clearest_first)
+    async def settled(self, clearest_first: Sequence[torch.Tensor], does: Does) -> WordsHeard | None:
+        clearest, *others = await self._in_steps(self._ctc.drafted, clearest_first, does)
         chances, drafts, of_others = clearest.chances, clearest.drafts, [each.drafts for each in others]
         if not any(as_heard(words) for written in (drafts, *of_others) for words in written.values()):
             return None
-        heard = await self._does(self._llm.hears, clearest_first[0])
-        likely = await self._does(functools.partial(self._ctc.likely, chances), drafts)
+        heard = await does(self._llm.hears, clearest_first[0])
+        likely = await does(functools.partial(self._ctc.likely, chances), drafts)
         corrected = {
             language: words
             for languages in self._steps(likely)
-            for language, words in (await self._corrected(heard, {each: drafts[each] for each in languages})).items()
+            for language, words in (
+                await self._corrected(heard, {each: drafts[each] for each in languages}, does)
+            ).items()
         }
         said = {
             (language, words): None
@@ -135,32 +135,34 @@ class LoadedSpeechModels:
             if language in (likely or SPEAKABLE) and as_heard(words)
         }
         judged = functools.partial(self._judged, chances=chances, heard=heard)
-        return WordsHeard(await judged([*said]), judged)
+        return WordsHeard(await judged([*said], does), judged)
 
-    async def _in_steps[A, B](self, work: Callable[[Sequence[A]], Sequence[B]], on: Sequence[A]) -> Sequence[B]:
-        return [each for some in self._steps(on) for each in await self._does(work, some)]
+    async def _in_steps[A, B](
+        self, work: Callable[[Sequence[A]], Sequence[B]], on: Sequence[A], does: Does
+    ) -> Sequence[B]:
+        return [each for some in self._steps(on) for each in await does(work, some)]
 
     def _steps[A](self, work: Sequence[A]) -> Sequence[Sequence[A]]:
         return [*itertools.batched(work, self._at_once)]
 
     async def _corrected(
-        self, heard: "_HeardByLlm", drafts: Mapping[SpokenLanguage, str]
+        self, heard: "_HeardByLlm", drafts: Mapping[SpokenLanguage, str], does: Does
     ) -> Mapping[SpokenLanguage, str]:
         so_far = {language: self._llm.begins(draft, language) for language, draft in drafts.items()}
         while reading := [each for each in so_far.values() if isinstance(each, _Reading)]:
-            read = await self._does(functools.partial(self._llm.reads_on, heard), reading)
+            read = await does(functools.partial(self._llm.reads_on, heard), reading)
             so_far |= {before.language: after for before, after in zip(reading, read, strict=True)}
         return {language: words for language, words in so_far.items() if isinstance(words, str)}
 
     async def _judged(
-        self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, heard: "_HeardByLlm"
+        self, said: Sequence[_WrittenIn], does: Does, *, chances: torch.Tensor, heard: "_HeardByLlm"
     ) -> Sequence[HeardAs]:
         plain = [(language, as_heard(words)) for language, words in said]
-        fits = await self._does(functools.partial(self._ctc.fits, chances), [words for _, words in plain])
-        letter_fits = await self._does(functools.partial(self._ctc.letter_fits, chances), [words for _, words in plain])
+        fits = await does(functools.partial(self._ctc.fits, chances), [words for _, words in plain])
+        letter_fits = await does(functools.partial(self._ctc.letter_fits, chances), [words for _, words in plain])
         spelled = [(language, tuple(self._letters.spelled(words))) for language, words in plain]
         for some in self._steps(heard.unread(spelled)):
-            await self._does(heard.reads_whole, some)
+            await does(heard.reads_whole, some)
         judged = []
         for (language, words), (_, as_read), each, fit, by_ctc in zip(
             said, plain, spelled, fits, letter_fits, strict=True
