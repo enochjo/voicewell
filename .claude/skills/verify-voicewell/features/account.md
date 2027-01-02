@@ -8,7 +8,7 @@ Someone signed in sees their Credits on Start. Behind them are what they can buy
 - `account.buy`: an Account that may buy sees what each payment gives, and pays at Stripe in a new tab.
 - `account.refund`: what is left of what they bought is refunded, with two taps.
 - `account.sign-out`: signing out lasts through a reload, and signing in again finds the same Account.
-- `account.delete`: deleting it takes the name and the email away, the voices they tapped as theirs, and each Group with no other Member.
+- `account.delete`: deleting it takes the name and the email away, the voices they tapped as theirs, and each Group with no other Member. What is left of the Credits they bought is refunded.
 
 ## How to get to it (user POV)
 
@@ -25,7 +25,7 @@ Preconditions: the baseline. No session is needed.
 - **Buy (`account.buy`).** `1-offers` has $6, $12, $24 and $60, each with the Credits it gives: $5, $10, $20 and $50. A tap on one opens a new tab at the faked Stripe, which has only Pay and Back. In `1-not-paid`, Back has led to a small page that says nothing was paid, and in `1-paid`, Pay has led to one that says the payment is made. Once that tab is closed, the first page shows the new Credits by itself. In `2-account`, Jon may not buy yet, so his Credits have no arrow and nothing opens.
 - **Refund (`account.refund`).** The owner has bought $10.00 of Credits. In `1-refund-offered`, a red button under the amounts says `Refund $10.00`, and in `1-refund-second-tap` it says `Confirm refund of $10.00`. `owner runs accounts` still has $15.00 then, as one tap asks for nothing. Shutting Credits puts the first tap back. After both taps, `1-refunded` says how much was refunded and how long it can take, and `owner runs accounts` has $5.00.
 - **Sign out (`account.sign-out`).** `jon taps Sign out`, and the sign-in button is still there after `jon reloads`. Signing in again finds $7.50.
-- **Delete (`account.delete`).** `jon confirms Delete Account`. `owner runs accounts` has jon@voicewell.test before it. After it, that line is gone and there is a Deleted Account with a number. `owner runs voices` lists Jazz, which has no other Member, before it and not after. The `remembered-people` journey proves that the tapped voices go.
+- **Delete (`account.delete`).** `jon confirms Delete Account`. `owner runs accounts` has jon@voicewell.test before it. After it, that line is gone and there is a Deleted Account with a number. `owner runs voices` lists Jazz, which has no other Member, before it and not after. The `remembered-people` journey proves that the tapped voices go. The owner then buys $10.00 again, and `7-deleting-refunds` says that it will be refunded. `owner runs accounts` has the owner's $15.00 before, and a Deleted Account with $5.00 after.
 
 ## Gotchas
 

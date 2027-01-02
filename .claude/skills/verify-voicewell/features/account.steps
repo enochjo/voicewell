@@ -59,3 +59,17 @@ jon sees Continue with a fake Google
 jon pictures 6-deleted
 owner runs accounts
 owner runs voices
+owner taps $12 gets $10
+owner turns to the new tab
+owner taps Pay
+owner sees Payment made
+owner closes the tab
+owner sees Refund $10.00
+owner taps Delete Account
+owner sees Your remaining $10.00 will be refunded to your card.
+owner pictures 7-deleting-refunds
+owner runs accounts
+owner confirms Delete Account
+owner sees Continue with a fake Google
+owner pictures 8-owner-deleted
+owner runs accounts

@@ -12,7 +12,7 @@ People who meet together share a Group. Someone signed in makes one, and a Guest
 
 ## How to get to it (user POV)
 
-- Start, signed in, with no Group: a new Group. With one: its name, then the + at the start of the row beneath it, under "Switch to", named `Create Group`. Their other Groups follow it there, each a tap to choose. While a Group is named, only its name, Cancel and Create are there.
+- Start, signed in, with no Group: a new Group. With one: its name, then the + beneath it, named `Create Group`. Their other Groups follow it in that row, each a tap to choose, and only then does "Switch to" stand above. While a Group is named, all of Start below the top is its name, Cancel and Create.
 - In a session, as a Guest: the Menu, Become a Member. It asks them to sign in if they haven't.
 - Start: the Group's name. The other Members stand below, each with an X, and Leave Group under them. The last Member sees Delete Group.
 
@@ -23,7 +23,7 @@ Preconditions: the baseline.
 `$verify drive <run> groups < .claude/skills/verify-voicewell/features/groups.steps`
 
 - **Make (`groups.make`).** `hal taps Create`, and Start session can be tapped. After `hal taps Cancel`, Chess is still in the heading to tap, and there is no Bridge.
-- **Choose (`groups.choose`).** Hal makes Darts too. `hal taps Chess` puts Chess in the heading and shuts the panel, in `2-chosen`.
+- **Choose (`groups.choose`).** `1-one-group` has the + alone, without "Switch to". Hal makes Darts too. `hal taps Chess` puts Chess in the heading and shuts the panel, in `2-chosen`.
 - **Join (`groups.join`).** `ida confirms Become a Member`, and `5-on-her-start` offers a session with Chess.
 - **Remove (`groups.remove`).** `hal taps Remove ida`, twice. `9-removing` still has ida, on a red button, `10-removed` has only Delete Group, and `11-gone-from-her-start` no Chess.
 - **Leave (`groups.leave`).** `jan taps Leave Group`, twice. `7-left` has no Chess, and `8-members` still has it, with Ida alone. At the end `hal taps Delete Group`, twice, and `owner runs voices` lists Chess before it and not after.

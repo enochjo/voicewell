@@ -6,6 +6,9 @@ hal pictures 1-naming
 hal taps Create
 hal sees Start session
 hal taps Chess
+hal sees Delete Group
+hal loses Switch to
+hal pictures 1-one-group
 hal taps Create Group
 hal types Bridge
 hal taps Cancel
