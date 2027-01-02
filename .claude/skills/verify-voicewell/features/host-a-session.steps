@@ -14,7 +14,6 @@ ann sees Cheapest of 11 cards
 ann taps Cheapest of 11 cards from $0.28/hr
 ann pictures 2-models
 ann taps Start session
-ann sees Join session
 ann pictures 3-before-joining
 ann taps Join session
 ann taps Copy link
@@ -40,3 +39,17 @@ ben sees Session ended
 ben pictures 8-guest-told
 owner runs sessions
 owner runs receipts ann@voicewell.test
+ann taps Done
+ann taps Account, $5.00
+ann taps Latest receipt $0.00
+ann sees Credits left
+ann pictures 9-latest-receipt
+ann reloads
+ann taps Start session
+ann taps Join session
+owner runs sessions
+ann taps Menu
+ann taps End session
+ann taps End for everyone
+ann sees Credits left
+owner runs sessions
