@@ -15,7 +15,7 @@ from huggingface_hub import HfApi, snapshot_download
 from safetensors import safe_open
 from transformers import AutoModelForCTC, AutoModelForMultimodalLM
 
-from voicewell.session.listener.speech_models.nvidia import NUMBERS
+from voicewell.session.listener.nvidia import NUMBERS
 from voicewell.shared.speech_models import CTC, LLM, ModelSize, SpeechModel, half_size_name
 
 _WEIGHTS = "model.safetensors"

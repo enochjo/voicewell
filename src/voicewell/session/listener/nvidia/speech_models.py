@@ -3,7 +3,7 @@ from collections.abc import Sequence
 import torch
 from transformers import AutoModelForCTC, AutoModelForMultimodalLM, Cache, OmniASRForConditionalGeneration
 
-from voicewell.session.listener.speech_models.eight_bits import put_in_eight_bits
+from voicewell.session.listener.nvidia.eight_bits import put_in_eight_bits
 from voicewell.shared.speech_models import NvidiaPrecision
 
 __all__ = ["NUMBERS", "NvidiaEncoder", "NvidiaLlm"]

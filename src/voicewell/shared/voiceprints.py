@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import override
 
 import numpy as np
@@ -7,18 +7,29 @@ import torch
 import torchaudio.compliance.kaldi
 from huggingface_hub import hf_hub_download
 
-__all__ = ["ONE_PERSON", "RATE", "VoiceprintModel", "direction", "likeness"]
+__all__ = [
+    "ONE_PERSON",
+    "RATE",
+    "SPREAD_GUARD",
+    "VoiceprintModel",
+    "direction",
+    "filter_banks",
+    "likeness",
+    "voiceprint_file",
+    "weights_in",
+]
 
 RATE = 16_000
 ONE_PERSON = 0.5
 _MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
 _MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
+_ONLY_FOR_TRAINING = "projection.weight"
 _BANDS = 80
 _FRAME_MS = 25
 _SHIFT_MS = 10
 _WINDOW = "hamming"
 _SCALE = 32768
-_SPREAD_GUARD = 1e-7
+SPREAD_GUARD = 1e-7
 _NO_LENGTH = 1e-9
 
 type _Vector = npt.NDArray[np.float64]
@@ -33,30 +44,38 @@ def direction(vector: _Vector) -> _Vector:
     return towards
 
 
+def voiceprint_file() -> str:
+    return hf_hub_download(_MODEL, "avg_model", revision=_MODEL_REVISION)
+
+
+def weights_in(file: str) -> Mapping[str, torch.Tensor]:
+    weights: dict[str, torch.Tensor] = torch.load(file, map_location="cpu", weights_only=True)
+    return {name: weight for name, weight in weights.items() if name != _ONLY_FOR_TRAINING}
+
+
+def filter_banks(speech: torch.Tensor) -> torch.Tensor:
+    banks: torch.Tensor = torchaudio.compliance.kaldi.fbank(
+        speech[None] * _SCALE,
+        num_mel_bins=_BANDS,
+        frame_length=_FRAME_MS,
+        frame_shift=_SHIFT_MS,
+        dither=0.0,
+        sample_frequency=RATE,
+        window_type=_WINDOW,
+        use_energy=False,
+    )
+    return banks - banks.mean(dim=0)
+
+
 class VoiceprintModel:
-    def __init__(self, device: torch.device) -> None:
-        weights = torch.load(
-            hf_hub_download(_MODEL, "avg_model", revision=_MODEL_REVISION),
-            map_location="cpu",
-            weights_only=True,
-        )
-        del weights["projection.weight"]
+    def __init__(self, file: str, *, device: torch.device) -> None:
         self._network = _ResNet34()
-        self._network.load_state_dict(weights)
+        self._network.load_state_dict(weights_in(file))
         self._network.to(device).eval()
+        self._device = device
 
     def __call__(self, speech: torch.Tensor) -> torch.Tensor:
-        banks = torchaudio.compliance.kaldi.fbank(
-            speech[None] * _SCALE,
-            num_mel_bins=_BANDS,
-            frame_length=_FRAME_MS,
-            frame_shift=_SHIFT_MS,
-            dither=0.0,
-            sample_frequency=RATE,
-            window_type=_WINDOW,
-            use_energy=False,
-        )
-        return self._network.forward((banks - banks.mean(dim=0))[None])[0]
+        return self._network.forward(filter_banks(speech.to(self._device))[None])[0]
 
 
 class _ResNet34(torch.nn.Module):
@@ -79,7 +98,7 @@ class _ResNet34(torch.nn.Module):
         for number in range(1, 5):
             heard = getattr(self, f"layer{number}")(heard)
         mean = heard.mean(dim=-1).flatten(start_dim=1)
-        spread = torch.sqrt(torch.var(heard, dim=-1) + _SPREAD_GUARD).flatten(start_dim=1)
+        spread = torch.sqrt(torch.var(heard, dim=-1) + SPREAD_GUARD).flatten(start_dim=1)
         voiceprint: torch.Tensor = self.seg_1(torch.cat((mean, spread), dim=1))
         return voiceprint
 
