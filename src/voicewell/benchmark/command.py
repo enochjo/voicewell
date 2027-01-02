@@ -167,7 +167,7 @@ def _on_the_gpu() -> Listener:
 def _cuda_timed() -> TimedGpu:
     from voicewell.benchmark.timing.adapter import CudaTimed
 
-    return CudaTimed(SpeechModels())
+    return CudaTimed(SpeechModels(), SystemClock())
 
 
 def _haiku_writer() -> Writer:

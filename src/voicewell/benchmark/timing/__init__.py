@@ -24,10 +24,9 @@ from voicewell.session.listener import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.languages import SpokenLanguage
 
-__all__ = ["Ask", "Gauges", "Kernels", "RoomTimed", "Step", "TimedGpu", "timed", "told"]
+__all__ = ["Ask", "Gauges", "RoomTimed", "Step", "TimedGpu", "timed", "told"]
 
 _REPLAYS = 5
-_PROFILED_OF_EACH_KIND = 12
 _TALKS = 0.5
 
 type Kind = Literal["who_talks", "live", "settled", "judged"]
@@ -49,12 +48,6 @@ class Gauges:
 
 
 @dataclass(frozen=True)
-class Kernels:
-    count: int
-    seconds: float
-
-
-@dataclass(frozen=True)
 class Ask:
     asked: Kind
     began: float
@@ -63,7 +56,6 @@ class Ask:
     steps: tuple[Step, ...]
     replayed_seconds: tuple[float, ...]
     replays_that_differ: int
-    kernels: Kernels | None
 
 
 @dataclass(frozen=True)
@@ -84,8 +76,6 @@ class TimedGpu(Protocol):
 
     def steps(self) -> AbstractContextManager[Callable[[], Sequence[Step]]]: ...
 
-    def kernels(self) -> AbstractContextManager[Callable[[], Kernels]]: ...
-
     def gauges(self) -> AbstractContextManager[Callable[[], Gauges]]: ...
 
 
@@ -103,12 +93,11 @@ class _Kept:
 async def timed(
     room: StoredRoom, gpu: TimedGpu, *, clock: Clock, play: Callable[[Listener], Awaitable[Played]]
 ) -> RoomTimed:
-    listener = _TimedListener(gpu, clock)
+    asked: list[_Kept] = []
     with gpu.gauges() as gauges:
-        played = await play(listener)
-    kept = listener.notes.in_order()
+        played = await play(_TimedListener(gpu, clock, keep=asked.append))
+    kept = sorted(asked, key=lambda each: each.began)
     replays = [await _replayed(kept, clock) for _ in range(_REPLAYS)]
-    kernels = await _profiled(kept, gpu)
     asks = tuple(
         Ask(
             each.asked,
@@ -118,7 +107,6 @@ async def timed(
             tuple(each.steps()),
             tuple(replay[place].seconds for replay in replays),
             sum(replay[place].words != each.words for replay in replays),
-            kernels.get(place),
         )
         for place, each in enumerate(kept)
     )
@@ -141,16 +129,14 @@ def told(times: RoomTimed) -> str:
 
 def _told_of(asks: Sequence[Ask]) -> str:
     alone = [statistics.median(each.replayed_seconds) for each in asks]
-    profiled = [(each.kernels, one) for each, one in zip(asks, alone, strict=True) if each.kernels is not None]
-    computing = sum(kernels.seconds for kernels, _ in profiled) / sum(one for _, one in profiled)
     differ = sum(each.replays_that_differ for each in asks)
     steps: dict[str, list[Step]] = {}
     for step in itertools.chain.from_iterable(each.steps for each in asks):
         steps.setdefault(step.does, []).append(step)
     return "".join(
         [
-            f"{len(asks)} asks, {_seconds([each.seconds for each in asks])} in the session, {_seconds(alone)} alone, ",
-            f"the GPU computing {computing:.0%} of that. {differ} replays wrote other words.",
+            f"{len(asks)} asks, {_seconds([each.seconds for each in asks])} in the session, {_seconds(alone)} alone. ",
+            f"{differ} replays wrote other words.",
             *(
                 f"\n    {does}: {len(taken) / len(asks):.1f} an ask, {_seconds([each.seconds for each in taken])}, "
                 f"on the GPU {_seconds([each.on_the_gpu_seconds for each in taken])}"
@@ -176,23 +162,12 @@ class _Once:
     words: _Words
 
 
-class _Notes:
-    def __init__(self) -> None:
-        self._kept: list[_Kept] = []
-
-    def add(self, kept: _Kept) -> None:
-        self._kept.append(kept)
-
-    def in_order(self) -> Sequence[_Kept]:
-        return sorted(self._kept, key=lambda each: each.began)
-
-
 class _TimedListener:
-    def __init__(self, gpu: TimedGpu, clock: Clock) -> None:
+    def __init__(self, gpu: TimedGpu, clock: Clock, *, keep: Callable[[_Kept], None]) -> None:
         self._gpu = gpu
         self._clock = clock
+        self._keep = keep
         self._numbers = itertools.count()
-        self.notes = _Notes()
 
     @property
     def streaming(self) -> Streaming:
@@ -261,7 +236,7 @@ class _TimedListener:
             began = self._clock.now()
             answer = await ask
             seconds = (self._clock.now() - began).total_seconds()
-        self.notes.add(_Kept(kind, began, seconds, sound_seconds, steps, words(answer), again))
+        self._keep(_Kept(kind, began, seconds, sound_seconds, steps, words(answer), again))
         return answer
 
 
@@ -299,19 +274,3 @@ async def _replayed(kept: Sequence[_Kept], clock: Clock) -> list[_Once]:
         words = await each.again(replay)
         each_once.append(_Once((clock.now() - began).total_seconds(), words))
     return each_once
-
-
-async def _profiled(kept: Sequence[_Kept], gpu: TimedGpu) -> Mapping[int, Kernels]:
-    places: dict[Kind, list[int]] = {}
-    for place, each in enumerate(kept):
-        places.setdefault(each.asked, []).append(place)
-    chosen = {place for of_kind in places.values() for place in of_kind[:: 1 + len(of_kind) // _PROFILED_OF_EACH_KIND]}
-    replay, seen = _Replay(), dict[int, Kernels]()
-    for place, each in enumerate(kept):
-        if place in chosen:
-            with gpu.kernels() as kernels:
-                await each.again(replay)
-            seen[place] = kernels()
-        else:
-            await each.again(replay)
-    return seen

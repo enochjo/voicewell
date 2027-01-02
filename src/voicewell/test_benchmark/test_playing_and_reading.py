@@ -3,8 +3,8 @@ import contextlib
 import io
 import json
 import re
-from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +12,7 @@ import pytest
 
 from voicewell.benchmark import RATE, Caption, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, bench_command
-from voicewell.benchmark.timing import Gauges, Kernels, Step
+from voicewell.benchmark.timing.fake import FakeTimedGpu
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.adapter import SystemClock
@@ -208,24 +208,6 @@ class TestTiming:
         assert {ask["replays_that_differ"] for ask in asks} == {0}
         assert "50%" in said
         assert "1.50 cores" in said
-
-
-@dataclass(frozen=True)
-class FakeTimedGpu:
-    listener: FakeListener
-    machine: str = "a made-up Card, 4 cores"
-
-    @contextlib.contextmanager
-    def steps(self) -> Generator[Callable[[], Sequence[Step]]]:
-        yield lambda: [Step("hears", 0.02, 0.01)]
-
-    @contextlib.contextmanager
-    def kernels(self) -> Generator[Callable[[], Kernels]]:
-        yield lambda: Kernels(3, 0.0)
-
-    @contextlib.contextmanager
-    def gauges(self) -> Generator[Callable[[], Gauges]]:
-        yield lambda: Gauges((40.0, 60.0), 1.5)
 
 
 def a_listener(script: Sequence[Said]) -> FakeListener:
