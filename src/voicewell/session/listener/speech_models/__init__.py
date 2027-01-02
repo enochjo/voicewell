@@ -1,15 +1,17 @@
 import functools
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import groupby, pairwise
 from typing import Protocol
 
 import numpy as np
 import numpy.typing as npt
 import torch
+import torchaudio.functional
 from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedTokenizerBase
 
 from voicewell.session.ids import PhraseId
-from voicewell.session.listener import HOPELESSLY_WORSE, RATE, HeardAs, as_heard
+from voicewell.session.listener import HOPELESSLY_WORSE, MAY_END_A_WORD, RATE, HeardAs, as_heard, letters
 from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, SpokenLanguage, may_be_heard
 from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
@@ -26,6 +28,7 @@ __all__ = [
 ]
 
 _LLMS_SHARE_OF_THE_FIT = 0.5
+_IN_DOUBT_PER_LETTER = -0.7
 _MOST_CORRECTIONS = 12
 _READS_AHEAD_AT_LEAST = 4
 _SAMPLES_A_FRAME = RATE // 50
@@ -82,6 +85,17 @@ class Letters:
     def spelled(self, words: str) -> list[int]:
         return [self._places[letter] for letter in words if letter in self._places] or [self._places[" "]]
 
+    def in_doubt(self, words: str, letter_fits: Sequence[float]) -> frozenset[int]:
+        known = iter(letter_fits)
+        fits = [next(known) if letter in self._places else -_NO_FIT for letter in words]
+        in_doubt, place = set[int](), 0
+        for word in MAY_END_A_WORD.finditer(words):
+            after = place + len(letters(word[0]))
+            if sum(fits[word.start() : word.end()]) < _IN_DOUBT_PER_LETTER * len(word[0]):
+                in_doubt.update(range(place, after))
+            place = after
+        return frozenset(in_doubt)
+
     def written(self, letters: Sequence[int]) -> str:
         return "".join(self._tokens[letter] for letter in letters if letter not in self._silent).strip()
 
@@ -89,6 +103,7 @@ class Letters:
 class LoadedSpeechModels:
     def __init__(self, encoder: Encoder, llm: Llm, letters: Letters, *, does: Does) -> None:
         self._does = does
+        self._letters = letters
         self._ctc = _Ctc(encoder, letters)
         self._llm = _Corrector(llm, letters)
 
@@ -122,12 +137,19 @@ class LoadedSpeechModels:
         self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, heard: "_HeardByLlm"
     ) -> Sequence[HeardAs]:
         plain = [(language, as_heard(words)) for language, words in said]
-        by_ctc = await self._does(functools.partial(self._ctc.fits, chances), [words for _, words in plain])
-        by_llm = [await self._does(functools.partial(self._llm.fit, heard), each) for each in plain]
-        return [
-            HeardAs(language, words, one + _LLMS_SHARE_OF_THE_FIT * (other - one))
-            for (language, words), one, other in zip(said, by_ctc, by_llm, strict=True)
-        ]
+        fits = await self._does(functools.partial(self._ctc.fits, chances), [words for _, words in plain])
+        letter_fits = await self._does(functools.partial(self._ctc.letter_fits, chances), [words for _, words in plain])
+        judged = []
+        for (language, words), each, fit, by_ctc in zip(said, plain, fits, letter_fits, strict=True):
+            by_llm = await self._does(functools.partial(self._llm.letter_fits, heard), each)
+            by_both = [_both(one, by_llm=other) for one, other in zip(by_ctc, by_llm, strict=False)]
+            in_doubt = self._letters.in_doubt(each[1], by_both)
+            judged.append(HeardAs(language, words, _both(fit, by_llm=max(sum(by_llm), -_NO_FIT)), in_doubt))
+        return judged
+
+
+def _both(by_ctc: float, *, by_llm: float) -> float:
+    return by_ctc + _LLMS_SHARE_OF_THE_FIT * (by_llm - by_ctc)
 
 
 @dataclass(frozen=True)
@@ -177,6 +199,23 @@ class _Ctc:
         fits: list[float] = (-losses.clamp(max=_NO_FIT)).tolist()
         return fits
 
+    def letter_fits(self, chances: torch.Tensor, said: Sequence[str]) -> Sequence[Sequence[float]]:
+        allowed = _without(self._letters.never_heard, chances).log_softmax(dim=-1).cpu()
+        return [self._lined_up(allowed, self._letters.spelled(words)) for words in said]
+
+    def _lined_up(self, chances: torch.Tensor, spelled: Sequence[int]) -> Sequence[float]:
+        if len(spelled) + sum(one == other for one, other in pairwise(spelled)) > len(chances):
+            return [-_NO_FIT] * len(spelled)
+        lined_up = torchaudio.functional.forced_align(
+            chances[None], torch.tensor([[*spelled]]), blank=self._letters.blank
+        )
+        frames = zip(*(each[0].tolist() for each in lined_up), strict=True)
+        return [
+            max(fit for _, fit in frames_of_it)
+            for letter, frames_of_it in groupby(frames, key=lambda frame: frame[0])
+            if letter != self._letters.blank
+        ]
+
     def _likeliest(self, chances: torch.Tensor, *, never: Sequence[int]) -> str:
         frames = _without(never, chances).argmax(dim=-1)
         return self._letters.written(torch.unique_consecutive(frames).tolist())
@@ -188,7 +227,7 @@ class _HeardByLlm:
         self._letters = letters
         self._read: Sequence[int] = ()
         self._comes_next = torch.zeros(0)
-        self._fits = dict[tuple[SpokenLanguage, tuple[int, ...]], float]()
+        self._letter_fits = dict[tuple[SpokenLanguage, tuple[int, ...]], Sequence[float]]()
 
     def after(self, language: SpokenLanguage, written: Sequence[int]) -> torch.Tensor:
         asks = self._letters.asks[language]
@@ -202,15 +241,15 @@ class _HeardByLlm:
             self._read, self._comes_next = tokens, torch.cat([self._comes_next[:known].to(new), new])
         return self._comes_next[len(asks) - 1 : len(tokens)]
 
-    def fit(self, language: SpokenLanguage, written: Sequence[int]) -> float:
-        if (language, tuple(written)) not in self._fits:
-            self.keeps_fit(language, written)
-        return self._fits[language, tuple(written)]
+    def letter_fits(self, language: SpokenLanguage, written: Sequence[int]) -> Sequence[float]:
+        if (language, tuple(written)) not in self._letter_fits:
+            self.keeps_fits(language, written)
+        return self._letter_fits[language, tuple(written)]
 
-    def keeps_fit(self, language: SpokenLanguage, written: Sequence[int]) -> None:
+    def keeps_fits(self, language: SpokenLanguage, written: Sequence[int]) -> None:
         chances = self.after(language, written)
         told = torch.tensor([*written, self._letters.ends], device=chances.device)
-        self._fits[language, tuple(written)] = float(chances.gather(-1, told[:, None]).sum())
+        self._letter_fits[language, tuple(written)] = chances.gather(-1, told[:, None])[:, 0].tolist()
 
 
 @dataclass(frozen=True)
@@ -242,7 +281,7 @@ class _Corrector:
         written = [*so_far.agreed, *expected]
         chances = so_far.heard.after(so_far.language, written)[len(so_far.agreed) :]
         if told[-1] == ends:
-            so_far.heard.keeps_fit(so_far.language, written)
+            so_far.heard.keeps_fits(so_far.language, written)
         likeliest: list[int] = _without(self._letters.never_in[so_far.language], chances).argmax(dim=-1).tolist()
         differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), len(expected))
         agreed, letter = [*so_far.agreed, *expected[:differs]], likeliest[differs]
@@ -257,9 +296,9 @@ class _Corrector:
         ahead = max(_READS_AHEAD_AT_LEAST, 2 * differs)
         return replace(so_far, agreed=agreed, expected=follows, ahead=ahead, corrections=so_far.corrections + 1)
 
-    def fit(self, heard: _HeardByLlm, said: _WrittenIn) -> float:
+    def letter_fits(self, heard: _HeardByLlm, said: _WrittenIn) -> Sequence[float]:
         language, words = said
-        return max(heard.fit(language, self._letters.spelled(words)), -_NO_FIT)
+        return heard.letter_fits(language, self._letters.spelled(words))
 
 
 class _WordsProcessor(Protocol):

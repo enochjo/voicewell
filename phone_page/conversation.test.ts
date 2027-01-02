@@ -3,7 +3,7 @@ import type { PageHeld } from "./page/src/core/held";
 import { sessionShown } from "./page/src/core/session";
 import { pageAfter } from "./page/src/core/whole_page";
 import { changesShown } from "./page/src/core/word_changes";
-import { lineShown, typingShown, type WordShown } from "./page/src/core/words";
+import { lineShown, plain, typingShown, type WordShown } from "./page/src/core/words";
 import {
   bubbleOf,
   caughtUp,
@@ -14,6 +14,7 @@ import {
   readyToRecord,
   saidBy,
   something,
+  sure,
   told,
   turn,
 } from "./played_page";
@@ -76,12 +77,14 @@ describe("Showing Bubbles", () => {
   });
 });
 
-const saying = (heard: string) => ({ ...bubbleOf({ id: 0, caption: "" }), heard, progress: "on_its_way" }) as const;
+const saying = (heard: string) =>
+  ({ ...bubbleOf({ id: 0, caption: "" }), heard: sure(heard), progress: "on_its_way" }) as const;
 const translation = ({ caption, heard }: { readonly caption: string; readonly heard: string }) =>
-  ({ ...bubbleOf({ id: 0, caption }), heard }) as const;
+  ({ ...bubbleOf({ id: 0, caption }), heard: sure(heard) }) as const;
 const originalOn = (page: PageHeld) => {
   const [first] = sessionShown(page).conversation?.feed ?? [];
-  return first?.bubble.original ?? null;
+  const original = first?.bubble.original ?? null;
+  return original === null ? null : { words: plain(original.words), shown: original.shown };
 };
 
 describe("What a Bubble says", () => {
@@ -132,7 +135,7 @@ describe("What a Bubble says", () => {
     const cutShort = { caption: "표가 15달러였어요. so i", heard: "the ticket was fifteen dollars so i" };
     const { page } = told(readyToRecord().page, [
       caughtUp,
-      { ...bubbleOf({ id: 0, caption: cutShort.caption }), heard: cutShort.heard, progress: "not_captioned" },
+      { ...bubbleOf({ id: 0, caption: cutShort.caption }), heard: sure(cutShort.heard), progress: "not_captioned" },
     ]);
 
     expect(feedOf(conversationOf(page))).toEqual([cutShort.caption]);
@@ -213,11 +216,11 @@ describe("Naming a voice", () => {
   });
 
   test("the card quotes what its Bubble says, and goes on doing so as that changes", () => {
-    const heard = { ...bubbleOf({ id: 4, caption: "" }), heard: "good mourning", progress: "on_its_way" };
+    const heard = { ...bubbleOf({ id: 4, caption: "" }), heard: sure("good mourning"), progress: "on_its_way" };
     const { page } = told(readyToRecord().page, [heard, saidBy(2, 4)]);
     const open = pageAfter(page, { kind: "circle_tapped", bubble: turn(4) }).page;
     const translated = told(open, [
-      { ...bubbleOf({ id: 4, caption: "좋은 아침이에요" }), heard: "Good morning." },
+      { ...bubbleOf({ id: 4, caption: "좋은 아침이에요" }), heard: sure("Good morning.") },
     ]).page;
 
     expect(cardOn(open)?.said).toBe("good mourning");
@@ -244,8 +247,14 @@ describe("Naming a voice", () => {
   });
 });
 
+const written = (words: readonly WordShown[]) =>
+  lineShown(words)
+    .map(({ says }) => says)
+    .join("");
+
+const sureWord = (says: string, id: number): WordShown => ({ id, says, apart: true, inDoubt: false });
+
 describe("Words that change where they stand", () => {
-  const written = (words: readonly WordShown[]) => lineShown(words);
   function changing({
     from,
     to,
@@ -255,9 +264,9 @@ describe("Words that change where they stand", () => {
     readonly to: string;
     readonly turnsOver: boolean;
   }) {
-    const { stages: first, typed: rest } = changesShown([], { says: from, turnsOver: false });
+    const { stages: first, typed: rest } = changesShown([], { says: sure(from), turnsOver: false });
     const shown = [...first.flat(), ...rest];
-    const { stages, typed } = changesShown(shown, { says: to, turnsOver });
+    const { stages, typed } = changesShown(shown, { says: sure(to), turnsOver });
     const stays = (stages.at(-1) ?? []).filter(({ id }) => shown.some((word) => word.id === id));
     return { stages: stages.map(written), typed: written(typed), stays: written(stays) };
   }
@@ -283,7 +292,7 @@ describe("Words that change where they stand", () => {
   });
 
   test("a better word waits until the word before it is typed", () => {
-    const [times, the, speed] = ["times", "the", "speed"].map((says, id) => ({ id, says, apart: true }));
+    const [times, the, speed] = ["times", "the", "speed"].map(sureWord);
     if (times === undefined || the === undefined || speed === undefined) {
       throw new Error("Three words were written");
     }
@@ -332,5 +341,23 @@ describe("Words that change where they stand", () => {
 
     expect(stages).toEqual(["ខ្ញុំមកសាលា"]);
     expect(stays).toBe("ខ្ញុំសាលា");
+  });
+});
+
+describe("Words in doubt", () => {
+  test("a word stays in doubt as it is typed and once it stands, and no part of a word is in doubt alone", () => {
+    const says = [
+      { kind: "part", says: "I paid ", in_doubt: false },
+      { kind: "part", says: "nine", in_doubt: true },
+      { kind: "part", says: "ty, they said", in_doubt: false },
+    ] as const;
+    const { typed } = changesShown([], { says, turnsOver: false });
+
+    expect(typed.map((word) => word.inDoubt)).toEqual([false, false, true, false, false]);
+    expect(lineShown(typed)).toEqual([
+      { says: "I paid", inDoubt: false },
+      { says: " ninety,", inDoubt: true },
+      { says: " they said", inDoubt: false },
+    ]);
   });
 });

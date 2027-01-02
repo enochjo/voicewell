@@ -149,6 +149,10 @@ _Avoid_: Correction, guess
 How well some words match the sound of a **Phrase**, as both **Speech models** judge it. Of a **Phrase**'s **Hearings** and **Readings**, it picks what was said.
 _Avoid_: Confidence, score
 
+**In doubt**:
+Said of a word that hardly fits the sound, as both **Speech models** judge its letters. It is faded once its **Bubble** is finished, and so are the words that say it in a translated **Caption**.
+_Avoid_: Unsure, low confidence
+
 **Phrase**:
 What someone says in one breath, which the **Speech models** hear once. Readers never see where one ends.
 _Avoid_: Segment, chunk

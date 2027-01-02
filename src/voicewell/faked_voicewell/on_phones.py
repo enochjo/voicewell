@@ -21,6 +21,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from voicewell.faked_voicewell.held_phone import CLOCK_HIGH, SHOWS_WITHIN_SECONDS, NotOnTheScreen
 from voicewell.faked_voicewell.someone import PHONE_COOKIE, Someone
+from voicewell.faked_voicewell.what_is_said import MISHEARD_AS
 from voicewell.hosting.groups import Group, Groups
 from voicewell.played_phone import Phone
 from voicewell.session.ids import AudioKey
@@ -126,7 +127,7 @@ class Script:
     def says(self, speaker: str, *, words: str, heard_by: Mapping[str, float] | float) -> float:
         now = (self._clock.now() - self._began).total_seconds()
         at = max(now, self.said[-1].end if self.said else 0) + _SPEAKS_AFTER_SECONDS
-        self.said.append(Said(speaker, at, words, heard_by))
+        self.said.append(Said(speaker, at, words, heard_by, misheard_as=MISHEARD_AS.get(words)))
         return self.said[-1].end - now
 
 

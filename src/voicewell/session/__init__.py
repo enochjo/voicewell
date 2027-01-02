@@ -13,6 +13,7 @@ from voicewell.session.conversation import Conversation
 from voicewell.session.hearing import Hearing, LivePhrase, PhraseGone, SettledPhrase
 from voicewell.session.ids import PhraseId, TurnId
 from voicewell.session.listener import Heard, HeardAs, Listener
+from voicewell.session.messages import Words
 from voicewell.session.phones import Phones
 from voicewell.session.turns import TURNS_BEFORE, Settled
 from voicewell.session.writer import ToRead, ToTranslate, Writer
@@ -215,6 +216,6 @@ class _AskedOfTheWriter:
         return self._asked.captioned(lambda: self._writer.readings(request), then, if_late=if_late)
 
     def translated(
-        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+        self, request: ToTranslate, then: Callable[[Words | None], None], *, if_late: Callable[[], None]
     ) -> Callable[[], object]:
         return self._asked.captioned(lambda: self._writer.translated(request), then, if_late=if_late)

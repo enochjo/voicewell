@@ -15,7 +15,7 @@ from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, Wo
 from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
 from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
-from voicewell.shared.languages import LanguageCode
+from voicewell.shared.languages import LanguageCode, SpokenLanguage
 from voicewell.shared.speech_models import Precision
 
 CPU = torch.device("cpu")
@@ -98,6 +98,24 @@ class TestSettlingOnWords:
         )
 
         assert fit_of(said, sure.hearings) - fit_of(said, unsure.hearings) == pytest.approx(1.13, abs=0.01)
+
+    @pytest.mark.parametrize(
+        ("drafted", "said", "places"),
+        [
+            ("we will meet", "we will meet", set()),
+            ("we will meat", "we will meet", {*range(6, 10)}),
+            ("don't eat it", "don't meet it", {*range(4, 8)}),
+            ("ខ្ញុំទៅសាលា", "ខ្ញុំមកសាលា", {*range(5, 7)}),
+        ],
+    )
+    def test_only_a_word_the_models_hear_apart_is_in_doubt(
+        self, drafted: str, said: str, places: AbstractSet[int]
+    ) -> None:
+        language: SpokenLanguage = "eng_Latn" if said.isascii() else "khm_Khmr"
+
+        heard = words_heard(FakeSpeechModels(Drafted(drafted), llm_hears={language: said}))
+
+        assert next(each.in_doubt for each in heard.hearings if each.words == said) == places
 
     def test_live_words_dont_wait_until_a_line_is_settled(self) -> None:
         models = FakeSpeechModels(Drafted("we wil eet"), llm_hears={"eng_Latn": "we will meet"})

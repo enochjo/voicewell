@@ -16,6 +16,9 @@
 .word.typing > * {
   grid-area: 1 / 1;
 }
+.in-doubt {
+  color: color-mix(in srgb, currentColor var(--in-doubt), transparent);
+}
 .untyped {
   visibility: hidden;
 }

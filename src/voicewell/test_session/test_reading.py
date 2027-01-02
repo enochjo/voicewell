@@ -1,12 +1,12 @@
 import functools
 import json
-from collections.abc import Callable, Mapping, MutableSequence
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
 
 import httpx2
 import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
-from voicewell.session.messages import EndSession
+from voicewell.session.messages import EndSession, Words, plain, sure
 from voicewell.session.writer import ToRead, ToTranslate, Writer
 from voicewell.session.writer.adapter import PromptingWriter, writer_of
 from voicewell.session.writer.fake import FakeWriter
@@ -30,8 +30,12 @@ from voicewell.test_session.playing import (
 GOES_ON = (Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "there", EVERY_PHONE))
 
 
+def doubted(words: Words | None) -> list[str]:
+    return [part.says for part in words or () if part.in_doubt]
+
+
 def fails_until_it_goes_on(request: ToRead | ToTranslate) -> bool:
-    return isinstance(request, ToTranslate) and not request.said.words.endswith("there")
+    return isinstance(request, ToTranslate) and not plain(request.words).endswith("there")
 
 
 class TestReading:
@@ -57,7 +61,7 @@ class TestReading:
                 "안녕하세요 시작할까요",
                 "[kor_Hang] សួស្តី អ្នក ទាំងអស់គ្នា",
             ]
-            assert guest.screen.bubbles[0].heard == "good morning everyone"
+            assert guest.screen.bubbles[0].heard == sure("good morning everyone")
             assert not guest.screen.bubbles[1].heard
 
     @played
@@ -68,7 +72,7 @@ class TestReading:
 
             (bubble,) = host.screen.bubbles
             assert bubble.progress == "on_its_way"
-            assert (bubble.heard or "").startswith("good morning")
+            assert plain(bubble.heard or ()).startswith("good morning")
 
     @played
     async def test_who_changed_my_language_still_sees_two_voices_become_one(self) -> None:
@@ -176,7 +180,7 @@ class TestReading:
 
             assert shown(guest) == ["good morning everyone"]
             assert shown(host) == ["(not captioned)"]
-            assert host.screen.bubbles[0].heard == "good morning everyone"
+            assert host.screen.bubbles[0].heard == sure("good morning everyone")
 
     @played
     async def test_a_caption_given_up_on_still_shows_once_it_comes(self) -> None:
@@ -221,15 +225,47 @@ class TestReading:
             assert (paid.input_tokens, paid.output_tokens) == (6000, 284)
 
     @played
-    async def test_words_that_hardly_fit_the_sound_are_marked_unsure_in_every_language(self) -> None:
+    async def test_only_the_words_that_hardly_fit_the_sound_are_in_doubt_in_every_language(self) -> None:
         script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags or lift")]
         async with a_session(script) as session:
             host, guest = await the_host(session), await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
             await session.play_for(9)
 
-            assert shown(host) == ["shelf bags or lift (?)"]
-            assert shown(guest) == ["[kor_Hang] SHELF BAGS OR LIFT (?)"]
+            assert shown(host) == ["shelf bags or lift"]
+            assert shown(guest) == ["[kor_Hang] SHELF BAGS OR LIFT"]
+            assert doubted(host.screen.bubbles[0].caption) == ["shelf", "or", "lift"]
+            assert doubted(guest.screen.bubbles[0].caption) == ["SHELF", "OR", "LIFT"]
+            assert doubted(guest.screen.bubbles[0].heard) == ["shelf", "or", "lift"]
+
+    @played
+    @pytest.mark.parametrize(
+        ("spanish", "copied", "in_doubt"),
+        [
+            ("Quedan bolsas de estante.", ["estante"], ["estante"]),
+            ("Quedan 12 bolsas y 2 estantes.", ["2", "estantes"], ["2", "estantes"]),
+            ("Quedan bolsas de estante.", ["shelf"], []),
+        ],
+    )
+    async def test_the_words_of_a_translation_that_say_what_was_hard_to_hear_are_in_doubt(
+        self, spanish: str, copied: Sequence[str], in_doubt: Sequence[str]
+    ) -> None:
+        asked = list[str]()
+
+        def answer(request: httpx2.Request) -> httpx2.Response:
+            if b'"readings"' in request.content:
+                return haikus_answer("end_turn", {"readings": ["Shelf bags are left."]}, tokens=(1, 1))
+            asked.append(json.loads(request.content)["messages"][0]["content"])
+            form = {"english": "Shelf bags are left.", "spanish": spanish, "hard_to_hear_in_spanish": copied}
+            return haikus_answer("end_turn", form, tokens=(1, 1))
+
+        script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags are left")]
+        async with a_session(script, writer=over_the_web(answer)) as session:
+            host = await the_host_hearing(session, script, seconds=9, reads="spa_Latn")
+
+            assert "\n- shelf" in asked[0]
+            assert shown(host) == [spanish]
+            assert doubted(host.screen.bubbles[0].caption) == in_doubt
 
     @played
     async def test_what_haiku_makes_of_misheard_words_shows_where_it_fits_the_sound(self) -> None:
@@ -329,7 +365,7 @@ class TestReading:
             host = await the_host_hearing(session, script, seconds=6, reads="kor_Hang")
 
             assert shown(host) == ["(not captioned)"]
-            assert host.screen.bubbles[0].heard == "we will meet"
+            assert host.screen.bubbles[0].heard == sure("we will meet")
 
     @played
     async def test_a_translation_that_hangs_is_asked_for_again_once_its_sentence_went_on(self) -> None:
@@ -369,7 +405,7 @@ class TestReading:
         script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags or lift")]
 
         def fails(request: ToRead | ToTranslate) -> bool:
-            return isinstance(request, ToTranslate) and request.said.words == "Twelve bags are left."
+            return isinstance(request, ToTranslate) and plain(request.words) == "Twelve bags are left."
 
         misheard_at_first = functools.partial(
             FakeWriter,
@@ -386,7 +422,7 @@ class TestReading:
             await session.play_for(8)
 
             assert shown(host) == ["(not captioned)"]
-            assert host.screen.bubbles[0].heard == "Twelve bags are left."
+            assert host.screen.bubbles[0].heard == sure("Twelve bags are left.")
 
     @played
     async def test_a_word_haiku_spells_with_an_accent_shows_with_it(self) -> None:
@@ -403,8 +439,8 @@ class TestReading:
             guest = await a_guest(session, "khm_Khmr")
             host = await the_host_hearing(session, script, seconds=9, reads="kor_Hang")
 
-            assert [bubble.heard for bubble in host.screen.bubbles] == ["Ice cream, please."]
-            assert [bubble.heard for bubble in guest.screen.bubbles] == ["Ice cream, please."]
+            assert [plain(bubble.heard or ()) for bubble in host.screen.bubbles] == ["Ice cream, please."]
+            assert [plain(bubble.heard or ()) for bubble in guest.screen.bubbles] == ["Ice cream, please."]
 
     @played
     async def test_what_haiku_makes_up_never_shows(self) -> None:
@@ -427,9 +463,9 @@ class TestReading:
 
             assert [bubble.heard for bubble in host.screen.bubbles] == [
                 None,
-                "then we should find her a chair",
+                sure("then we should find her a chair"),
                 None,
-                "nay",
+                sure("nay"),
             ]
 
     @played

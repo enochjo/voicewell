@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from voicewell.session.ids import VoiceNumber
+from voicewell.session.messages import Words
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.languages import LanguageCode, SpokenLanguage
 
@@ -25,7 +26,8 @@ class ToRead:
 @dataclass(frozen=True)
 class ToTranslate:
     into: LanguageCode
-    said: Said
+    voice: VoiceNumber | None
+    words: Words
     or_perhaps: tuple[str, ...]
     before: tuple[Said, ...]
 
@@ -36,4 +38,4 @@ class Writer(Protocol):
 
     async def readings(self, request: ToRead) -> tuple[str, ...] | None: ...
 
-    async def translated(self, request: ToTranslate) -> str | None: ...
+    async def translated(self, request: ToTranslate) -> Words | None: ...

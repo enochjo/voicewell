@@ -1,7 +1,10 @@
+import type { Words } from "../wire/session_messages";
+
 export interface WordShown {
   readonly id: number;
   readonly says: string;
   readonly apart: boolean;
+  readonly inDoubt: boolean;
 }
 
 type Word = Omit<WordShown, "id">;
@@ -10,13 +13,46 @@ const segments = new Intl.Segmenter(undefined, { granularity: "word" });
 const BREAKS_ANYWHERE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Khmer}]/u;
 
+const HALF = 0.5;
+
 export const lettersOf = (words: string) => words.toLowerCase().replaceAll(/[^\p{L}\p{M}\p{N}]/gu, "");
 
-export function wordsIn(text: string): readonly Word[] {
-  return text
-    .split(/\s+/)
-    .filter((chunk) => chunk !== "")
-    .flatMap((chunk) => cutUp(chunk).map((says, at) => ({ says, apart: at === 0 })));
+export const plain = (words: Words) => words.map(({ says }) => says).join("");
+
+export function wordsIn(words: Words): readonly Word[] {
+  const doubted = words.flatMap(({ says, in_doubt }) => Array.from({ length: says.length }, () => in_doubt));
+  return [...plain(words).matchAll(/\S+/g)].flatMap(({ 0: chunk, index }) => {
+    let from = index;
+    return cutUp(chunk).map((says, at) => {
+      const share = doubted.slice(from, from + says.length).filter(Boolean).length / says.length;
+      const inDoubt = share > (UNSPACED.test(says) ? HALF : 0);
+      from += says.length;
+      return { says, apart: at === 0, inDoubt };
+    });
+  });
+}
+
+export type WordsShown = Words;
+
+export interface PartShown {
+  readonly says: string;
+  readonly inDoubt: boolean;
+}
+
+export const partsShown = (words: Words): readonly PartShown[] => lineShown(wordsIn(words));
+
+export function lineShown(words: readonly Word[]): readonly PartShown[] {
+  const parts: { says: string; inDoubt: boolean }[] = [];
+  for (const [at, { says, apart, inDoubt }] of words.entries()) {
+    const last = parts.at(-1);
+    const spaced = apart && at > 0 ? ` ${says}` : says;
+    if (last?.inDoubt === inDoubt) {
+      last.says += spaced;
+    } else {
+      parts.push({ says: spaced, inDoubt });
+    }
+  }
+  return parts;
 }
 
 function cutUp(chunk: string): readonly string[] {
@@ -37,10 +73,6 @@ function cutUp(chunk: string): readonly string[] {
 }
 
 const breakable = ({ segment }: Intl.SegmentData) => (BREAKS_ANYWHERE.test(segment) ? [...segment] : [segment]);
-
-export function lineShown(words: readonly Word[]): string {
-  return words.map(({ says, apart }, at) => (apart && at > 0 ? ` ${says}` : says)).join("");
-}
 
 interface LettersTyped {
   readonly typed: string;
@@ -65,4 +97,4 @@ export function typingShown<Typed extends TypingShown>(words: readonly Typed[]):
 
 export const isShownFromTheRight = (says: string) => /^\P{L}*\p{Script=Arabic}/u.test(says);
 
-export const isShownInWholeWords = (says: string) => !UNSPACED.test(says);
+export const isShownInWholeWords = (words: Words) => !UNSPACED.test(plain(words));

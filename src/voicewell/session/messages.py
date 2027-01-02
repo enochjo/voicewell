@@ -1,5 +1,6 @@
 from array import array
 from dataclasses import dataclass
+from itertools import groupby
 from typing import Literal
 
 from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
@@ -56,10 +57,19 @@ type Progress = Literal["on_its_way", "written", "not_captioned"]
 
 
 @dataclass(frozen=True)
+class Part:
+    says: str
+    in_doubt: bool
+
+
+type Words = tuple[Part, ...]
+
+
+@dataclass(frozen=True)
 class Bubble:
     id: TurnId
-    caption: str
-    heard: str | None
+    caption: Words
+    heard: Words | None
     progress: Progress
 
 
@@ -137,3 +147,19 @@ def sound_sent(samples: array[int]) -> bytes:
 
 def sound_heard(sent: bytes) -> array[int]:
     return array("h", sent)
+
+
+def sure(words: str) -> Words:
+    return (Part(words, in_doubt=False),) if words else ()
+
+
+def plain(words: Words) -> str:
+    return "".join(part.says for part in words)
+
+
+def joined(*each: Words) -> Words:
+    spaced = [part for words in each if words for part in (Part(" ", in_doubt=False), *words)][1:]
+    return tuple(
+        Part("".join(part.says for part in alike), in_doubt)
+        for in_doubt, alike in groupby(spaced, key=lambda part: part.in_doubt)
+    )

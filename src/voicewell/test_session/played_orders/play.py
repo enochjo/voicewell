@@ -224,10 +224,12 @@ class Play:
         self._carries_on[phrase] = settling.carries_on
         self._gone.discard(phrase)
         self._live.discard(phrase)
-        hearings = [HeardAs(settling.language, settling.words, -1.0)]
+        hearings = [HeardAs(settling.language, settling.words, -1.0, frozenset())]
         if settling.or_else is not None:
             hearings.append(
-                HeardAs(settling.or_else, _said_in(settling.or_else, self._words(phrase)), -1.0 - _LESS_FIT)
+                HeardAs(
+                    settling.or_else, _said_in(settling.or_else, self._words(phrase)), -1.0 - _LESS_FIT, frozenset()
+                )
             )
         heard = _MadeUpHeard(tuple(hearings), self._sound(phrase))
         start = _WHEN + timedelta(seconds=phrase * seconds)

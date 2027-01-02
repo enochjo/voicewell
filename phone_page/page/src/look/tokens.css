@@ -55,7 +55,6 @@
   --glow-spread: 0.15em;
 
   --qr-ink: #000;
-
   --speaker-1: #2065a3;
   --speaker-1-fill: #cae6ff;
   --speaker-2: #595bae;
@@ -76,6 +75,7 @@
   --fade-in-from: 0.3;
   --pressed: 0.55;
   --over-dim: 0.35;
+  --in-doubt: 60%;
 
   --text-root: 106.25%;
   --text-footnote: 0.765em;

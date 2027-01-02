@@ -1,4 +1,4 @@
-from collections.abc import Callable, Container, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -7,11 +7,12 @@ from functools import cached_property, partial
 from voicewell.session.asks import Asks
 from voicewell.session.hearing import LivePhrase, PhraseGone, SaidPhrase, SettledPhrase
 from voicewell.session.ids import PhraseId, TurnId
-from voicewell.session.listener import Heard, HeardAs
-from voicewell.session.phrases import Chosen, Phrase, fittest_first, heard_in, is_sure, or_perhaps
+from voicewell.session.listener import Heard, HeardAs, letters
+from voicewell.session.messages import Words, joined
+from voicewell.session.phrases import Chosen, Phrase, fittest_first, heard_in, or_perhaps
 from voicewell.session.phrases_in_turns import PhrasesInTurns
 from voicewell.session.spoken_language import Misfits, together
-from voicewell.session.spoken_words import letters, shared_out
+from voicewell.session.spoken_words import shared_out, with_doubt
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
 from voicewell.shared.languages import SpokenLanguage
@@ -27,9 +28,9 @@ class Settled:
     language: SpokenLanguage
     said: Said
     phrases: Mapping[PhraseId, str]
+    in_doubt: Mapping[PhraseId, frozenset[int]]
     or_perhaps: tuple[str, ...]
     before: tuple[Said, ...]
-    sure: bool
     may_change: bool
     start: datetime
     end: datetime
@@ -42,10 +43,17 @@ class Settled:
     def letters(self) -> str:
         return letters(self.said.words)
 
-    def said_since(self, earlier: "Settled") -> str | None:
+    @property
+    def words(self) -> Words:
+        return self._words_of(self.phrases)
+
+    def _words_of(self, phrases: Iterable[PhraseId]) -> Words:
+        return joined(*(with_doubt(self.phrases[phrase], self.in_doubt[phrase]) for phrase in phrases))
+
+    def said_since(self, earlier: "Settled") -> Words | None:
         if self.language != earlier.language or self.phrases.keys().isdisjoint(earlier.phrases):
             return None
-        return " ".join(words for phrase, words in self.phrases.items() if phrase not in earlier.phrases)
+        return self._words_of(phrase for phrase in self.phrases if phrase not in earlier.phrases)
 
     def goes_on_from(self, earlier: "Settled") -> bool:
         return self.language == earlier.language and all(
@@ -137,13 +145,13 @@ class Turns:
             chosen[0].language,
             Said(self._voices.who_said(turn), " ".join(words.values())),
             words,
+            {phrase.heard.id: phrase.chosen.in_doubt for phrase in phrases},
             tuple(
                 " ".join([*list(words.values())[:place], other, *list(words.values())[place + 1 :]])
                 for place, each in enumerate(chosen)
                 for other in each.or_perhaps
             ),
             self._before(turn),
-            sure=all(each.sure for each in chosen),
             may_change=any(each.may_change for each in chosen),
             start=phrases[0].heard.start,
             end=phrases[-1].heard.end,
@@ -223,7 +231,7 @@ class Turns:
             said.chosen.language,
             words,
             or_perhaps(best, fittest_first([*(read or ()), *hearings])),
-            sure=is_sure(best),
+            in_doubt=best.in_doubt,
             may_change=False,
             read_with=read_with,
         )

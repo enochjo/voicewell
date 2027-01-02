@@ -6,6 +6,7 @@ from functools import partial
 from voicewell.session.asks import in_time
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import Heard, HeardAs
+from voicewell.session.messages import Words, plain, sure
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
 from voicewell.shared.languages import LanguageCode, SpokenLanguage
@@ -80,20 +81,20 @@ class HeldAsks:
         self._hold(
             JudgingOf(_newest_in(readings[0]), readings[0]),
             {
-                "is judged": partial(then, [HeardAs(language, words, 0.0) for words in readings]),
+                "is judged": partial(then, [HeardAs(language, words, 0.0, frozenset()) for words in readings]),
                 "fails": partial(then, None),
             },
         )
 
     def translated(
-        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+        self, request: ToTranslate, then: Callable[[Words | None], None], *, if_late: Callable[[], None]
     ) -> Callable[[], object]:
-        words = request.said.words
+        words = plain(request.words)
         return in_time(
             lambda answered: self._hold(
                 TranslationOf(words, request.into),
                 {
-                    "is translated": partial(answered, translated(words, into=request.into)),
+                    "is translated": partial(answered, sure(translated(words, into=request.into))),
                     "fails": partial(answered, None),
                 },
             ),

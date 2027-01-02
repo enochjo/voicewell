@@ -12,10 +12,11 @@ import type { ProblemShown } from "./page/src/core/problems";
 import { sessionShown } from "./page/src/core/session";
 import { startUpShown } from "./page/src/core/start_up";
 import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
+import { plain } from "./page/src/core/words";
 import type { AccountId, AccountShown, GroupId, Money, SignInMark, VoiceId } from "./page/src/wire/front_desk_asks";
 import type { GuestKey, HostKey } from "./page/src/wire/keys";
 import { named } from "./page/src/wire/read";
-import type { AudioKey, TurnId } from "./page/src/wire/session_messages";
+import type { AudioKey, TurnId, Words } from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
 export const FRONT_DESK = "https://voicewell.test/";
@@ -199,8 +200,10 @@ export function conversationOf(page: PageHeld): ConversationShown {
   return conversation;
 }
 
+export const sure = (says: string): Words => (says === "" ? [] : [{ kind: "part", says, in_doubt: false }]);
+
 export function bubbleOf({ id, caption }: { readonly id: number; readonly caption: string }) {
-  return { kind: "bubble", id, caption, heard: null, progress: "written" };
+  return { kind: "bubble", id, caption: sure(caption), heard: null, progress: "written" };
 }
 
 function afterAll(page: PageHeld, happenings: readonly Happening[]): PageStep {
@@ -241,7 +244,7 @@ export function feedOf(conversation: ConversationShown | null): readonly string[
   if (conversation === null) {
     throw new Error("The page shows no feed");
   }
-  return conversation.feed.map(({ bubble }) => bubble.words);
+  return conversation.feed.map(({ bubble }) => plain(bubble.words));
 }
 
 export const noticeOn = (page: PageHeld) => conversationOf(page).notice;

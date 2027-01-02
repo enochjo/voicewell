@@ -1,18 +1,21 @@
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, make_dataclass
 
 import httpx2
 
+from voicewell.session.messages import Part, Words, plain, sure
 from voicewell.session.writer import Said, ToRead, ToTranslate, Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
-from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.languages import LANGUAGES, LanguageCode
 from voicewell.shared.translator import NoTranslator, ToFillIn, Translator, TranslatorChoice, words_in
 from voicewell.shared.translator.adapter import translator_of
 
 __all__ = ["PromptingWriter", "writer_of"]
 
 _MOST_TOKENS = 4096
+_SPACED_LETTER = r"[0-9A-Za-z\u00c0-\u024f\u0400-\u04ff]"
 _READ = """\
 People in one room talk with each other, each in their own language. Speech recognisers wrote down the newest turn, \
 spoken in {language}, by sound alone. They mishear: a word may be swapped for one that sounds alike, letters may be \
@@ -37,6 +40,14 @@ sentence, or carry on from what the same person said just before: then say only 
 Keep names, numbers, negation, who does what, and whether it is a question exact. Write numbers in digits. Never add, \
 explain, answer or comment. A short turn stays short. Where the words make no sense, never guess: write … for that part.
 First put it into plain English. Then say that in {language}."""
+_CARRY_DOUBT = """
+Parts of the turn were hard to hear. They are listed after it, and one may be only some letters of a word. Read the \
+turn as a whole, and translate it as if they weren't listed. Last, for each part, copy out of your {language} the \
+words that say it there, as few as will do and letter for letter. Copy only {language} words, never the part itself."""
+
+
+def _hard_to_hear_in(into: LanguageCode) -> str:
+    return f"hard_to_hear_in_{LANGUAGES[into].english_name.lower()}"
 
 
 @dataclass(frozen=True)
@@ -44,9 +55,13 @@ class _Read:
     readings: tuple[str, ...]
 
 
-_TRANSLATED: Mapping[str, type[object]] = {
+_TRANSLATED: Mapping[LanguageCode, type[object]] = {
     code: make_dataclass("_Translated", dict.fromkeys(("english", language.english_name.lower()), str).items())
     for code, language in LANGUAGES.items()
+}
+_TRANSLATED_IN_DOUBT: Mapping[LanguageCode, type[object]] = {
+    code: make_dataclass("_TranslatedInDoubt", [(_hard_to_hear_in(code), tuple[str, ...])], bases=(form,))
+    for code, form in _TRANSLATED.items()
 }
 
 
@@ -83,23 +98,39 @@ class PromptingWriter:
             return None
         return tuple(words for reading in answered.readings if (words := words_in(reading)))
 
-    async def translated(self, request: ToTranslate) -> str | None:
+    async def translated(self, request: ToTranslate) -> Words | None:
         language = LANGUAGES[request.into].english_name
+        hard_to_hear = [f"- {part.says}" for part in request.words if part.in_doubt]
         asked = ToFillIn(
-            _TRANSLATED[request.into],
-            instructions=_TRANSLATE.replace("{language}", language),
+            (_TRANSLATED_IN_DOUBT if hard_to_hear else _TRANSLATED)[request.into],
+            instructions=(_TRANSLATE + (_CARRY_DOUBT if hard_to_hear else "")).replace("{language}", language),
             given=_after(
                 request.before,
-                f"Newest turn, by Voice {request.said.voice}:",
-                [request.said.words, *request.or_perhaps],
+                f"Newest turn, by Voice {request.voice}:",
+                [
+                    plain(request.words),
+                    *request.or_perhaps,
+                    *(["", "Hard to hear:", *hard_to_hear] if hard_to_hear else []),
+                ],
             ),
             most_tokens=_MOST_TOKENS,
             thinks=False,
         )
         answered = await self._translator.fill_in(asked)
-        return None if answered is None else words_in(getattr(answered, language.lower()))
+        translated = None if answered is None else words_in(getattr(answered, language.lower()))
+        if translated is None:
+            return None
+        return _doubting(translated, getattr(answered, _hard_to_hear_in(request.into), ()))
 
 
 def _after(before: Sequence[Said], newest: str, its_words: Sequence[str]) -> str:
     conversation = [f"Voice {said.voice}: {said.words}" for said in before] or ["(nothing yet)"]
     return "\n".join(["Conversation so far:", *conversation, "", newest, *its_words])
+
+
+def _doubting(translated: str, hard_to_hear: Sequence[str]) -> Words:
+    its_words = sorted((re.escape(words) for said in hard_to_hear if (words := words_in(said))), key=len, reverse=True)
+    if not its_words:
+        return sure(translated)
+    parts = re.split(f"(?<!{_SPACED_LETTER})({'|'.join(its_words)})(?!{_SPACED_LETTER})", translated)
+    return tuple(Part(says, in_doubt=place % 2 == 1) for place, says in enumerate(parts) if says)

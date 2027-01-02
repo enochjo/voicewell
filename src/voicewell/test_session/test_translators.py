@@ -7,7 +7,7 @@ import pytest
 
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener.fake import Said
-from voicewell.session.messages import Bubble, NotTranslated
+from voicewell.session.messages import Bubble, NotTranslated, plain, sure
 from voicewell.session.writer import Writer
 from voicewell.session.writer.adapter import writer_of
 from voicewell.shared.clock.fake import SteppedClock
@@ -183,12 +183,12 @@ class WordsAsSpoken:
             assert len(read) == len(set(read)), f"{phone.audio_key} reads a Phrase twice"
 
     def _read_in(self, bubble: Bubble, *, is_over: bool) -> Sequence[PhraseId]:
-        words = bubble.caption or bubble.heard or ""
+        words = plain(bubble.caption or bubble.heard or ())
         phrases = [*phrases_in(words)]
         said = [self._said[phrase] for phrase in phrases]
         assert words == " ".join(each.words for each in said)
         if all(isinstance(each, Settles) for each in said):
-            assert bubble == Bubble(bubble.id, words, None, "written")
+            assert bubble == Bubble(bubble.id, sure(words), None, "written")
         else:
             assert bubble.progress == ("not_captioned" if is_over else "on_its_way")
         return phrases

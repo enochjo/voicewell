@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from voicewell.session.ids import PhraseId, TurnId
-from voicewell.session.messages import Bubble, Progress
+from voicewell.session.messages import Bubble, Progress, sure
 from voicewell.shared.languages import LanguageCode
 from voicewell.test_session.played_orders import (
     SPOKEN,
@@ -120,12 +120,12 @@ class Translations:
         progress = self._progress(turn, language, is_over=is_over)
         came = Came(now.letters, now.stands) if language == SPOKEN else self._came.get((language, turn))
         if came is None or came.letters.keys().isdisjoint(now.settled):
-            return Bubble(turn, "", now.words, progress)
+            return Bubble(turn, (), sure(now.words), progress)
         since = [words for phrase, words in now.settled.items() if phrase not in came.letters]
         caption = " ".join(
             [came.words if language == SPOKEN else translated(came.words, into=language), *since, *now.being_said]
         )
-        return Bubble(turn, caption, None if language == SPOKEN else now.words, progress)
+        return Bubble(turn, sure(caption), None if language == SPOKEN else sure(now.words), progress)
 
     def _progress(self, turn: TurnId, language: LanguageCode, *, is_over: bool) -> Progress:
         now, stands = self._said.turns[turn], self._stands(turn, language)

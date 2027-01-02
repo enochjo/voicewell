@@ -1,3 +1,4 @@
+import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -11,6 +12,7 @@ from voicewell.shared.voiceprints import RATE
 
 __all__ = [
     "HOPELESSLY_WORSE",
+    "MAY_END_A_WORD",
     "RATE",
     "DiarizerStep",
     "Heard",
@@ -24,10 +26,15 @@ __all__ = [
     "Streaming",
     "Stretch",
     "as_heard",
+    "letters",
 ]
 
 HOPELESSLY_WORSE = 100.0
 _TELLS_A_VOICE_SECONDS = 0.4
+_KHMER_LETTER = r"\u1780-\u17b3"
+MAY_END_A_WORD = re.compile(
+    rf"[{_KHMER_LETTER}](?:\u17d2[{_KHMER_LETTER}]|[^\s{_KHMER_LETTER}])*|[^\s{_KHMER_LETTER}]+"
+)
 
 
 @dataclass(frozen=True)
@@ -116,6 +123,7 @@ class HeardAs:
     language: SpokenLanguage
     words: str
     fit: float
+    in_doubt: frozenset[int]
 
 
 class Heard(Protocol):
@@ -149,6 +157,10 @@ def as_heard(words: str) -> str:
     return " ".join(
         "".join(letter if may_be_heard(letter, languages=SPEAKABLE) else _unaccented(letter) for letter in kept).split()
     )
+
+
+def letters(words: str) -> str:
+    return as_heard(words).replace(" ", "").replace("'", "")
 
 
 def _unaccented(letter: str) -> str:

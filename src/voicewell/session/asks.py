@@ -2,6 +2,7 @@ from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from voicewell.session.listener import Heard, HeardAs
+from voicewell.session.messages import Words
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
 from voicewell.shared.languages import SpokenLanguage
@@ -17,7 +18,7 @@ class AsksWriter(Protocol):
     ) -> Callable[[], object]: ...
 
     def translated(
-        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+        self, request: ToTranslate, then: Callable[[Words | None], None], *, if_late: Callable[[], None]
     ) -> Callable[[], object]: ...
 
 

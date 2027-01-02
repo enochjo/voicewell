@@ -6,6 +6,7 @@ import numpy.typing as npt
 import torch
 
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.messages import plain, sure
 from voicewell.test_session.playing import (
     EVERY_PHONE,
     MINUTE,
@@ -94,8 +95,8 @@ class TestSpeaking:
 
             anns, bobs_own = two.host.screen.bubbles
             assert {bubble.progress for bubble in (anns, bobs_own)} == {"written"}
-            assert {"we", "will", "meet", "in", "the", "hall"} <= set(anns.caption.split())
-            assert {"not", "until", "nine", "tomorrow"} <= set(bobs_own.caption.split())
+            assert {"we", "will", "meet", "in", "the", "hall"} <= set(plain(anns.caption).split())
+            assert {"not", "until", "nine", "tomorrow"} <= set(plain(bobs_own.caption).split())
 
     @played
     async def test_a_quick_reply_shows_between_what_the_other_said_before_and_after_it(self) -> None:
@@ -314,7 +315,7 @@ class TestOnAMachineThatFellBehind:
                 listener.has_time_for_live.release()
             await session.play_for(0.1)
 
-            assert host.screen.bubbles[0].heard == "one two three four five six seven eight"
+            assert host.screen.bubbles[0].heard == sure("one two three four five six seven eight")
 
     @played
     async def test_words_still_show_as_they_are_said_while_earlier_ones_wait_to_be_settled(self) -> None:
@@ -324,7 +325,7 @@ class TestOnAMachineThatFellBehind:
         async with a_session(listener) as session:
             host = await the_host_hearing(session, script, seconds=5.9)
 
-            heard = " ".join(bubble.heard or "" for bubble in host.screen.bubbles)
+            heard = " ".join(plain(bubble.heard or ()) for bubble in host.screen.bubbles)
             assert heard.startswith("one two three red green")
 
 
