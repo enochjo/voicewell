@@ -15,12 +15,12 @@ TALKING = PhraseId(1)
 A_CHANCE_SECONDS = 0.2
 
 
-class TestLiveWordsWhileACaptionIsFinished:
+class TestLiveWordsWhileAPhraseIsSettled:
     def test_they_wait_for_it_on_a_gpu_that_does_one_thing_at_a_time(self) -> None:
-        assert asyncio.run(order_written(does_one_thing_at_a_time=True)) == ["caption", SAID]
+        assert asyncio.run(order_written(does_one_thing_at_a_time=True)) == ["settled", SAID]
 
     def test_they_go_on_on_a_gpu_that_does_several(self) -> None:
-        assert asyncio.run(order_written(does_one_thing_at_a_time=False)) == [SAID, "caption"]
+        assert asyncio.run(order_written(does_one_thing_at_a_time=False)) == [SAID, "settled"]
 
 
 async def does[A, B](work: Callable[[A], B], on: A) -> B:
@@ -46,17 +46,17 @@ async def order_written(*, does_one_thing_at_a_time: bool) -> list[str]:
 
     written = list[str]()
 
-    async def finishes_a_caption() -> None:
+    async def settles_a_phrase() -> None:
         assert await listener.settled([heard]) is not None
-        written.append("caption")
+        written.append("settled")
 
     async def writes_live_words() -> None:
         written.append((await listener.live({TALKING: heard}))[TALKING].words)
 
-    caption = started(finishes_a_caption())
+    settling = started(settles_a_phrase())
     await begun.wait()
     live = started(writes_live_words())
     await first_done(asyncio.shield(live), asyncio.sleep(A_CHANCE_SECONDS))
     may_go_on.set()
-    await asyncio.gather(caption, live)
+    await asyncio.gather(settling, live)
     return written

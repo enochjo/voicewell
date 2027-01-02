@@ -45,7 +45,7 @@ class GpuListener:
         self._models = models
         self._does = does
         self._does_one_thing_at_a_time = does_one_thing_at_a_time
-        self._captions = _CaptionsBeingFinished()
+        self._settling = _PhrasesBeingSettled()
 
     @property
     def streaming(self) -> Streaming:
@@ -56,7 +56,7 @@ class GpuListener:
 
     async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
         if self._does_one_thing_at_a_time:
-            await self._captions.none_left.wait()
+            await self._settling.none_left.wait()
         sounds = {phrase: _as_loud(stretch.whole.samples) for phrase, stretch in talking.items()}
         return {
             phrase: HeardLive(
@@ -68,7 +68,7 @@ class GpuListener:
         }
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardOnTheGpu | None":
-        with self._captions.one_more():
+        with self._settling.one_more():
             words = await self._models.words.settled([_as_loud(stretch.whole.samples) for stretch in clearest_first])
             if words is None:
                 return None
@@ -81,7 +81,7 @@ class GpuListener:
         return tuple(voice.tolist())
 
 
-class _CaptionsBeingFinished:
+class _PhrasesBeingSettled:
     def __init__(self) -> None:
         self.none_left = asyncio.Event()
         self.none_left.set()
