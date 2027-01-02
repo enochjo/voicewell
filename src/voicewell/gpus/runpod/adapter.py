@@ -116,16 +116,6 @@ class _Asked:
 
 
 @dataclass(frozen=True)
-class _GraphqlError:
-    message: str
-
-
-@dataclass(frozen=True)
-class _GraphqlRefusal:
-    errors: tuple[_GraphqlError, ...] | None
-
-
-@dataclass(frozen=True)
 class _GraphqlAnswer:
     data: _Asked
 
@@ -192,8 +182,6 @@ class RunPodAdapter:
         with _failing_as_the_port_says():
             async with self._client() as client:
                 response = await _accepted(await client.post(_GRAPHQL, json={"query": _PLACED}))
-            if read_others(response.text, _GraphqlRefusal).errors:
-                raise ValueError(response.text)
             return [
                 PlacedGpu(
                     pod.id,

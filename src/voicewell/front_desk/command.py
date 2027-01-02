@@ -14,6 +14,9 @@ from voicewell.front_desk.main import FrontDesk, assembled, real_outside
 from voicewell.gpus import card_shown
 from voicewell.hosting.groups import ForgetWhateverIsKept, GroupId
 from voicewell.hosting.page_asks import Receipt
+from voicewell.shared.gpu_steps import Step
+
+_STEPS_SHOWN: Mapping[Step, str] = {"running": "running", "installed": "installed", "loaded": "models loaded"}
 
 
 class _Asked(argparse.Namespace):
@@ -194,15 +197,15 @@ def _start(start: GpuStart) -> str:
     def after(moment: datetime) -> str:
         return f"after {round((moment - gpu.rented_at).total_seconds())} s"
 
-    if start.install is None:
-        got_to = f"not installed when last seen, {after(start.seen_at)}"
-    else:
-        got_to = f"running {after(start.install.began_at)}, installed {after(start.install.ended_at)}"
-    if start.live_at is not None:
-        got_to += f", live {after(start.live_at)}"
+    came_to = [f"{_STEPS_SHOWN[each.step]} {after(each.at)}" for each in start.reached] or ["reached no step"]
+    if start.session_came_to == "cancelled":
+        came_to.append("cancelled")
+    elif start.session_came_to is not None:
+        came_to.append(f"live {after(start.session_came_to)}")
+    came_to.append("still there" if start.is_still_there else f"last seen {after(start.seen_at)}")
     return (
         f"{_minute(gpu.rented_at)}: {gpu.name}, on machine {gpu.machine} in {gpu.data_center or 'a data center RunPod does not name'}, an "
-        f"{card_shown(gpu.card)}: {got_to}."
+        f"{card_shown(gpu.card)}: {', '.join(came_to)}."
     )
 
 

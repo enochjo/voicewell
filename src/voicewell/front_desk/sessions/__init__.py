@@ -9,7 +9,7 @@ from typing import Literal
 from voicewell.front_desk.credits import Cents, Tabs
 from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.sessions import life
-from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session, went_live
+from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session, starts_came_to
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
 from voicewell.gpus import NO_GPU_AVAILABLE, Card, card_shown
@@ -48,7 +48,7 @@ __all__ = [
     "Rentals",
     "Sessions",
     "StartSettings",
-    "went_live",
+    "starts_came_to",
 ]
 
 _FIRST_CAP = 5

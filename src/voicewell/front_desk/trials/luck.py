@@ -1,14 +1,15 @@
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import datetime, timedelta
 from random import Random
 
 from voicewell.front_desk.trials.story import Story
 from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
-from voicewell.gpus.runpod.fake import Trouble
+from voicewell.gpus.runpod.fake import Ask, Trouble
 
 _LEFT_OUT_AT_MOST = LEFT_OUT_FOR - timedelta(seconds=20)
 _AN_ASK_OUT = timedelta(seconds=30)
-_NO_SESSION_WAITS_FOR = ("placed", "log")
+_SETS_NO_SESSION_BACK: Collection[Ask] = ("placed", "log")
 
 
 class Luck:
@@ -44,7 +45,7 @@ class Luck:
     def loses_an_ask(self) -> bool:
         return not self.calm and self.happens(chance=self.lost)
 
-    def runpods_trouble(self, ask: str) -> Trouble | None:
+    def runpods_trouble(self, ask: Ask) -> Trouble | None:
         if self.calm:
             return None
         away = self._clock.now() < self._runpod_back_at
@@ -54,7 +55,7 @@ class Luck:
         if not (away or self.happens(chance=0.12 if ask == "rent" else 0.03)):
             return None
         trouble = self.random.choice((Trouble.NOT_REACHED, Trouble.ANSWER_LOST, *([] if away else [Trouble.REFUSED])))
-        if ask not in _NO_SESSION_WAITS_FOR:
+        if ask not in _SETS_NO_SESSION_BACK:
             self.goes_out(_AN_ASK_OUT.total_seconds())
         self._story.tell(f"RunPod: {ask} meets {trouble.name}")
         return trouble

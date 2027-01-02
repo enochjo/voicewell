@@ -89,9 +89,9 @@ class _LogRow:
 
 
 @dataclass(frozen=True)
-class _WentLive:
+class _StartOver:
     name: str
-    live_at: datetime
+    live_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -215,9 +215,14 @@ class KeptSessions:
         return StartLog(self.numbered(kept[0].session), kept[0].log) if kept else None
 
 
-def went_live(database: Database) -> Mapping[str, datetime]:
-    went = "SELECT name, stage ->> 'live_at' AS live_at FROM sessions WHERE live_at IS NOT NULL"
-    return {row.name: row.live_at for row in database.read(went, _WentLive)}
+def starts_came_to(database: Database) -> Mapping[str, datetime | Literal["cancelled"]]:
+    live_or_cancelled = database.read(
+        "SELECT name, stage ->> 'live_at' AS live_at FROM sessions WHERE live_at IS NOT NULL "
+        "OR (stage ->> 'kind' IN (?, ?) AND stage ->> 'why' IS NULL)",
+        _StartOver,
+        *map(kind_of, (Over, Gone)),
+    )
+    return {start.name: start.live_at or "cancelled" for start in live_or_cancelled}
 
 
 def _first_start_seconds(speech_models: SpeechModels) -> float:

@@ -118,7 +118,7 @@ def main() -> None:
         reach=lambda choice: translator_of(choice, clock, made=httpx2.AsyncHTTPTransport),
     )
     here = asyncio.run(
-        have_one_ready(chosen.translator, around, beside=lambda: _loaded(chosen.speech_models, chosen.precision))
+        have_one_ready(chosen.translator, around, beside=lambda: _loaded(chosen.speech_models, chosen.precision, clock))
     )
     writer = here.translator if isinstance(here.translator, NoTranslator) else PromptingWriter(here.translator)
     machine = assembled(Outside(here.beside, writer, clock, reached, folder, PHONE_PAGE), here.choice)
@@ -161,7 +161,7 @@ async def _follow_the_network(machine: OwnMachine, clock: Clock) -> None:
             print(machine.how_to_reach_it, flush=True)
 
 
-def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
+def _loaded(speech_models: SpeechModels, precision: Precision, clock: Clock) -> Listener:
     maker = gpu_made_by(this_machine())
     assert maker is not None, "scripts/run-at-home looked for a GPU first"
     named = f"CTC {speech_models.ctc} and LLM {speech_models.llm}"
@@ -171,7 +171,7 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
         flush=True,
     )
     try:
-        return GpuListener(speech_models, precision)
+        return GpuListener(speech_models, precision, clock)
     except ModelsDontFit:
         sys.exit(
             f"{named} don't fit in this machine's free graphics memory. Close other programs that use it, or run "
