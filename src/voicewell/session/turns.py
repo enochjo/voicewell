@@ -184,12 +184,9 @@ class Turns:
     def _left_as_heard(self, choice: _Choice) -> None:
         said = self._still_open(choice)
         if said is not None:
-            self._reads(choice, is_late=True)
+            self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=True)
             chosen = replace(said.chosen, may_change=False)
             self._follow(self._phrases.is_decided(choice.phrase.id, chosen, earlier={}))
-
-    def _reads(self, choice: _Choice, *, is_late: bool) -> None:
-        self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=is_late)
 
     def _still_open(self, choice: _Choice) -> Phrase | None:
         said, choosing = self._phrases.settled(choice.phrase.id), self._choosing.get(choice.phrase.id)
@@ -204,7 +201,7 @@ class Turns:
         among = [*choice.earlier.values(), choice.hearings[0].words]
         shared = [words for reading in readings or () if (words := shared_out(reading, among)) is not None]
         newest = [*dict.fromkeys(words[-1] for words in shared if words[-1])]
-        self._reads(choice, is_late=False)
+        self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=False)
         if newest:
             then = partial(self._decided, choice, shared)
             self._asks.judged(choice.judge, newest, language=choice.language, then=then)
@@ -230,7 +227,7 @@ class Turns:
             may_change=False,
             read_with=read_with,
         )
-        del self._choosing[choice.phrase.id]
+        self._choose_no_more(choice.phrase.id)
         written = next((words for words in shared if words[-1] == best.words), ())
         earlier = dict(zip(choice.earlier, written, strict=False))
         self._follow(self._phrases.is_decided(choice.phrase.id, chosen, earlier=earlier))
