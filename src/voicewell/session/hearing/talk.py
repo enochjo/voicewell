@@ -5,13 +5,14 @@ from typing import Protocol
 
 import torch
 
-from voicewell.session.listener import Streaming
+from voicewell.session.listener import LONGEST_STRETCH_SECONDS, Streaming
 
 _TALKING = 0.5
 _WHO_TALKS_ALREADY_GAINS = 1.5
 SHORTEST_SECONDS = 0.15
 _PAUSE_SECONDS = 0.3
-_LONGEST_SECONDS = 7.0
+AROUND_A_PHRASE_SECONDS = 0.2
+_LONGEST_SECONDS = LONGEST_STRETCH_SECONDS - _PAUSE_SECONDS - AROUND_A_PHRASE_SECONDS
 _CUT_WITHIN_THE_LAST_SECONDS = 4.0
 _CARRIES_ON_WITHIN_SECONDS = 1.5
 

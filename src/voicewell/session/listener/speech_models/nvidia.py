@@ -18,7 +18,7 @@ from transformers import (
 )
 from transformers.cache_utils import CacheLayerMixin, StaticLayer
 
-from voicewell.session.listener import RATE
+from voicewell.session.listener import LONGEST_STRETCH_SECONDS, RATE
 from voicewell.session.listener.speech_models.eight_bits import put_in_eight_bits
 from voicewell.shared.speech_models import NvidiaPrecision
 
@@ -27,9 +27,8 @@ __all__ = ["NUMBERS", "SIDE_BY_SIDE", "NvidiaEncoder", "NvidiaLlm"]
 NUMBERS = torch.bfloat16
 SIDE_BY_SIDE = 3
 _ROWS_RECORDED = (1, SIDE_BY_SIDE)
-_HEARS_BY_SECONDS = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0)
+_HEARS_BY_SECONDS = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, LONGEST_STRETCH_SECONDS)
 _READS_BY_TOKENS = (16, 32, 64, 128)
-_PLACES_TO_REMEMBER = 480
 _ONE_AT_A_TIME = threading.Lock()
 
 type _Pass = Callable[[], torch.Tensor]
@@ -94,7 +93,7 @@ class _RecordedEars:
                 _Size(count, samples): functools.partial(
                     self._hears,
                     _Padded(
-                        self._padded.sounds[:count, :, :samples], self._padded.heard[:count, : self._frames(samples)]
+                        self._padded.sounds[:count, :, :samples], self._padded.heard[:count, : _frames(ears, samples)]
                     ),
                 )
                 for count in rows
@@ -107,7 +106,7 @@ class _RecordedEars:
         size = _room_enough(_Size(len(sounds), max(map(len, sounds))), self._passes)
         if size is None:
             return [self._alone(sound) for sound in sounds]
-        frames = [self._frames(len(sound)) for sound in sounds]
+        frames = [_frames(self._ears, len(sound)) for sound in sounds]
         with _ONE_AT_A_TIME:
             self._padded.holds(sounds, frames=frames)
             heard = self._passes[size]()
@@ -115,19 +114,14 @@ class _RecordedEars:
 
     def _alone(self, sound: torch.Tensor) -> torch.Tensor:
         whole = self._room_for(_Size(1, len(sound)))
-        whole.holds([sound], frames=[self._frames(len(sound))])
+        whole.holds([sound], frames=[_frames(self._ears, len(sound))])
         return self._hears(whole)[0]
 
     def _room_for(self, size: _Size) -> _Padded:
         return _Padded(
             torch.zeros(size.rows, 1, size.length, dtype=NUMBERS, device=self._ears.device),
-            torch.zeros(size.rows, self._frames(size.length), dtype=torch.bool, device=self._ears.device),
+            torch.zeros(size.rows, _frames(self._ears, size.length), dtype=torch.bool, device=self._ears.device),
         )
-
-    def _frames(self, samples: int) -> int:
-        for width, step in zip(self._ears.config.conv_kernel, self._ears.config.conv_stride, strict=True):
-            samples = (samples - width) // step + 1
-        return samples
 
     def _hears(self, padded: _Padded) -> torch.Tensor:
         heard = padded.heard
@@ -153,7 +147,8 @@ class _HeardSound:
 class _Reader:
     def __init__(self, model: OmniASRForConditionalGeneration) -> None:
         self._model = model
-        self._memory = _SetPlaces(model, _Size(SIDE_BY_SIDE, _PLACES_TO_REMEMBER))
+        longest_sound = _frames(model.model.audio_tower, _samples(max(_HEARS_BY_SECONDS)))
+        self._memory = _SetPlaces(model, _Size(SIDE_BY_SIDE, longest_sound + max(_READS_BY_TOKENS)))
         self._of: _HeardSound | None = None
         self._tokens = torch.zeros(SIDE_BY_SIDE, max(_READS_BY_TOKENS), dtype=torch.long, device=model.device)
         self._passes = _recorded(
@@ -173,7 +168,7 @@ class _Reader:
             known = after if self._of is heard else 0
             new = _side_by_side([row[known:] for row in rows])
             size = _room_enough(_Size(len(rows), new.shape[1]), self._passes)
-            if size is not None and frames + known + size.length <= _PLACES_TO_REMEMBER:
+            if size is not None and frames + known + size.length <= len(self._memory.places):
                 if self._of is not heard:
                     self._memory.holds(heard.sound)
                     self._of = heard
@@ -241,6 +236,12 @@ def _first(layer: StaticLayer, rows: int) -> StaticLayer:
     some = copy.copy(layer)
     some.keys, some.values = layer.keys[:rows], layer.values[:rows]
     return some
+
+
+def _frames(ears: OmniASRAudioModel, samples: int) -> int:
+    for width, step in zip(ears.config.conv_kernel, ears.config.conv_stride, strict=True):
+        samples = (samples - width) // step + 1
+    return samples
 
 
 def _samples(seconds: float) -> int:
