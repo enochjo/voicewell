@@ -1,4 +1,5 @@
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
@@ -85,6 +86,12 @@ class _SessionRow:
 class _LogRow:
     session: SessionNumber
     log: str
+
+
+@dataclass(frozen=True)
+class _WentLive:
+    name: str
+    live_at: datetime
 
 
 @dataclass(frozen=True)
@@ -206,6 +213,11 @@ class KeptSessions:
         else:
             kept = self._database.read("SELECT session, log FROM start_logs WHERE session = ?", _LogRow, number)
         return StartLog(self.numbered(kept[0].session), kept[0].log) if kept else None
+
+
+def went_live(database: Database) -> Mapping[str, datetime]:
+    went = "SELECT name, stage ->> 'live_at' AS live_at FROM sessions WHERE live_at IS NOT NULL"
+    return {row.name: row.live_at for row in database.read(went, _WentLive)}
 
 
 def _first_start_seconds(speech_models: SpeechModels) -> float:

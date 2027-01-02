@@ -8,8 +8,10 @@ import httpx2
 
 from voicewell.front_desk.accounts import Account
 from voicewell.front_desk.credits import Cents, Statement
+from voicewell.front_desk.gpu_starts import GpuStart
 from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.main import FrontDesk, assembled, real_outside
+from voicewell.gpus import card_shown
 from voicewell.hosting.groups import ForgetWhateverIsKept, GroupId
 from voicewell.hosting.page_asks import Receipt
 
@@ -103,6 +105,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     cap = added("cap", _ACap, _cap, purpose="set the most sessions that may be starting or live at once")
     cap.add_argument("cap", type=_whole_number, help="0 lets no session start")
+    added("starts", _Nothing, _starts, purpose="how every GPU rented on the RunPod account started, newest first")
     added("voices", _Nothing, _voices, purpose="every Group, with the Voice names it remembers")
     forget = added("forget", _AVoice, _forget, purpose="forget a Group's voice for good, at once")
     forget.add_argument("group", type=_group_id, help="the Group's number, as voices shows it")
@@ -163,6 +166,10 @@ def _cap(desk: FrontDesk, words: _ACap) -> str:
     return f"At most {words.cap} sessions may now be starting or live at once.\n"
 
 
+def _starts(desk: FrontDesk, _words: _Nothing) -> str:
+    return "".join(f"{_start(start)}\n" for start in desk.gpu_starts.newest_first())
+
+
 def _voices(desk: FrontDesk, _words: _Nothing) -> str:
     return "".join(
         f"Group {group.id}, {group.name}: "
@@ -179,6 +186,24 @@ def _forget(desk: FrontDesk, words: _AVoice) -> str:
     for voice in going:
         desk.groups.change_voice(group, ForgetWhateverIsKept(voice))
     return f"Group {group} has forgotten {name}.\n"
+
+
+def _start(start: GpuStart) -> str:
+    gpu = start.gpu
+
+    def after(moment: datetime) -> str:
+        return f"after {round((moment - gpu.rented_at).total_seconds())} s"
+
+    if start.install is None:
+        got_to = f"not installed when last seen, {after(start.seen_at)}"
+    else:
+        got_to = f"running {after(start.install.began_at)}, installed {after(start.install.ended_at)}"
+    if start.live_at is not None:
+        got_to += f", live {after(start.live_at)}"
+    return (
+        f"{_minute(gpu.rented_at)}: {gpu.name}, on machine {gpu.machine} in {gpu.data_center or 'a data center RunPod does not name'}, an "
+        f"{card_shown(gpu.card)}: {got_to}."
+    )
 
 
 def _whole_number(typed: str) -> int:

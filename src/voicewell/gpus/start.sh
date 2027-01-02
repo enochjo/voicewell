@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(mktemp -d)"
+exec 3>&1
 
 fetch_and_install() {
   local uv_version=0.13.10 torch_index
@@ -18,5 +19,5 @@ print(url)')
   uv pip install --system --break-system-packages --python "$(command -v python3)" --index-strategy unsafe-best-match \
     --extra-index-url "$torch_index" --no-deps -r requirements.txt
   export PYTHONPATH=src PYTHONUNBUFFERED=1
-  echo "Installed in $SECONDS s."
+  echo "Installed in $SECONDS s, at $(date -u +%FT%TZ)." >&3
 }

@@ -8,6 +8,7 @@ from voicewell.gpus.runpod.fake import Trouble
 
 _LEFT_OUT_AT_MOST = LEFT_OUT_FOR - timedelta(seconds=20)
 _AN_ASK_OUT = timedelta(seconds=30)
+_NO_SESSION_WAITS_FOR = ("placed", "log")
 
 
 class Luck:
@@ -53,7 +54,8 @@ class Luck:
         if not (away or self.happens(chance=0.12 if ask == "rent" else 0.03)):
             return None
         trouble = self.random.choice((Trouble.NOT_REACHED, Trouble.ANSWER_LOST, *([] if away else [Trouble.REFUSED])))
-        self.goes_out(_AN_ASK_OUT.total_seconds())
+        if ask not in _NO_SESSION_WAITS_FOR:
+            self.goes_out(_AN_ASK_OUT.total_seconds())
         self._story.tell(f"RunPod: {ask} meets {trouble.name}")
         return trouble
 

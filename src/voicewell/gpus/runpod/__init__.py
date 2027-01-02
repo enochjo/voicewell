@@ -5,9 +5,22 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import NewType, Protocol
 
-__all__ = ["Card", "GpuId", "GpuState", "HeldByRunPod", "Machine", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
+__all__ = [
+    "Card",
+    "CardAndDisk",
+    "GpuId",
+    "GpuState",
+    "HeldByRunPod",
+    "MachineId",
+    "PlacedGpu",
+    "Refused",
+    "RentedGpu",
+    "RunPod",
+    "RunPodFailed",
+]
 
 GpuId = NewType("GpuId", str)
+MachineId = NewType("MachineId", str)
 
 
 class HeldByRunPod(StrEnum):
@@ -24,7 +37,7 @@ class Card:
 
 
 @dataclass(frozen=True)
-class Machine:
+class CardAndDisk:
     card: Card
     disk_gb: int
 
@@ -46,6 +59,16 @@ class RentedGpu:
     rented_at: datetime
 
 
+@dataclass(frozen=True)
+class PlacedGpu:
+    gpu: GpuId
+    name: str
+    machine: MachineId
+    data_center: str | None
+    card: str
+    rented_at: datetime
+
+
 class RunPodFailed(Exception):
     pass
 
@@ -58,10 +81,12 @@ class RunPod(Protocol):
     async def cards(self, disks_gb: Collection[int]) -> Mapping[int, list[Card]]: ...
 
     async def rent(
-        self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
+        self, name: str, wanted: CardAndDisk, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
     ) -> GpuId | None: ...
 
     async def rented(self) -> list[RentedGpu]: ...
+
+    async def placed(self) -> list[PlacedGpu]: ...
 
     async def log(self, gpu: GpuId) -> str | None: ...
 

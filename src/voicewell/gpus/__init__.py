@@ -9,9 +9,9 @@ from pathlib import Path
 from voicewell.gpus.code import packed_code, packed_code_with
 from voicewell.gpus.runpod import (
     Card,
+    CardAndDisk,
     GpuState,
     HeldByRunPod,
-    Machine,
     Refused,
     RentedGpu,
     RunPod,
@@ -33,10 +33,12 @@ __all__ = [
     "GpuState",
     "Gpus",
     "HeldByRunPod",
+    "Install",
     "NoGpu",
     "RentedGpu",
     "RunPodFailed",
     "card_shown",
+    "install_in",
     "packed_code",
     "packed_code_with",
 ]
@@ -55,6 +57,7 @@ _MAKER = "NVIDIA"
 _LEFT_OUT_OF_A_NAME = re.compile(
     r"\b(?:NVIDIA|GeForce|Generation|Blackwell|(?:Server|Workstation) Edition|\d+g\.\d+gb)\b"
 )
+_INSTALLED = re.compile(r"Installed in (\d+) s, at (\S+Z)\.")
 _ASKED_AGAIN_AFTER = timedelta(seconds=30)
 _LOOKED_FOR_EVERY = timedelta(seconds=10)
 _LISTED_WITHIN = timedelta(seconds=5)
@@ -85,6 +88,12 @@ class CodeSettings:
 @dataclass(frozen=True)
 class NoGpu:
     why: str | None
+
+
+@dataclass(frozen=True)
+class Install:
+    began_at: datetime
+    ended_at: datetime
 
 
 @dataclass(frozen=True)
@@ -122,7 +131,7 @@ class Gpus:
         )
         asked = self._runpod.rent(
             job.name,
-            Machine(card, job.needs.disk_gb),
+            CardAndDisk(card, job.needs.disk_gb),
             start_script=_START_SCRIPT + job.start_script,
             settings={**job.settings, **as_environment(settings), "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY},
             stop_at=now + _LONGEST_RUN,
@@ -204,6 +213,14 @@ def _fitting(needs: GpuNeeds, cards: Sequence[Card]) -> list[Card]:
 
 def card_shown(name: str) -> str:
     return " ".join(_LEFT_OUT_OF_A_NAME.sub("", name).split())
+
+
+def install_in(log: str) -> Install | None:
+    said = _INSTALLED.search(log)
+    if said is None:
+        return None
+    ended_at = datetime.fromisoformat(said[2])
+    return Install(ended_at - timedelta(seconds=int(said[1])), ended_at)
 
 
 async def _answered[T](ask: Awaitable[T], *, if_not: str) -> T | _Unanswered:
