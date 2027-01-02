@@ -10,8 +10,8 @@ import torch
 from transformers import OmniASRConfig, OmniASRCTCConfig, OmniASRForConditionalGeneration, OmniASRForCTC
 
 from voicewell.session.ids import PhraseId
-from voicewell.session.listener import HeardAs
-from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, WordsHeard
+from voicewell.session.listener import LONGEST_STRETCH_SECONDS, HeardAs
+from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, Memory, WordsHeard
 from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
 from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
@@ -258,6 +258,15 @@ def a_sound(seconds: float) -> torch.Tensor:
     return torch.randn(int(seconds * 16_000), generator=torch.Generator().manual_seed(1))
 
 
+def read_in_bits(heard: Memory, bits: Sequence[int], *, between: Callable[[], object] = lambda: None) -> torch.Tensor:
+    text, so_far, read = [5 + place % 7 for place in range(sum(bits))], 0, list[torch.Tensor]()
+    for letters in bits:
+        between()
+        read += heard.reads([text[: so_far + letters]], after=so_far)
+        so_far += letters
+    return torch.cat(read)
+
+
 ON_NVIDIA = partial(NvidiaLlm, precision="half", device=CPU)
 ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=CPU)
 ON_A_MAC_IN_HALF = partial(AppleLlm, precision="half")
@@ -281,16 +290,18 @@ class TestEachMachinesArithmetic:
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
 
+    @pytest.mark.parametrize("seconds", [(0.7, 1.0, 1.3, 0.9), (0.7, 1.0, LONGEST_STRETCH_SECONDS + 1, 1.3)])
     @torch.inference_mode()
-    def test_a_sound_heard_beside_a_longer_one_is_heard_as_if_alone(self, ctc_folder: str) -> None:
-        encoder = NvidiaEncoder(ctc_folder, precision="half", device=CPU)
-        short, long = a_sound(0.7), a_sound(1.0)
+    def test_sounds_heard_together_are_heard_as_a_mac_hears_them_one_by_one(
+        self, ctc_folder: str, seconds: Sequence[float]
+    ) -> None:
+        sounds = [*map(a_sound, seconds)]
 
-        beside, _ = encoder([short, long])
+        together = NvidiaEncoder(ctc_folder, precision="half", device=CPU)(sounds)
 
-        (alone,) = encoder([short])
-        assert beside.shape == alone.shape
-        assert torch.allclose(beside, alone, atol=0.1)
+        one_by_one = AppleEncoder(ctc_folder, precision="half")(sounds)
+        assert [heard.shape for heard in together] == [heard.shape for heard in one_by_one]
+        assert all(torch.allclose(*heard, atol=0.1) for heard in zip(together, one_by_one, strict=True))
 
     @pytest.mark.parametrize("loaded", [ON_A_MAC_IN_HALF, ON_A_MAC_IN_8_BITS, ON_A_MAC_IN_4_BITS])
     @torch.inference_mode()
@@ -317,19 +328,24 @@ class TestEachMachinesArithmetic:
         assert torch.allclose(corrected, at_once[1:], atol=0.1)
         assert not torch.allclose(misread[1:], at_once[1:], atol=0.1)
 
-    @pytest.mark.parametrize("letters", [300, 1100])
+    @pytest.mark.parametrize("bits", [(40, 40), (100,) * 11])
     @torch.inference_mode()
-    def test_a_long_text_is_read_at_once_as_it_is_bit_by_bit(self, llm_folder: str, letters: int) -> None:
-        text, llm = [5 + place % 7 for place in range(letters)], ON_NVIDIA(llm_folder)
-        in_bits, other = llm(a_sound(1.3)), llm(a_sound(2.0))
+    def test_a_text_read_in_turns_with_another_sounds_is_read_as_if_at_once(
+        self, llm_folder: str, bits: Sequence[int]
+    ) -> None:
+        llm = ON_NVIDIA(llm_folder)
+        other = llm(a_sound(2.0))
 
-        (at_once,) = llm(a_sound(1.3)).reads([text], after=0)
-        bits = list[torch.Tensor]()
-        for start in range(0, letters, 100):
-            other.reads([[5, 6], [7]], after=0)
-            bits += in_bits.reads([text[: start + 100]], after=start)
+        in_turns = read_in_bits(llm(a_sound(1.3)), bits, between=lambda: other.reads([[5, 6], [7]], after=0))
 
-        assert torch.allclose(torch.cat(bits), at_once, atol=0.1)
+        at_once = read_in_bits(ON_NVIDIA(llm_folder)(a_sound(1.3)), [sum(bits)])
+        assert torch.allclose(in_turns, at_once, atol=0.1)
+
+    @torch.inference_mode()
+    def test_a_text_goes_on_after_a_bit_too_long_to_be_recorded(self, llm_folder: str) -> None:
+        in_bits, at_once = (read_in_bits(ON_NVIDIA(llm_folder)(a_sound(1.3)), bits) for bits in ([40, 160, 40], [240]))
+
+        assert torch.allclose(in_bits, at_once, atol=0.1)
 
     @pytest.mark.parametrize("loaded", [ON_NVIDIA, ON_A_MAC_IN_HALF])
     @torch.inference_mode()
