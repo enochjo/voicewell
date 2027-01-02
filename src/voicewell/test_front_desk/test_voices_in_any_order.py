@@ -87,17 +87,21 @@ async def _changes_a_voice(random: np.random.Generator, network: _BadNetwork) ->
     believed: EnrolledVoice | VoiceForgotten | None = None
     while believed is None or (random.random() < _GOES_ON and not isinstance(believed, VoiceForgotten)):
         renamed = network.renamed_elsewhere(_a_name(random)) if random.integers(2) else None
-        answer = await _asks(desk, random)
+        forgets = random.random() < _FORGETS
+        answer = await _asks(desk, random, forgets=forgets)
         if answer is not None and renamed is not None:
             assert answer == renamed, "a rename made elsewhere stands until the session has read it"
         while answer is None:
-            answer = await _asks(desk, random)
+            forgets = forgets or random.random() < _FORGETS
+            answer = await _asks(desk, random, forgets=forgets)
         believed = answer
     return believed
 
 
-async def _asks(desk: FrontDeskOverTheWeb, random: np.random.Generator) -> EnrolledVoice | VoiceForgotten | None:
-    if random.random() < _FORGETS:
+async def _asks(
+    desk: FrontDeskOverTheWeb, random: np.random.Generator, *, forgets: bool
+) -> EnrolledVoice | VoiceForgotten | None:
+    if forgets:
         return await desk.forget_voice(_ANN.id)
     return await desk.keep_voice(replace(_ANN, name=_a_name(random)))
 
