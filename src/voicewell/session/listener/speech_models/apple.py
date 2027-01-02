@@ -104,13 +104,13 @@ class _Remembered:
         self._kept = sound
 
     def reads(self, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]:
-        if after == 0:
-            self._kept = [each.for_rows(len(rows)) for each in self._sound]
+        before = self._kept if after else [each.for_rows(len(rows)) for each in self._sound]
         longest = max(map(len, rows))
         padded = [[*row[after:], *[0] * (longest - len(row))] for row in rows]
-        read = self._llm.reads(padded, [each.first(self._sound[0].places + after) for each in self._kept])
+        read = self._llm.reads(padded, [each.first(self._sound[0].places + after) for each in before])
+        comes_next = [_as_torch(each[: len(row) - after]) for row, each in zip(rows, read.comes_next, strict=True)]
         self._kept = read.kept
-        return [_as_torch(each[: len(row) - after]) for row, each in zip(rows, read.comes_next, strict=True)]
+        return comes_next
 
 
 @dataclass(frozen=True)

@@ -162,20 +162,20 @@ class _Reader:
     def reads(self, sound: torch.Tensor, rows: Sequence[Sequence[int]], *, after: int) -> Sequence[torch.Tensor]:
         frames = sound.shape[-2]
         with _ONE_AT_A_TIME:
-            known = after if self._of is sound else 0
+            of, self._of = self._of, None
+            known = after if of is sound else 0
             new = _side_by_side([row[known:] for row in rows])
             size = _room_enough(_Size(len(rows), new.shape[1]), self._passes)
             if size is not None and frames + known + size.length <= len(self._memory.places):
-                if self._of is not sound:
+                if of is not sound:
                     self._memory.holds(sound)
-                    self._of = sound
                 self._tokens[: len(rows), : new.shape[1]] = new
                 self._memory.goes_to(frames + known)
                 comes_next = self._passes[size]()
+                self._of = sound
                 return [
                     each[after - known : len(row) - known].clone() for row, each in zip(rows, comes_next, strict=False)
                 ]
-            self._of = None
         comes_next = self._reads_alone(sound, tokens=_side_by_side(rows))
         return [each[after : len(row)] for row, each in zip(rows, comes_next, strict=True)]
 
